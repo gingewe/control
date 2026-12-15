@@ -40,6 +40,19 @@ class KeybindInspectorTest {
 	}
 
 	@Test
+	void contextOnlyCategoriesAreNotReportedAsGameplayOverlaps() {
+		List<KeybindEntry> entries = List.of(
+				entry("Strafe Left", "Movement", "key.keyboard.a", "A"),
+				new KeybindEntry("Reload Chunks", "Debug", "minecraft:debug", "key.keyboard.a", "A"),
+				new KeybindEntry("Debug Overlay", "Debug", "minecraft:debug", "key.keyboard.f3", "F3"),
+				new KeybindEntry("Debug Modifier", "Debug", "minecraft:debug", "key.keyboard.f3", "F3"),
+				entry("Pick Block", "Gameplay", "key.mouse.middle", "Middle Button"),
+				new KeybindEntry("Select On Hotbar", "Spectator", "minecraft:spectator", "key.mouse.middle", "Middle Button")
+		);
+		assertTrue(KeybindInspector.findOverlaps(entries).isEmpty());
+	}
+
+	@Test
 	void filterMatchesNameCategoryOrKey() {
 		List<KeybindEntry> entries = List.of(
 				entry("Jump", "Movement", "key.keyboard.space", "Space"),

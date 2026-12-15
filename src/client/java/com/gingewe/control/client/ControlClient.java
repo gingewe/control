@@ -65,6 +65,8 @@ public final class ControlClient implements ClientModInitializer {
 	private ToggleableModule inspectorModule;
 	private ToggleableModule quickActionsModule;
 	private final Set<Screen> observedScreens = Collections.newSetFromMap(new WeakHashMap<>());
+	private boolean wasScreenOpen;
+	private int syncTickCounter;
 
 	private String feedbackMessage;
 	private long feedbackUntilMillis;
@@ -94,7 +96,7 @@ public final class ControlClient implements ClientModInitializer {
 		}
 
 		inputScopeModule = new ToggleableModule("input_scope", "Input Scope",
-				"Experimental input path debugger. Arm for 5 seconds and press Space or E to see the observed route in gameplay and inventory screens.",
+				"Experimental input tracer. Arm, then press Space or E; auto-disarms after 5 s; ignores text entry.",
 				true, config.inputScopeEnabled, inputScope::setActive);
 		inspectorModule = new ToggleableModule("inspector", "Inspector",
 				"Inspects the previous screen, its widgets and source mod, and lists registered keybinds with overlaps.",
@@ -110,7 +112,7 @@ public final class ControlClient implements ClientModInitializer {
 		inputScope.setActive(config.inputScopeEnabled);
 
 		controlKeyMapping = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-				"key.control.open_menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_O, KeyMapping.Category.MISC));
+				"key.control.open_menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, KeyMapping.Category.MISC));
 		inputScopeKeyMapping = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.control.arm_input_scope", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, KeyMapping.Category.MISC));
 
@@ -142,11 +144,16 @@ public final class ControlClient implements ClientModInitializer {
 		long now = Util.getMillis();
 		if (inputScope.isActive()) {
 			inputScope.tick(now);
-			if (inputScope.isArmed() && (client.player == null || client.level == null)) {
-				inputScope.disarm();
+			if (client.player == null || client.level == null) {
+				// Leaving a world or returning to a menu drops armed state and any pending or last trace.
+				inputScope.clear();
 			}
 		}
-		syncExternalHotkeyChanges();
+		boolean screenOpen = client.screen != null;
+		if ((wasScreenOpen && !screenOpen) || (syncTickCounter++ % 20 == 0)) {
+			syncExternalHotkeyChanges();
+		}
+		wasScreenOpen = screenOpen;
 		if (client.screen == null && client.level != null && client.player != null) {
 			while (controlKeyMapping.consumeClick()) {
 				openHomePage(ControlPage.MODULES);
@@ -216,12 +223,16 @@ public final class ControlClient implements ClientModInitializer {
 			inputScope.disarm();
 			return;
 		}
-		long now = Util.getMillis();
-		boolean textEntry = TextEntryGuard.isTextEntry(screen);
-		inputScope.onScreenOpened(now, screen.getClass().getSimpleName(), screen instanceof InventoryScreen, textEntry);
+		if (client.player == null || client.level == null) {
+			// Title screen, world selection, options and other menus outside a world never trace.
+			return;
+		}
 		if (!observedScreens.add(screen)) {
 			return;
 		}
+		long now = Util.getMillis();
+		boolean textEntry = TextEntryGuard.isTextEntry(screen);
+		inputScope.onScreenOpened(now, screen.getClass().getSimpleName(), screen instanceof InventoryScreen, textEntry);
 		ScreenKeyboardEvents.beforeKeyPress(screen).register((currentScreen, keyEvent) -> {
 			if (!inputScopeModule.isEnabled()) {
 				return;

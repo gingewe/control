@@ -77,7 +77,7 @@ public final class ModMenuIntegration {
 	}
 
 	public static Screen createConfigScreen(String modId, Screen parent) {
-		if (!available() || !resolve()) {
+		if (!available() || !resolve() || !hasConfigScreenSafe(modId)) {
 			return null;
 		}
 		try {
@@ -90,23 +90,30 @@ public final class ModMenuIntegration {
 	public record ConfigurableMod(String id, String name, String version) {
 	}
 
+	private static volatile List<ConfigurableMod> cachedConfigurableMods;
+
 	public static List<ConfigurableMod> configurableMods() {
-		List<ConfigurableMod> result = new ArrayList<>();
-		if (!available() || !resolve()) {
-			return result;
+		List<ConfigurableMod> cached = cachedConfigurableMods;
+		if (cached != null) {
+			return cached;
 		}
-		for (ModContainer container : FabricLoader.getInstance().getAllMods()) {
-			ModMetadata metadata = container.getMetadata();
-			String id = metadata.getId();
-			if (isBuiltin(id) || MOD_MENU_ID.equals(id)) {
-				continue;
-			}
-			if (hasConfigScreenSafe(id)) {
-				result.add(new ConfigurableMod(id, metadata.getName(), metadata.getVersion().getFriendlyString()));
+		List<ConfigurableMod> result = new ArrayList<>();
+		if (available() && resolve()) {
+			for (ModContainer container : FabricLoader.getInstance().getAllMods()) {
+				ModMetadata metadata = container.getMetadata();
+				String id = metadata.getId();
+				if (isBuiltin(id) || MOD_MENU_ID.equals(id)) {
+					continue;
+				}
+				if (hasConfigScreenSafe(id)) {
+					result.add(new ConfigurableMod(id, metadata.getName(), metadata.getVersion().getFriendlyString()));
+				}
 			}
 		}
 		result.sort(Comparator.comparing(ConfigurableMod::name, String.CASE_INSENSITIVE_ORDER));
-		return result;
+		List<ConfigurableMod> immutable = List.copyOf(result);
+		cachedConfigurableMods = immutable;
+		return immutable;
 	}
 
 	static boolean isBuiltin(String id) {

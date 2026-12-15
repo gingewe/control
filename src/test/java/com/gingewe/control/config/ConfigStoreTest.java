@@ -20,7 +20,7 @@ class ConfigStoreTest {
 		assertNull(result.message());
 		ControlConfig config = result.config();
 		assertEquals(ControlConfig.CURRENT_VERSION, config.configVersion);
-		assertEquals("key.keyboard.o", config.controlHotkey);
+		assertEquals("key.keyboard.h", config.controlHotkey);
 		assertEquals("key.keyboard.i", config.inputScopeHotkey);
 		assertFalse(config.inputScopeEnabled, "Input Scope must be disabled by default");
 		assertTrue(config.inspectorEnabled);
@@ -56,7 +56,7 @@ class ConfigStoreTest {
 		assertTrue(result.recovered());
 		assertNotNull(result.message());
 		assertTrue(result.message().contains("control.json.corrupt"));
-		assertEquals("key.keyboard.o", result.config().controlHotkey);
+		assertEquals("key.keyboard.h", result.config().controlHotkey);
 		Path backup = tempDir.resolve("control.json.corrupt");
 		assertTrue(Files.exists(backup));
 		assertEquals("{ not valid json", Files.readString(backup, StandardCharsets.UTF_8));
@@ -79,7 +79,7 @@ class ConfigStoreTest {
 		assertTrue(result.recovered());
 		assertNotNull(result.message());
 		assertTrue(result.message().contains("newer"));
-		assertEquals("key.keyboard.o", result.config().controlHotkey);
+		assertEquals("key.keyboard.h", result.config().controlHotkey);
 		assertTrue(Files.exists(tempDir.resolve("control.json.corrupt")));
 	}
 
@@ -90,7 +90,7 @@ class ConfigStoreTest {
 		ConfigStore.LoadResult result = ConfigStore.load(file);
 		assertFalse(result.recovered());
 		assertNotNull(result.message());
-		assertEquals("key.keyboard.o", result.config().controlHotkey);
+		assertEquals("key.keyboard.h", result.config().controlHotkey);
 		assertEquals("key.keyboard.i", result.config().inputScopeHotkey);
 		assertTrue(result.config().inputScopeEnabled == false);
 	}

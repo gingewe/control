@@ -10,6 +10,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
 import net.minecraft.client.gui.screens.inventory.BookEditScreen;
 import net.minecraft.client.gui.screens.inventory.BookSignScreen;
+import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 
 import java.util.List;
 
@@ -30,7 +31,8 @@ public final class TextEntryGuard {
 				|| screen instanceof BookSignScreen) {
 			return true;
 		}
-		if (screen.getFocused() instanceof EditBox || screen.getFocused() instanceof AbstractTextAreaWidget) {
+		if (screen.getFocused() instanceof EditBox || screen.getFocused() instanceof AbstractTextAreaWidget
+				|| screen.getFocused() instanceof RecipeBookComponent<?>) {
 			return true;
 		}
 		return containsInputWidget(screen.children(), 0);

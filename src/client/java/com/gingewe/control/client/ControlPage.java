@@ -1,9 +1,9 @@
 package com.gingewe.control.client;
 
 public enum ControlPage {
-	MODULES("Modules", "Toggle and configure installed utilities"),
-	INSPECTOR("Inspector", "Inspect the previous screen, widgets and keybinds"),
-	QUICK_ACTIONS("Quick Actions", "Search actions, vanilla settings, keybinds and mods"),
+	MODULES("Modules", "Toggle modules and view details"),
+	INSPECTOR("Inspector", "Inspect screens and keybinds"),
+	QUICK_ACTIONS("Quick Actions", "Search actions, settings, mods"),
 	SETTINGS("Settings", "Hotkeys and local configuration"),
 	ABOUT("About", "Version and compatibility information");
 

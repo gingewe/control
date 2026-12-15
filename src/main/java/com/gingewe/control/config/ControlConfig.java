@@ -6,7 +6,7 @@ package com.gingewe.control.config;
  */
 public final class ControlConfig {
 	public static final int CURRENT_VERSION = 1;
-	public static final String DEFAULT_CONTROL_HOTKEY = "key.keyboard.o";
+	public static final String DEFAULT_CONTROL_HOTKEY = "key.keyboard.h";
 	public static final String DEFAULT_INPUT_SCOPE_HOTKEY = "key.keyboard.i";
 
 	public int configVersion = CURRENT_VERSION;

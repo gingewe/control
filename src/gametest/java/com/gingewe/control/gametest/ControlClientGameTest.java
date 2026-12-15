@@ -1,0 +1,1048 @@
+package com.gingewe.control.gametest;
+
+import com.gingewe.control.client.ControlClient;
+import com.gingewe.control.client.ControlHomeScreen;
+import com.gingewe.control.client.ControlPage;
+import com.gingewe.control.client.HotkeyKind;
+import com.gingewe.control.client.KeybindCollector;
+import com.gingewe.control.client.ModMenuIntegration;
+import com.gingewe.control.client.PackXrayService;
+import com.gingewe.control.client.ScreenInspector;
+import com.gingewe.control.client.TextEntryGuard;
+import com.gingewe.control.config.ConfigStore;
+import com.gingewe.control.config.ControlConfig;
+import com.gingewe.control.input.InputScopeService;
+import com.gingewe.control.input.InputStage;
+import com.gingewe.control.input.InputTrace;
+import com.gingewe.control.input.RouteStep;
+import com.gingewe.control.input.SupportedKey;
+import com.gingewe.control.inspector.KeybindConflict;
+import com.gingewe.control.inspector.KeybindEntry;
+import com.gingewe.control.inspector.KeybindInspector;
+import com.gingewe.control.module.ControlModule;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.options.AccessibilityOptionsScreen;
+import net.minecraft.client.gui.screens.options.ChatOptionsScreen;
+import net.minecraft.client.gui.screens.options.MouseSettingsScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.options.SkinCustomizationScreen;
+import net.minecraft.client.gui.screens.options.SoundOptionsScreen;
+import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
+import net.minecraft.client.gui.screens.options.controls.ControlsScreen;
+import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Automated in-game integration test for Control, run by Fabric Client GameTest
+ * ({@code ./gradlew runClientGameTest}). Uses only the isolated flat test world;
+ * never touches the user's normal Minecraft installation or worlds.
+ */
+@SuppressWarnings("UnstableApiUsage")
+public final class ControlClientGameTest implements FabricClientGameTest {
+	private static final Logger LOGGER = LoggerFactory.getLogger("ControlGameTest");
+
+	private static final int KEY_SPACE = GLFW.GLFW_KEY_SPACE;
+	private static final int KEY_E = GLFW.GLFW_KEY_E;
+	private static final int KEY_I = GLFW.GLFW_KEY_I;
+	private static final int KEY_K = GLFW.GLFW_KEY_K;
+	private static final int KEY_H = GLFW.GLFW_KEY_H;
+	private static final int KEY_T = GLFW.GLFW_KEY_T;
+	private static final int KEY_W = GLFW.GLFW_KEY_W;
+	private static final int KEY_ESCAPE = GLFW.GLFW_KEY_ESCAPE;
+	private static final int KEY_TAB = GLFW.GLFW_KEY_TAB;
+	private static final int KEY_ENTER = GLFW.GLFW_KEY_ENTER;
+	private static final int KEY_UP = GLFW.GLFW_KEY_UP;
+	private static final int KEY_DOWN = GLFW.GLFW_KEY_DOWN;
+	private static final int KEY_LEFT = GLFW.GLFW_KEY_LEFT;
+	private static final int KEY_RIGHT = GLFW.GLFW_KEY_RIGHT;
+	private static final int KEY_BACKSPACE = GLFW.GLFW_KEY_BACKSPACE;
+
+	@Override
+	public void runTest(ClientGameTestContext context) {
+		LOGGER.info("Control client game test starting");
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+			singleplayer.getClientWorld().waitForChunksRender();
+			runFirstWorldChecks(context);
+		}
+		runTitleScreenChecks(context);
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+			singleplayer.getClientWorld().waitForChunksRender();
+			runReconnectChecks(context);
+		}
+		LOGGER.info("Control client game test finished");
+	}
+
+	private void runFirstWorldChecks(ClientGameTestContext context) {
+		context.getInput().setCursorPos(200, 120);
+		context.waitTicks(3);
+
+		Minecraft client = context.computeOnClient(c -> c);
+		check("world loaded with player and level", client.player != null && client.level != null);
+
+		ControlClient control = ControlClient.get();
+		check("Control client initialized", control != null);
+		ControlConfig config = control.config();
+		InputScopeService scope = control.inputScope();
+		check("default config: Input Scope disabled", !config.inputScopeEnabled && !control.inputScopeModule().isEnabled());
+		check("default config: Inspector enabled", config.inspectorEnabled && control.inspectorModule().isEnabled());
+		check("default config: Quick Actions enabled", config.quickActionsEnabled && control.quickActionsModule().isEnabled());
+		check("Input Scope inactive by default", !scope.isActive() && !scope.isArmed() && !scope.isVisible());
+		List<String> controlMappings = new ArrayList<>();
+		for (KeyMapping mapping : client.options.keyMappings) {
+			if (mapping.getName().startsWith("key.control.")) {
+				controlMappings.add(mapping.getName() + "=" + mapping.saveString());
+			}
+		}
+		LOGGER.info("Control key mappings: {} config controlHotkey={} inputScopeHotkey={}",
+				controlMappings, config.controlHotkey, config.inputScopeHotkey);
+		check("Control hotkeys are registered in vanilla key mappings",
+				hasKeyMapping(client, "key.control.open_menu", "key.keyboard.h")
+						&& hasKeyMapping(client, "key.control.arm_input_scope", "key.keyboard.i"));
+
+		checkUnchangedInputBehavior(context);
+		checkOptionalMods(context);
+		checkPackXrayPrototype(context);
+
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(2);
+		check("disabled Input Scope ignores the arm hotkey", !scope.isArmed() && !scope.isVisible());
+		context.getInput().holdKey(KEY_SPACE);
+		context.waitTicks(2);
+		context.getInput().releaseKey(KEY_SPACE);
+		context.waitTicks(2);
+		check("disabled Input Scope records no trace", scope.lastTrace() == null && !scope.isVisible());
+
+		checkControlHomeAndNavigation(context, control);
+		checkInspector(context, control);
+		checkQuickActions(context, control);
+		checkSettingsAndAbout(context, control);
+		captureLayoutVariants(context);
+		checkInputScopeInWorld(context, control);
+		checkResourceReload(context, control);
+		checkOnDiskConfig(context, control, true);
+	}
+
+	private void checkUnchangedInputBehavior(ClientGameTestContext context) {
+		double startX = context.computeOnClient(c -> c.player.getX());
+		double startZ = context.computeOnClient(c -> c.player.getZ());
+		context.getInput().holdKey(KEY_W);
+		context.waitTicks(10);
+		context.getInput().releaseKey(KEY_W);
+		context.waitTicks(2);
+		double moved = context.computeOnClient(c -> Math.hypot(c.player.getX() - startX, c.player.getZ() - startZ));
+		check("movement input still moves the player", moved > 0.05);
+
+		double groundY = context.computeOnClient(c -> c.player.getY());
+		context.getInput().holdKey(KEY_SPACE);
+		double maxY = groundY;
+		for (int i = 0; i < 6; i++) {
+			context.waitTick();
+			double y = context.computeOnClient(c -> c.player.getY());
+			if (y > maxY) {
+				maxY = y;
+			}
+		}
+		context.getInput().releaseKey(KEY_SPACE);
+		context.waitTicks(20);
+		check("jump input still makes the player jump", maxY > groundY + 0.05);
+	}
+
+	private void checkOptionalMods(ClientGameTestContext context) {
+		List<String> loaded = new ArrayList<>();
+		for (String id : List.of("sodium", "iris", "immediatelyfast", "modmenu")) {
+			FabricLoader.getInstance().getModContainer(id)
+					.ifPresent(container -> loaded.add(id + " " + container.getMetadata().getVersion().getFriendlyString()));
+		}
+		LOGGER.info("Optional compatibility mods loaded in this run: {}", loaded);
+		boolean modMenuLoaded = FabricLoader.getInstance().isModLoaded("modmenu");
+		check("Mod Menu integration availability matches the loaded mod list", ModMenuIntegration.available() == modMenuLoaded);
+		if (modMenuLoaded) {
+			List<ModMenuIntegration.ConfigurableMod> configurable = context.computeOnClient(c -> ModMenuIntegration.configurableMods());
+			LOGGER.info("Mod Menu configurable mods: {}", configurable);
+			check("Mod Menu configurable mod list resolves", configurable != null);
+			boolean modsScreen = context.computeOnClient(c -> ModMenuIntegration.createModsScreen(new OptionsScreen(null, c.options)) != null);
+			check("Mod Menu reflection bridge creates the Mods screen", modsScreen);
+			check("Mod Menu reflection bridge rejects an unknown mod id",
+					context.computeOnClient(c -> ModMenuIntegration.hasConfigScreenSafe("control_not_installed")) == false);
+			for (ModMenuIntegration.ConfigurableMod mod : configurable) {
+				check("Mod Menu config screen exists for " + mod.id(), ModMenuIntegration.hasConfigScreenSafe(mod.id()));
+			}
+		} else {
+			check("Mod Menu reflection bridge stays inactive without Mod Menu",
+					context.computeOnClient(c -> ModMenuIntegration.createModsScreen(new OptionsScreen(null, c.options)) == null));
+		}
+	}
+
+	private void checkPackXrayPrototype(ClientGameTestContext context) {
+		PackXrayService.BlockReport stone = context.computeOnClient(c ->
+				PackXrayService.inspectBlock(c, Identifier.fromNamespaceAndPath("minecraft", "stone")));
+		LOGGER.info("Pack X-Ray prototype stone: model={} sources={}", stone.modelPath(), stone.modelCandidates());
+		LOGGER.info("Pack X-Ray prototype stone textures: {}", stone.textureCandidates());
+		check("Pack X-Ray resolves a registered vanilla block", stone.registered());
+		check("Pack X-Ray finds stone model candidates with one winning resource",
+				!stone.modelCandidates().isEmpty()
+						&& stone.modelCandidates().stream().filter(PackXrayService.ResourceCandidate::winning).count() == 1);
+		check("Pack X-Ray finds referenced stone textures with winning resources",
+				!stone.textureCandidates().isEmpty()
+						&& stone.textureCandidates().values().stream().allMatch(candidates ->
+								!candidates.isEmpty()
+										&& candidates.stream().filter(PackXrayService.ResourceCandidate::winning).count() == 1));
+		PackXrayService.BlockReport missingBlock = context.computeOnClient(c ->
+				PackXrayService.inspectBlock(c, Identifier.fromNamespaceAndPath("minecraft", "control_missing_block")));
+		check("Pack X-Ray returns an empty report for unknown blocks",
+				!missingBlock.registered() && missingBlock.modelCandidates().isEmpty() && missingBlock.textureCandidates().isEmpty());
+		check("Pack X-Ray reports missing resources as empty", context.computeOnClient(c ->
+				PackXrayService.inspectResource(c, Identifier.fromNamespaceAndPath("minecraft", "textures/block/control_missing.png"))).isEmpty());
+	}
+
+	private void checkControlHomeAndNavigation(ClientGameTestContext context, ControlClient control) {
+		InputScopeService scope = control.inputScope();
+		context.getInput().pressKey(KEY_H);
+		context.waitForScreen(ControlHomeScreen.class);
+		context.waitTicks(2);
+		Screen open = screen(context);
+		check("Control hotkey opens Control Home in gameplay", open instanceof ControlHomeScreen);
+		ControlHomeScreen home = (ControlHomeScreen) open;
+		checkEquals("Control Home opens on Modules", ControlPage.MODULES, pageOf(home));
+		check("Modules search box is focused by default", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
+		check("Input Scope does not arm while Control Home is open", !scope.isArmed());
+		screenshot(context, "01-home-modules-default");
+
+		context.getInput().typeChars("insp");
+		context.waitTicks(2);
+		checkEquals("typed search text appears in the search box", "insp", searchBoxValue(context));
+		List<?> filtered = listField(screen(context), "visibleModules");
+		check("search filters the module list to Inspector",
+				filtered.size() == 1 && ((ControlModule) filtered.get(0)).id().equals("inspector"));
+		for (int i = 0; i < 4; i++) {
+			context.getInput().pressKey(KEY_BACKSPACE);
+		}
+		context.waitTicks(2);
+		checkEquals("backspace clears the search text", "", searchBoxValue(context));
+		check("clearing search restores all modules", listField(screen(context), "visibleModules").size() == 3);
+
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		check("Tab moves focus off the search box", context.computeOnClient(c -> c.screen.getFocused() == null));
+		context.getInput().pressKey(KEY_DOWN);
+		context.waitTicks(1);
+		checkEquals("Down moves selection to Inspector", 1, field(screen(context), "selectedIndex"));
+		context.getInput().pressKey(KEY_UP);
+		context.waitTicks(1);
+		checkEquals("Up moves selection back to Input Scope", 0, field(screen(context), "selectedIndex"));
+		context.getInput().pressKey(KEY_DOWN);
+		context.waitTicks(1);
+		screenshot(context, "02-home-modules-inspector-selected");
+
+		context.getInput().pressKey(KEY_ENTER);
+		context.waitTicks(2);
+		check("Enter toggles Inspector off", !control.inspectorModule().isEnabled() && !control.config().inspectorEnabled);
+		check("Inspector toggle saved to control.json",
+				Files.exists(control.configPath()) && !ConfigStore.load(control.configPath()).config().inspectorEnabled);
+		context.getInput().pressKey(KEY_ENTER);
+		context.waitTicks(2);
+		check("Enter toggles Inspector back on", control.inspectorModule().isEnabled() && control.config().inspectorEnabled);
+
+		context.getInput().pressKey(KEY_RIGHT);
+		context.waitTicks(2);
+		checkEquals("Right arrow switches to Inspector page", ControlPage.INSPECTOR, pageOf((ControlHomeScreen) screen(context)));
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		context.getInput().pressKey(KEY_LEFT);
+		context.waitTicks(2);
+		checkEquals("Left arrow switches back to Modules when search is not focused", ControlPage.MODULES, pageOf((ControlHomeScreen) screen(context)));
+
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		check("Esc closes Control Home back to gameplay", screen(context) == null);
+	}
+
+	private void checkInspector(ClientGameTestContext context, ControlClient control) {
+		ControlHomeScreen home = openHome(context, ControlPage.INSPECTOR);
+		int mappingCount = context.computeOnClient(c -> c.options.keyMappings.length);
+		checkEquals("Inspector lists every registered key mapping", mappingCount, listField(home, "visibleKeybinds").size());
+		check("Inspector opened from gameplay has no previous screen", home.previousScreen() == null);
+		screenshot(context, "03-home-inspector-default");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		// Previous-screen inspection using a real vanilla screen.
+		context.runOnClient(c -> c.setScreen(new OptionsScreen(null, c.options)));
+		context.waitForScreen(OptionsScreen.class);
+		context.runOnClient(c -> ControlClient.get().openHomePage(ControlPage.INSPECTOR));
+		context.waitTicks(2);
+		Screen open = screen(context);
+		check("Inspector opens over the previous screen", open instanceof ControlHomeScreen);
+		ScreenInspector.ScreenInfo info = (ScreenInspector.ScreenInfo) field(open, "screenInfo");
+		check("Inspector captured the previous OptionsScreen",
+				info != null && info.simpleClassName().equals("OptionsScreen") && !info.title().isBlank());
+		check("Inspector found widgets on OptionsScreen", info != null && !info.widgets().isEmpty());
+		check("Inspector resolved the OptionsScreen source class", info != null && !"Unknown source".equals(info.source()));
+		LOGGER.info("Inspector previous screen source: {}", info == null ? "null" : info.source());
+		screenshot(context, "04-home-inspector-previous-screen");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitForScreen(OptionsScreen.class);
+		check("Esc returns from Control Home to the previous OptionsScreen", screen(context) instanceof OptionsScreen);
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		// Overlap detection with a real duplicate binding in the live options.
+		List<KeybindConflict> defaultOverlaps = context.computeOnClient(c -> KeybindInspector.findOverlaps(KeybindCollector.collect(c)));
+		LOGGER.info("Default keybind overlaps after context-only exclusion: {}", defaultOverlaps.stream()
+				.map(conflict -> conflict.boundKeyDisplay() + "=" + conflict.entries().stream().map(KeybindEntry::name).toList())
+				.toList());
+		check("no Debug or Spectator category keybind is reported as a conflict",
+				defaultOverlaps.stream().flatMap(conflict -> conflict.entries().stream()).noneMatch(KeybindEntry::contextOnly));
+		check("default keybinds report no overlaps with installed mods", defaultOverlaps.isEmpty());
+		String originalAttackKey = context.computeOnClient(c -> c.options.keyAttack.saveString());
+		String useKey = context.computeOnClient(c -> c.options.keyUse.saveString());
+		String attackName = context.computeOnClient(c -> Component.translatable(c.options.keyAttack.getName()).getString());
+		context.runOnClient(c -> {
+			c.options.keyAttack.setKey(InputConstants.getKey(useKey));
+			KeyMapping.resetMapping();
+		});
+		try {
+			List<KeybindEntry> collected = context.computeOnClient(KeybindCollector::collect);
+			List<KeybindConflict> overlaps = KeybindInspector.findOverlaps(collected);
+			check("keybind overlap detection finds the injected duplicate",
+					overlaps.stream().anyMatch(conflict -> conflict.entries().stream().anyMatch(entry -> entry.name().equals(attackName))));
+			context.runOnClient(c -> ControlClient.get().openHomePage(ControlPage.INSPECTOR));
+			context.waitTicks(2);
+			ControlHomeScreen overlapHome = (ControlHomeScreen) screen(context);
+			check("Inspector shows the duplicate keybind overlap", !listField(overlapHome, "conflicts").isEmpty());
+			screenshot(context, "05-home-inspector-overlap");
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitFor(c -> c.screen == null);
+		} finally {
+			context.runOnClient(c -> {
+				c.options.keyAttack.setKey(InputConstants.getKey(originalAttackKey));
+				KeyMapping.resetMapping();
+			});
+		}
+		String restoredKey = context.computeOnClient(c -> c.options.keyAttack.saveString());
+		checkEquals("duplicate binding restored after overlap test", originalAttackKey, restoredKey);
+	}
+
+	private void checkQuickActions(ClientGameTestContext context, ControlClient control) {
+		ControlHomeScreen home = openHome(context, ControlPage.QUICK_ACTIONS);
+		checkEquals("Quick Actions page opened", ControlPage.QUICK_ACTIONS, pageOf(home));
+		List<?> palette = listField(home, "paletteResults");
+		check("Quick Actions palette has default results", !palette.isEmpty());
+		check("Quick Actions includes the vanilla Video Settings action", paletteContains(palette, "Open Video Settings", "Vanilla settings"));
+		screenshot(context, "06-home-quick-actions-default");
+
+		context.getInput().typeChars("video");
+		context.waitTicks(2);
+		checkEquals("Quick Actions search accepts typed text", "video", searchBoxValue(context));
+		List<?> filtered = listField(screen(context), "paletteResults");
+		boolean optionalRuntimeMods = FabricLoader.getInstance().isModLoaded("sodium") || FabricLoader.getInstance().isModLoaded("immediatelyfast");
+		if (optionalRuntimeMods) {
+			check("Quick Actions search includes Video Settings",
+					filtered.stream().anyMatch(result -> paletteTitle(result).equals("Open Video Settings")));
+		} else {
+			check("Quick Actions search filters to Video Settings",
+					filtered.size() == 1 && paletteTitle(filtered.get(0)).equals("Open Video Settings"));
+		}
+		context.getInput().pressKey(KEY_ENTER);
+		context.waitForScreen(VideoSettingsScreen.class);
+		check("Enter runs the selected Quick Action and opens Video Settings", screen(context) instanceof VideoSettingsScreen);
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitForScreen(ControlHomeScreen.class);
+		checkEquals("Esc from a vanilla screen returns to Control Home with its query", "video", searchBoxValue(context));
+		for (int i = 0; i < 5; i++) {
+			context.getInput().pressKey(KEY_BACKSPACE);
+		}
+		context.waitTicks(2);
+		checkEquals("Quick Actions search cleared", "", searchBoxValue(context));
+
+		context.getInput().typeChars("control");
+		context.waitTicks(2);
+		List<?> modResults = listField(screen(context), "paletteResults");
+		check("Quick Actions mod search finds Control metadata",
+				paletteContains(modResults, "Mod: Control", "Installed mods")
+						|| paletteContains(modResults, "Open config: Control", "Installed mods"));
+		for (int i = 0; i < 7; i++) {
+			context.getInput().pressKey(KEY_BACKSPACE);
+		}
+		context.waitTicks(2);
+
+		context.getInput().typeChars("jump");
+		context.waitTicks(2);
+		List<?> keyResults = listField(screen(context), "paletteResults");
+		check("Quick Actions keybind search finds Jump", paletteContainsPrefix(keyResults, "Keybind: ", "Keybinds"));
+		context.getInput().pressKey(KEY_ENTER);
+		context.waitTicks(2);
+		ControlHomeScreen inspector = (ControlHomeScreen) screen(context);
+		checkEquals("Keybind result opens the Inspector page", ControlPage.INSPECTOR, pageOf(inspector));
+		checkEquals("Keybind result filters Inspector by the keybind name", "Jump", searchBoxValue(context));
+		check("Keybind filter shows a matching keybind", !listField(inspector, "visibleKeybinds").isEmpty());
+		screenshot(context, "07-home-inspector-filtered-jump");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		// Disabling the module removes the palette and shows the disabled page.
+		context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().quickActionsModule(), false));
+		check("Quick Actions disable is saved",
+				!control.config().quickActionsEnabled && !ConfigStore.load(control.configPath()).config().quickActionsEnabled);
+		ControlHomeScreen disabledHome = openHome(context, ControlPage.QUICK_ACTIONS);
+		check("disabled Quick Actions palette is empty", listField(disabledHome, "paletteResults").isEmpty());
+		screenshot(context, "08-home-quick-actions-disabled");
+		context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().quickActionsModule(), true));
+		check("Quick Actions re-enable is saved",
+				control.config().quickActionsEnabled && ConfigStore.load(control.configPath()).config().quickActionsEnabled);
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		// Local utility actions.
+		boolean copied = context.computeOnClient(c -> ControlClient.get().actions().run("control.copy_version"));
+		check("copy version action runs", copied);
+		String clipboard = context.computeOnClient(c -> c.keyboardHandler.getClipboard());
+		checkEquals("copy version action copies the version summary", control.buildVersionSummary(), clipboard);
+
+		assertVanillaAction(context, "vanilla.options", OptionsScreen.class);
+		assertVanillaAction(context, "vanilla.video", VideoSettingsScreen.class);
+		assertVanillaAction(context, "vanilla.sound", SoundOptionsScreen.class);
+		assertVanillaAction(context, "vanilla.controls", ControlsScreen.class);
+		assertVanillaAction(context, "vanilla.keybinds", KeyBindsScreen.class);
+		assertVanillaAction(context, "vanilla.mouse", MouseSettingsScreen.class);
+		assertVanillaAction(context, "vanilla.accessibility", AccessibilityOptionsScreen.class);
+		assertVanillaAction(context, "vanilla.chat", ChatOptionsScreen.class);
+		assertVanillaAction(context, "vanilla.skin", SkinCustomizationScreen.class);
+	}
+
+	private void assertVanillaAction(ClientGameTestContext context, String id, Class<? extends Screen> expected) {
+		boolean ran = context.computeOnClient(c -> ControlClient.get().actions().run(id));
+		check("Quick Action " + id + " runs", ran);
+		context.waitForScreen(expected);
+		check("Quick Action " + id + " opens " + expected.getSimpleName(), expected.isInstance(screen(context)));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+	}
+
+	private void checkSettingsAndAbout(ClientGameTestContext context, ControlClient control) {
+		context.waitFor(c -> ControlClient.get().currentFeedback() == null, 200);
+		ControlHomeScreen settings = openHome(context, ControlPage.SETTINGS);
+		checkEquals("Settings page opened", ControlPage.SETTINGS, pageOf(settings));
+		screenshot(context, "09-home-settings");
+		check("Settings page has no search box", !(boolean) field(settings, "searchVisible"));
+
+		context.runOnClient(c -> ControlClient.get().setHotkey(HotkeyKind.INPUT_SCOPE, InputConstants.getKey("key.keyboard.k")));
+		check("Input Scope hotkey rebind updates the KeyMapping", "key.keyboard.k".equals(control.inputScopeKeyMapping().saveString()));
+		check("Input Scope hotkey rebind updates config",
+				"key.keyboard.k".equals(control.config().inputScopeHotkey)
+						&& "key.keyboard.k".equals(ConfigStore.load(control.configPath()).config().inputScopeHotkey));
+		check("hotkey rebind shows feedback", control.currentFeedback() != null && control.currentFeedback().contains("Hotkey saved"));
+		context.runOnClient(c -> ControlClient.get().setHotkey(HotkeyKind.INPUT_SCOPE, InputConstants.getKey("key.keyboard.i")));
+		check("Input Scope hotkey restore persists", "key.keyboard.i".equals(ConfigStore.load(control.configPath()).config().inputScopeHotkey));
+
+		context.runOnClient(c -> ControlClient.get().setHotkey(HotkeyKind.CONTROL_HOME, InputConstants.getKey("key.keyboard.p")));
+		check("Control Home hotkey rebind updates the KeyMapping", "key.keyboard.p".equals(control.controlKeyMapping().saveString()));
+		check("Control Home hotkey rebind updates config",
+				"key.keyboard.p".equals(control.config().controlHotkey)
+						&& "key.keyboard.p".equals(ConfigStore.load(control.configPath()).config().controlHotkey));
+		context.runOnClient(c -> ControlClient.get().setHotkey(HotkeyKind.CONTROL_HOME, InputConstants.getKey("key.keyboard.h")));
+		check("Control Home hotkey restore persists", "key.keyboard.h".equals(ConfigStore.load(control.configPath()).config().controlHotkey));
+
+		context.waitFor(c -> ControlClient.get().currentFeedback() == null, 200);
+		ControlHomeScreen about = openHome(context, ControlPage.ABOUT);
+		checkEquals("About page opened", ControlPage.ABOUT, pageOf(about));
+		screenshot(context, "10-home-about");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+	}
+
+	private void captureLayoutVariants(ClientGameTestContext context) {
+		context.waitFor(c -> ControlClient.get().currentFeedback() == null, 200);
+		int defaultWidth = context.computeOnClient(c -> c.getWindow().getWidth());
+		int defaultHeight = context.computeOnClient(c -> c.getWindow().getHeight());
+		LOGGER.info("Default test window: {}x{}", defaultWidth, defaultHeight);
+
+		captureScale(context, "layout-854x480-scale1-", 854, 480, 1, ControlPage.MODULES, ControlPage.QUICK_ACTIONS);
+		captureScale(context, "layout-854x480-scale2-", 854, 480, 2, ControlPage.MODULES, ControlPage.INSPECTOR);
+		captureScale(context, "layout-1280x720-auto-", 1280, 720, 0,
+				ControlPage.MODULES, ControlPage.INSPECTOR, ControlPage.QUICK_ACTIONS, ControlPage.SETTINGS, ControlPage.ABOUT);
+		captureScale(context, "layout-1280x720-scale1-", 1280, 720, 1, ControlPage.MODULES);
+		captureScale(context, "layout-640x360-auto-", 640, 360, 0, ControlPage.MODULES, ControlPage.QUICK_ACTIONS);
+
+		context.getInput().resizeWindow(defaultWidth, defaultHeight);
+		context.runOnClient(c -> {
+			c.options.guiScale().set(0);
+			c.resizeDisplay();
+		});
+		context.waitTicks(3);
+	}
+
+	private void captureScale(ClientGameTestContext context, String prefix, int width, int height, int guiScale, ControlPage... pages) {
+		context.getInput().resizeWindow(width, height);
+		context.runOnClient(c -> {
+			c.options.guiScale().set(guiScale);
+			c.resizeDisplay();
+		});
+		context.waitTicks(3);
+		for (ControlPage page : pages) {
+			openHome(context, page);
+			int scaledWidth = context.computeOnClient(c -> c.getWindow().getGuiScaledWidth());
+			int scaledHeight = context.computeOnClient(c -> c.getWindow().getGuiScaledHeight());
+			LOGGER.info("Layout capture {} page {} window {}x{} scale option {} scaled {}x{}",
+					prefix, page, width, height, guiScale, scaledWidth, scaledHeight);
+			screenshot(context, prefix + page.name().toLowerCase(Locale.ROOT));
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitFor(c -> c.screen == null);
+		}
+	}
+
+	private void checkInputScopeInWorld(ClientGameTestContext context, ControlClient control) {
+		InputScopeService scope = control.inputScope();
+
+		// Enable Input Scope through Control Home keyboard navigation.
+		ControlHomeScreen modules = openHome(context, ControlPage.MODULES);
+		context.getInput().typeChars("input");
+		context.waitTicks(1);
+		checkEquals("module search narrows to Input Scope", "input", searchBoxValue(context));
+		check("module search shows only Input Scope", listField(modules, "visibleModules").size() == 1);
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		context.getInput().pressKey(KEY_ENTER);
+		context.waitTicks(2);
+		check("keyboard Enter enables Input Scope",
+				control.inputScopeModule().isEnabled() && control.config().inputScopeEnabled && scope.isActive());
+		check("enabled Input Scope saved to control.json", ConfigStore.load(control.configPath()).config().inputScopeEnabled);
+		screenshot(context, "11-home-modules-input-scope-enabled");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		// Rebound arm hotkey is honored; the old hotkey no longer arms.
+		context.runOnClient(c -> ControlClient.get().setHotkey(HotkeyKind.INPUT_SCOPE, InputConstants.getKey("key.keyboard.k")));
+		context.runOnClient(c -> scope.clear());
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(2);
+		check("old arm hotkey no longer arms after rebind", !scope.isArmed());
+		context.getInput().pressKey(KEY_K);
+		context.waitTicks(2);
+		check("rebound arm hotkey arms Input Scope in gameplay", scope.isArmed());
+		context.runOnClient(c -> ControlClient.get().setHotkey(HotkeyKind.INPUT_SCOPE, InputConstants.getKey("key.keyboard.i")));
+		context.runOnClient(c -> scope.clear());
+		context.waitTicks(2);
+
+		// Gameplay Space route.
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		check("arm hotkey I arms Input Scope in gameplay", scope.isArmed());
+		context.getInput().holdKey(KEY_SPACE);
+		context.waitTicks(2);
+		context.getInput().releaseKey(KEY_SPACE);
+		context.waitTicks(1);
+		InputTrace spaceTrace = scope.lastTrace();
+		check("Space gameplay trace recorded",
+				spaceTrace != null && spaceTrace.key() == SupportedKey.SPACE && spaceTrace.gameplayContext());
+		check("Space gameplay: KEYBOARD_HANDLER observed", hasStage(spaceTrace, InputStage.KEYBOARD_HANDLER));
+		check("Space gameplay: GAMEPLAY_KEYMAP observed", hasStage(spaceTrace, InputStage.GAMEPLAY_KEYMAP));
+		check("Space gameplay: JUMP_INPUT observed (KeyboardInputMixin active)", hasStage(spaceTrace, InputStage.JUMP_INPUT));
+		check("Space gameplay route has 3 observed steps", routeObserved(spaceTrace, 3));
+		check("Input Scope overlay visible after gameplay trace", scope.isVisible());
+		screenshot(context, "12-input-scope-gameplay-overlay");
+
+		// Gameplay E route opens the inventory and records the final stage.
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		context.getInput().pressKey(KEY_E);
+		context.waitForScreen(InventoryScreen.class);
+		InputTrace eTrace = scope.lastTrace();
+		check("E gameplay trace recorded", eTrace != null && eTrace.key() == SupportedKey.E && eTrace.gameplayContext());
+		check("E gameplay: KEYBOARD_HANDLER observed", hasStage(eTrace, InputStage.KEYBOARD_HANDLER));
+		check("E gameplay: GAMEPLAY_KEYMAP observed", hasStage(eTrace, InputStage.GAMEPLAY_KEYMAP));
+		check("E gameplay: INVENTORY_OPENED observed", hasStage(eTrace, InputStage.INVENTORY_OPENED));
+		check("E gameplay route has 3 observed steps", routeObserved(eTrace, 3));
+		check("E opens the vanilla inventory screen", screen(context) instanceof InventoryScreen);
+		check("Input Scope overlay visible over the inventory screen", scope.isVisible());
+		screenshot(context, "13-input-scope-inventory-overlay");
+
+		// Inventory screen routes: screen input path, no gameplay stages.
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		check("arm hotkey works inside the inventory screen", scope.isArmed());
+		context.getInput().pressKey(KEY_SPACE);
+		context.waitTicks(1);
+		InputTrace inventorySpace = scope.lastTrace();
+		check("Space in inventory uses the screen context",
+				inventorySpace != null && inventorySpace.key() == SupportedKey.SPACE
+						&& !inventorySpace.gameplayContext() && "InventoryScreen".equals(inventorySpace.screenContext()));
+		check("Space in inventory: KEYBOARD_HANDLER observed", hasStage(inventorySpace, InputStage.KEYBOARD_HANDLER));
+		check("Space in inventory: SCREEN_INPUT observed", hasStage(inventorySpace, InputStage.SCREEN_INPUT));
+		check("Space in inventory: gameplay stages not observed",
+				!hasStage(inventorySpace, InputStage.GAMEPLAY_KEYMAP)
+						&& !hasStage(inventorySpace, InputStage.JUMP_INPUT)
+						&& !hasStage(inventorySpace, InputStage.INVENTORY_OPENED));
+		check("Space in inventory route has 2 observed steps", routeObserved(inventorySpace, 2));
+		check("inventory and gameplay routes differ", !routeStages(inventorySpace).equals(routeStages(spaceTrace)));
+		screenshot(context, "14-input-scope-inventory-screen-route");
+
+		context.getInput().pressKey(KEY_E);
+		context.waitTicks(1);
+		InputTrace inventoryE = scope.lastTrace();
+		check("E in inventory uses the screen context",
+				inventoryE != null && inventoryE.key() == SupportedKey.E && !inventoryE.gameplayContext()
+						&& hasStage(inventoryE, InputStage.SCREEN_INPUT));
+		check("E in inventory: gameplay stages not observed",
+				!hasStage(inventoryE, InputStage.GAMEPLAY_KEYMAP) && !hasStage(inventoryE, InputStage.INVENTORY_OPENED));
+		check("E in inventory route has 2 observed steps", routeObserved(inventoryE, 2));
+		context.waitTicks(1);
+		check("E closes the inventory screen in vanilla", screen(context) == null);
+		context.getInput().pressKey(KEY_E);
+		context.waitForScreen(InventoryScreen.class);
+		check("E reopens the inventory screen", screen(context) instanceof InventoryScreen);
+
+		// Recipe book search is a nested text-entry field; focus must disarm and block tracing.
+		String screenDescription = context.computeOnClient(c -> describeScreen(c.screen));
+		LOGGER.info("Inventory screen before recipe book focus: {}", screenDescription);
+		context.runOnClient(c -> {
+			Screen current = c.screen;
+			if (current != null) {
+				RecipeBookComponent<?> book = findRecipeBook(current);
+				LOGGER.info("Recipe book widget found: {}", book == null ? "null" : book.getClass().getName());
+				current.setFocused(book);
+				LOGGER.info("Screen focus after recipe book set: {}",
+						current.getFocused() == null ? "null" : current.getFocused().getClass().getName());
+			}
+			ControlClient.get().inputScope().clear();
+		});
+		check("recipe book focus is classified as text entry", context.computeOnClient(c -> TextEntryGuard.isTextEntry(c.screen)));
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(2);
+		check("text-entry focus blocks arming inside the inventory", !scope.isArmed() && scope.lastTrace() == null);
+		context.getInput().pressKey(KEY_SPACE);
+		context.waitTicks(1);
+		check("text-entry focus records no screen trace", scope.lastTrace() == null);
+		context.runOnClient(c -> {
+			if (c.screen != null) {
+				c.screen.setFocused(null);
+			}
+		});
+		check("clearing recipe book focus restores normal inventory handling",
+				context.computeOnClient(c -> !TextEntryGuard.isTextEntry(c.screen)));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		// Chat via the real gameplay chat key: disarm, drop trace, never record typed text.
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		check("armed before opening chat", scope.isArmed());
+		context.getInput().pressKey(KEY_T);
+		context.waitForScreen(ChatScreen.class);
+		check("chat opens from the gameplay chat key", screen(context) instanceof ChatScreen);
+		check("opening chat disarms Input Scope", !scope.isArmed());
+		check("opening chat clears trace and overlay", scope.lastTrace() == null && !scope.isVisible());
+		check("ChatScreen is classified as text entry", context.computeOnClient(c -> TextEntryGuard.isTextEntry(c.screen)));
+		context.getInput().typeChars("testtext");
+		context.waitTicks(2);
+		check("typing in chat keeps Input Scope disarmed and empty",
+				!scope.isArmed() && scope.lastTrace() == null && !scope.isVisible());
+		checkEquals("typed text reached the vanilla chat field only", "testtext",
+				context.computeOnClient(c -> editBoxValue(c.screen)));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		// A pending gameplay trace is dropped immediately when a text-entry screen opens.
+		context.runOnClient(c -> scope.clear());
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		context.getInput().holdKey(KEY_SPACE);
+		context.waitTicks(1);
+		context.getInput().releaseKey(KEY_SPACE);
+		context.waitTicks(1);
+		check("gameplay trace exists before chat opens",
+				scope.lastTrace() != null && scope.lastTrace().key() == SupportedKey.SPACE);
+		context.getInput().pressKey(KEY_T);
+		context.waitForScreen(ChatScreen.class);
+		check("pending trace is dropped when text entry opens", scope.lastTrace() == null && !scope.isArmed());
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		// Auto-disarm after 5 seconds of real time.
+		context.runOnClient(c -> scope.clear());
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		check("armed for auto-disarm test", scope.isArmed());
+		long disarmDeadline = System.currentTimeMillis() + 5400L;
+		context.waitFor(c -> System.currentTimeMillis() >= disarmDeadline, 400);
+		context.waitTicks(2);
+		check("Input Scope auto-disarms after 5 seconds", !scope.isArmed());
+		context.getInput().holdKey(KEY_SPACE);
+		context.waitTicks(2);
+		context.getInput().releaseKey(KEY_SPACE);
+		context.waitTicks(1);
+		check("keys after auto-disarm are ignored", scope.lastTrace() == null && !scope.isVisible());
+
+		// Clear trace local action.
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		context.getInput().pressKey(KEY_E);
+		context.waitForScreen(InventoryScreen.class);
+		check("trace present before clear action", scope.lastTrace() != null);
+		boolean cleared = context.computeOnClient(c -> ControlClient.get().actions().run("control.clear_trace"));
+		check("clear trace action clears Input Scope", cleared && scope.lastTrace() == null && !scope.isVisible());
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		// Disabling the module clears state and ignores the hotkey.
+		context.runOnClient(c -> scope.clear());
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		context.getInput().holdKey(KEY_SPACE);
+		context.waitTicks(1);
+		context.getInput().releaseKey(KEY_SPACE);
+		context.waitTicks(1);
+		check("trace exists before disabling module", scope.lastTrace() != null);
+		context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().inputScopeModule(), false));
+		context.waitTicks(2);
+		check("disabling Input Scope clears state",
+				!scope.isActive() && !scope.isArmed() && scope.lastTrace() == null && !scope.isVisible());
+		check("disabling Input Scope is saved",
+				!control.config().inputScopeEnabled && !ConfigStore.load(control.configPath()).config().inputScopeEnabled);
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(2);
+		check("disabled Input Scope ignores the arm hotkey again", !scope.isArmed() && !scope.isVisible());
+		context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().inputScopeModule(), true));
+		context.waitTicks(1);
+		check("re-enabling Input Scope activates it",
+				scope.isActive() && control.config().inputScopeEnabled
+						&& ConfigStore.load(control.configPath()).config().inputScopeEnabled);
+	}
+
+	private void checkResourceReload(ClientGameTestContext context, ControlClient control) {
+		InputScopeService scope = control.inputScope();
+		openHome(context, ControlPage.MODULES);
+		CompletableFuture<Void> reloadWithHome = context.computeOnClient(Minecraft::reloadResourcePacks);
+		context.waitFor(c -> reloadWithHome.isDone(), 400);
+		reloadWithHome.join();
+		context.waitFor(c -> c.getOverlay() == null, 400);
+		context.waitTicks(3);
+		Screen afterReload = screen(context);
+		LOGGER.info("Screen after resource reload: {}", afterReload == null ? "null" : afterReload.getClass().getSimpleName());
+		check("resource reload keeps the client running with Control loaded", context.computeOnClient(c -> c.player != null && c.level != null));
+		if (afterReload instanceof ControlHomeScreen) {
+			screenshot(context, "15-home-after-resource-reload");
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitFor(c -> c.screen == null);
+		} else {
+			context.setScreen(() -> null);
+			context.waitFor(c -> c.screen == null);
+		}
+
+		CompletableFuture<Void> reloadInGameplay = context.computeOnClient(Minecraft::reloadResourcePacks);
+		context.waitFor(c -> reloadInGameplay.isDone(), 400);
+		reloadInGameplay.join();
+		context.waitFor(c -> c.getOverlay() == null, 400);
+		context.waitTicks(3);
+		check("Input Scope stays enabled after resource reload", scope.isActive() && control.inputScopeModule().isEnabled());
+		context.getInput().pressKey(KEY_H);
+		context.waitForScreen(ControlHomeScreen.class);
+		check("Control hotkey still works after resource reload", screen(context) instanceof ControlHomeScreen);
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+	}
+
+	private void runTitleScreenChecks(ClientGameTestContext context) {
+		context.waitFor(c -> c.screen instanceof TitleScreen && c.getOverlay() == null, 400);
+		context.waitTicks(3);
+		check("disconnect returns to the title screen", screen(context) instanceof TitleScreen);
+		ControlClient control = ControlClient.get();
+		InputScopeService scope = control.inputScope();
+		check("disconnect clears Input Scope armed state and trace",
+				!scope.isArmed() && !scope.isVisible() && scope.lastTrace() == null);
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(2);
+		check("title screen can not arm Input Scope", !scope.isArmed() && !scope.isVisible());
+		check("title screen has no stale Input Scope overlay", !scope.isVisible());
+		screenshot(context, "16-title-after-disconnect");
+		checkOnDiskConfig(context, control, true);
+	}
+
+	private void runReconnectChecks(ClientGameTestContext context) {
+		context.waitTicks(3);
+		Minecraft client = context.computeOnClient(c -> c);
+		check("reconnected world loaded", client.player != null && client.level != null);
+		ControlClient control = ControlClient.get();
+		InputScopeService scope = control.inputScope();
+		check("Input Scope remains enabled after reconnect",
+				control.config().inputScopeEnabled && control.inputScopeModule().isEnabled() && scope.isActive());
+		checkEquals("saved Control hotkey persists across worlds", ControlConfig.DEFAULT_CONTROL_HOTKEY, control.config().controlHotkey);
+		checkEquals("saved Input Scope hotkey persists across worlds", ControlConfig.DEFAULT_INPUT_SCOPE_HOTKEY, control.config().inputScopeHotkey);
+		checkOnDiskConfig(context, control, true);
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		check("arm hotkey works after reconnect", scope.isArmed());
+		context.getInput().pressKey(KEY_E);
+		context.waitForScreen(InventoryScreen.class);
+		InputTrace trace = scope.lastTrace();
+		check("inventory route still observed after reconnect",
+				trace != null && trace.key() == SupportedKey.E
+						&& hasStage(trace, InputStage.KEYBOARD_HANDLER)
+						&& hasStage(trace, InputStage.GAMEPLAY_KEYMAP)
+						&& hasStage(trace, InputStage.INVENTORY_OPENED));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		check("closing inventory returns to gameplay after reconnect", screen(context) == null);
+	}
+
+	private void checkOnDiskConfig(ClientGameTestContext context, ControlClient control, boolean enabledExpected) {
+		ConfigStore.LoadResult result = ConfigStore.load(control.configPath());
+		ControlConfig disk = result.config();
+		ControlConfig live = control.config();
+		check("control.json exists on disk", Files.exists(control.configPath()));
+		check("on-disk config has no recovery message", !result.recovered() && result.message() == null);
+		check("on-disk config version matches", disk.configVersion == ControlConfig.CURRENT_VERSION);
+		check("on-disk module flags match live config",
+				disk.inputScopeEnabled == live.inputScopeEnabled
+						&& disk.inspectorEnabled == live.inspectorEnabled
+						&& disk.quickActionsEnabled == live.quickActionsEnabled);
+		check("on-disk hotkeys match live config",
+				disk.controlHotkey.equals(live.controlHotkey) && disk.inputScopeHotkey.equals(live.inputScopeHotkey));
+		if (enabledExpected) {
+			check("on-disk config keeps Input Scope enabled", disk.inputScopeEnabled);
+		}
+	}
+
+	private static ControlHomeScreen openHome(ClientGameTestContext context, ControlPage page) {
+		context.runOnClient(c -> ControlClient.get().openHomePage(page));
+		context.waitTicks(2);
+		Screen screen = screen(context);
+		check("Control Home page " + page + " opened", screen instanceof ControlHomeScreen);
+		ControlHomeScreen home = (ControlHomeScreen) screen;
+		checkEquals("Control Home shows page " + page, page, pageOf(home));
+		return home;
+	}
+
+	private static void screenshot(ClientGameTestContext context, String name) {
+		Path saved = context.takeScreenshot(TestScreenshotOptions.of(name)
+				.disableCounterPrefix()
+				.withDestinationDir(screenshotDirectory()));
+		LOGGER.info("SCREENSHOT {}", saved.toAbsolutePath());
+	}
+
+	private static Path screenshotDirectory() {
+		Path gameDir = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+		Path root = gameDir;
+		for (int i = 0; i < 3 && root.getParent() != null; i++) {
+			root = root.getParent();
+		}
+		boolean compatRun = FabricLoader.getInstance().isModLoaded("sodium")
+				|| FabricLoader.getInstance().isModLoaded("iris")
+				|| FabricLoader.getInstance().isModLoaded("immediatelyfast")
+				|| FabricLoader.getInstance().isModLoaded("modmenu");
+		return root.resolve("artifacts").resolve("phase2").resolve(compatRun ? "compat-screenshots" : "screenshots");
+	}
+
+	private static void check(String name, boolean condition) {
+		if (!condition) {
+			throw new AssertionError("CHECK FAILED: " + name);
+		}
+		LOGGER.info("CHECK PASS: {}", name);
+	}
+
+	private static void checkEquals(String name, Object expected, Object actual) {
+		if (expected == null ? actual != null : !expected.equals(actual)) {
+			throw new AssertionError("CHECK FAILED: " + name + " (expected=" + expected + ", actual=" + actual + ")");
+		}
+		LOGGER.info("CHECK PASS: {}", name);
+	}
+
+	private static boolean hasKeyMapping(Minecraft client, String translationKey, String boundKey) {
+		for (KeyMapping mapping : client.options.keyMappings) {
+			if (translationKey.equals(mapping.getName()) && boundKey.equals(mapping.saveString())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasStage(InputTrace trace, InputStage stage) {
+		return trace != null && trace.hasStage(stage);
+	}
+
+	private static boolean routeObserved(InputTrace trace, int expectedSteps) {
+		if (trace == null) {
+			return false;
+		}
+		List<RouteStep> route = trace.route();
+		if (route.size() != expectedSteps) {
+			return false;
+		}
+		for (RouteStep step : route) {
+			if (!step.observed()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static List<InputStage> routeStages(InputTrace trace) {
+		List<InputStage> stages = new ArrayList<>();
+		for (RouteStep step : trace.route()) {
+			stages.add(step.stage());
+		}
+		return stages;
+	}
+
+	private static Screen screen(ClientGameTestContext context) {
+		return context.computeOnClient(c -> c.screen);
+	}
+
+	private static ControlPage pageOf(ControlHomeScreen home) {
+		return (ControlPage) field(home, "page");
+	}
+
+	private static String searchBoxValue(ClientGameTestContext context) {
+		return context.computeOnClient(c -> editBoxValue(c.screen));
+	}
+
+	private static String editBoxValue(Screen screen) {
+		EditBox box = editBox(screen);
+		return box == null ? null : box.getValue();
+	}
+
+	private static EditBox editBox(Screen screen) {
+		if (screen == null) {
+			return null;
+		}
+		return findEditBox(screen.children(), 0);
+	}
+
+	private static EditBox findEditBox(List<? extends GuiEventListener> children, int depth) {
+		if (children == null || depth > 4) {
+			return null;
+		}
+		for (GuiEventListener child : children) {
+			if (child instanceof EditBox box) {
+				return box;
+			}
+			if (child instanceof ContainerEventHandler container) {
+				EditBox found = findEditBox(container.children(), depth + 1);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static String describeScreen(Screen s) {
+		if (s == null) {
+			return "null";
+		}
+		List<String> childClasses = new ArrayList<>();
+		for (GuiEventListener child : s.children()) {
+			childClasses.add(child.getClass().getName());
+		}
+		GuiEventListener focused = s.getFocused();
+		return s.getClass().getName() + " children=" + childClasses + " focused="
+				+ (focused == null ? "null" : focused.getClass().getName());
+	}
+
+	private static RecipeBookComponent<?> findRecipeBook(Screen screen) {
+		return findRecipeBook(screen.children(), 0);
+	}
+
+	private static RecipeBookComponent<?> findRecipeBook(List<? extends GuiEventListener> children, int depth) {
+		if (children == null || depth > 4) {
+			return null;
+		}
+		for (GuiEventListener child : children) {
+			if (child instanceof RecipeBookComponent<?> book) {
+				return book;
+			}
+			if (child instanceof ContainerEventHandler container) {
+				RecipeBookComponent<?> found = findRecipeBook(container.children(), depth + 1);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static List<?> listField(Object target, String name) {
+		Object value = field(target, name);
+		if (!(value instanceof List<?> list)) {
+			throw new AssertionError("Field " + name + " is not a list");
+		}
+		return list;
+	}
+
+	private static Object field(Object target, String name) {
+		if (target == null) {
+			throw new AssertionError("Cannot read field " + name + " from null");
+		}
+		try {
+			Field field = target.getClass().getDeclaredField(name);
+			field.setAccessible(true);
+			return field.get(target);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError("Cannot read field " + name + " from " + target.getClass().getName(), e);
+		}
+	}
+
+	private static String paletteTitle(Object result) {
+		return (String) paletteAccessor(result, "title");
+	}
+
+	private static String paletteCategory(Object result) {
+		return (String) paletteAccessor(result, "category");
+	}
+
+	private static Object paletteAccessor(Object result, String name) {
+		try {
+			Method method = result.getClass().getDeclaredMethod(name);
+			method.setAccessible(true);
+			return method.invoke(result);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError("Cannot read palette result " + name, e);
+		}
+	}
+
+	private static boolean paletteContains(List<?> results, String title, String category) {
+		for (Object result : results) {
+			if (title.equals(paletteTitle(result)) && category.equals(paletteCategory(result))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean paletteContainsPrefix(List<?> results, String titlePrefix, String category) {
+		for (Object result : results) {
+			if (paletteTitle(result).startsWith(titlePrefix) && category.equals(paletteCategory(result))) {
+				return true;
+			}
+		}
+		return false;
+	}
+}

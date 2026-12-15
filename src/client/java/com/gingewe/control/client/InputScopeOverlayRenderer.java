@@ -10,7 +10,6 @@ import net.minecraft.client.gui.GuiGraphics;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Minimal overlay that shows the observed Input Scope route. Bounded and allocation-light:
@@ -42,7 +41,8 @@ public final class InputScopeOverlayRenderer {
 		lines.add(new Line("Input Scope (Experimental)", ACCENT));
 		if (armed) {
 			long remaining = service.remainingMillis(now);
-			lines.add(new Line("ARMED - " + String.format(Locale.ROOT, "%.1f", remaining / 1000.0) + "s left - press Space or E", WARN));
+			long tenths = remaining / 100L;
+			lines.add(new Line("ARMED - " + (tenths / 10L) + "." + (tenths % 10L) + "s left - press Space or E", WARN));
 		} else {
 			lines.add(new Line("Disarmed - press the Input Scope hotkey to arm again", MUTED));
 		}

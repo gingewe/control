@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.1.0-alpha — Phase 2 (2026-12-15)
+
+### Added
+
+- Fabric Client GameTest suite (`src/gametest`, test mod `control-test`, `./gradlew runClientGameTest`): isolated flat test world, 218 automated client checks in clean Fabric 1.21.11 and 221 checks with optional compatibility mods, 28 screenshots per run saved under `artifacts/phase2/`.
+- Optional compatibility run `./gradlew runClientGameTest -PcontrolCompatMods` using verified Modrinth artifacts (Sodium `0.8.15+mc1.21.11`, Iris `1.10.8+mc1.21.11`, ImmediatelyFast `1.14.4+1.21.11`, Mod Menu `17.0.1`, Text Placeholder API `2.8.2+1.21.10`; Reflect `1.6.2` added to the dev runtime classpath only for ImmediatelyFast's nested jar).
+- Experimental Pack X-Ray backend prototype (`PackXrayService`) for simple vanilla blocks using `ResourceManager.getResource/getResourceStack`, `Resource.sourcePackId()` and `PackRepository` pack names; reads direct model textures; validated by game-test checks; no UI yet. Research in `PACK_XRAY.md`.
+- Performance Lab design and benchmarking research notes (`PERFORMANCE_LAB.md`); no module implemented yet.
+- `artifacts/phase2/` evidence folder with screenshots (clean and compatibility), logs and an index README.
+
+### Changed
+
+- Control Home default hotkey changed from `O` to `H` to remove the conflict with Iris's default "Shaderpack Selection Screen" (`O`); Input Scope arm default remains `I`. Existing config files keep their stored hotkey.
+- Control Home UI polish from screenshot review: search placeholder hidden while focused and aligned to EditBox text; Modules two-column threshold lowered and list width tuned for 427x240; detail controls laid out bottom-up, badge can move to its own line, list badge hidden on narrow rows; shorter Input Scope description; compact Settings and About layouts that fit default GUI scale; dynamic compact footer hint; shorter sidebar text and page subtitles; conflicts computed from the filtered visible keybind list; ellipsized conflict/detail text.
+- Keybind overlap detection now excludes vanilla context-only categories (`minecraft:debug` requiring F3, `minecraft:spectator`) and supports a category id on `KeybindEntry`; unit tests updated/added.
+- Input Scope privacy and lifecycle hardening: text-entry screens always disarm and clear the pending trace even after the armed window ends; leaving a world clears armed/trace/overlay state; tracing and overlay are skipped outside a world; recipe-book nested focus counts as text entry; external hotkey sync throttled.
+- Optional Mod Menu bridge now guards resolution and caches configurable mods.
+- Control Client initial KeyMapping defaults match config defaults; isolated game test deletes stale `config/control.json` before each run via `clearGameTestConfig` Gradle task.
+- Build: `build.gradle` adds Fabric Client GameTest configuration and the conditional compat mods block. No new required runtime dependencies.
+
+### Fixed
+
+- Duplicate/overlapping search placeholder text in Control Home.
+- Modules detail panel overflow and missing status/button/Rebind controls at 427x240 (default 854x480 at GUI scale 2 and 1280x720 at automatic scale 3).
+- Truncated Settings/About content, sidebar labels and footer hint at narrow logical resolutions.
+- False-positive keybind overlaps from vanilla debug (F3) and spectator bindings, and stale overlap counts when the Inspector filter is active.
+- Default hotkey conflict with Iris `O`.
+- `InputScopeService` retaining a trace after the armed window closed if a text-entry screen opened afterwards.
+
+### Verified
+
+- Unit tests: 30 tests, 0 failures, 0 errors, 0 skipped.
+- Clean Fabric Client GameTest: exit 0, 218 checks passed (28 screenshots).
+- Compatibility Client GameTest (Sodium, Iris, ImmediatelyFast, Mod Menu): exit 0, 221 checks passed (28 screenshots); default keybind overlaps with installed mods = 0; Mod Menu bridge calls verified at runtime.
+- `./gradlew build` passes; JAR at `build/libs/control-0.1.0-alpha.jar`.
+
+### Not yet verified (manual follow-up)
+
+- Human visual/interactive pass in a normal client; opening Mod Menu's Mods screen and an actual mod config screen from Quick Actions; OneClient compatibility (not installed; mod id unverified); malformed config recovery UI in a live client; mouse-only Control Home interactions; Pack X-Ray with a real resource-pack override (no UI yet).
+
+---
+
 ## 0.1.0-alpha — 2026-12-15
 
 First local alpha checkpoint for Minecraft 1.21.11 (Fabric, Java 21, official Mojang mappings).
@@ -13,15 +55,11 @@ First local alpha checkpoint for Minecraft 1.21.11 (Fabric, Java 21, official Mo
 - Control Home native UI: dark gradient layout, sidebar pages (Modules, Inspector, Quick Actions, Settings, About), searchable module list, module details, enable/disable controls, hotkey rebinding, config status.
 - Inspector: previous-screen title/class/source/widgets, keybind list with overlap detection and filter, Mod Menu optional integration.
 - Quick Actions palette: Control pages, vanilla settings screens, keybind and installed mod metadata search, optional mod config screens, explicit local utility actions (copy version info, clear trace).
-- Unit tests (28) for config, Input Scope logic, keybind inspector, action registry and module registry.
+- Unit tests for config, Input Scope logic, keybind inspector, action registry and module registry.
 - Documentation set (`README.md`, `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `TESTING.md`, `COMPATIBILITY.md`, `SECURITY.md`, `BACKLOG.md`, `THIRD_PARTY_NOTICES.md`, `HANDOFF.md`), updated `AGENTS.md`, and GitHub Actions build workflow.
 
 ### Verified
 
-- `./gradlew build` passes; 28 tests pass.
+- `./gradlew build` passes; tests pass.
 - Dev client starts to title screen with Control loaded; no mixin or Control errors in `run/logs/latest.log`.
 - Built JAR: `build/libs/control-0.1.0-alpha.jar`; mixin annotations verified remapped to intermediary targets.
-
-### Not yet verified
-
-- All manual runtime, UI visual, gameplay input, privacy, persistence-in-game and mod compatibility checks. See `TESTING.md`.

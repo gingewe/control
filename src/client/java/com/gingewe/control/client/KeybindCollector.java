@@ -20,8 +20,9 @@ public final class KeybindCollector {
 		for (KeyMapping mapping : client.options.keyMappings) {
 			String name = Component.translatable(mapping.getName()).getString();
 			String category = mapping.getCategory().label().getString();
+			String categoryId = mapping.getCategory().id().toString();
 			String display = mapping.getTranslatedKeyMessage().getString();
-			entries.add(new KeybindEntry(name, category, mapping.saveString(), display));
+			entries.add(new KeybindEntry(name, category, categoryId, mapping.saveString(), display));
 		}
 		return entries;
 	}

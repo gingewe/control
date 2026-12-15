@@ -11,7 +11,7 @@ Verified on 2026-12-15 (Windows 11, Git Bash):
 - Mappings: official Mojang mappings (`loom.officialMojangMappings()`)
 - Fabric Loader: 0.20.1
 - Fabric API: 0.141.7+1.21.11
-- Tests: JUnit Jupiter 6.1.3, platform launcher 6.1.3
+- Tests: JUnit Jupiter 6.1.3, platform launcher 6.1.3; Fabric Client GameTest API 4.3.5+bfe9fcf43e
 - Gson: 2.13.2 (matches the version shipped with Minecraft 1.21.11; declared explicitly for tests)
 
 Loom 1.18 and newer require a Java 25 Gradle JVM. Loom 1.17.21 is the newest stable line compatible with Java 21 and Gradle 9.8.2. Do not bump Loom to 1.18+ without a Java 25 Gradle runtime.
@@ -24,6 +24,7 @@ Windows PowerShell or cmd:
 gradlew.bat build
 gradlew.bat test
 gradlew.bat runClient
+gradlew.bat runClientGameTest
 gradlew.bat genSources
 ```
 
@@ -33,11 +34,15 @@ Git Bash on Windows:
 ./gradlew build
 ./gradlew test
 ./gradlew runClient
+./gradlew runClientGameTest
+./gradlew runClientGameTest -PcontrolCompatMods
 ./gradlew genSources
 ```
 
 - `build` compiles main + client source sets, runs unit tests and remaps the production JAR to `build/libs/control-0.1.0-alpha.jar`.
 - `runClient` starts a disposable development client in `run/` (ignored by Git). Logs are written to `run/logs/latest.log`.
+- `runClientGameTest` runs the Fabric Client GameTest suite in an isolated flat test world under `build/run/clientGameTest` (EULA accepted for the isolated server, `clearRunDirectory = true`, test username `Player0`, stale test `config/control.json` deleted first by the `clearGameTestConfig` task). It writes screenshots to `artifacts/phase2/screenshots/` and does not touch the normal `run/` client or personal worlds. Logs for evidence are copied to `artifacts/phase2/logs/`.
+- `runClientGameTest -PcontrolCompatMods` enables the conditional compatibility dependency block in `build.gradle` (Sodium, Iris, ImmediatelyFast, Mod Menu, Text Placeholder API from Modrinth Maven; `net.lenni0451:Reflect:1.6.2` as a dev runtime library for ImmediatelyFast's nested jar) and writes screenshots to `artifacts/phase2/compat-screenshots/`. Normal builds never download these mods.
 - `genSources` decompiles the mapped 1.21.11 sources into Loom cache source JARs. Use them to verify signatures before editing mixins.
 
 ## Version-specific API notes (1.21.11, verified from generated sources)
@@ -45,22 +50,27 @@ Git Bash on Windows:
 - Input events are records: `KeyEvent(key, scancode, modifiers)` and `MouseButtonEvent(x, y, buttonInfo)`.
 - `Screen.keyPressed(KeyEvent)`, `GuiEventListener.mouseClicked(MouseButtonEvent, boolean)`, `mouseScrolled(double, double, double, double)`.
 - `KeyboardHandler.keyPress(long, int action, KeyEvent)` is private; the mixin targets `keyPress(JILnet/minecraft/client/input/KeyEvent;)V`.
-- `KeyMapping.Category` is a registered record category (`KeyMapping.Category.MISC`).
-- `KeyMapping.setKey` updates only the instance key; call `KeyMapping.resetMapping()` after changing keys so `KeyMapping.set/click` dispatch uses the new mapping.
+- `KeyMapping.Category` is a registered record category with `id()` and `label()`; categories include `MISC`, `GAMEPLAY`, `DEBUG` (`minecraft:debug`) and `SPECTATOR` (`minecraft:spectator`). Debug keybinds require the F3 modifier; spectator bindings apply only in spectator mode. Both are excluded from Control's overlap conflicts.
+- `KeyMapping.setKey` updates only the instance key; call `KeyMapping.resetMapping()` after changing keys so `KeyMapping.set/click` dispatch uses the new key.
 - HUD rendering uses Fabric `HudElementRegistry.addLast(Identifier, HudElement)`; `Identifier` is `net.minecraft.resources.Identifier`.
 - `Util` is `net.minecraft.util.Util`.
 - Button labels and widget messages are `Component`.
-- Text entry shield covers `EditBox` and `AbstractTextAreaWidget` widgets plus chat/sign/book screens.
+- Text entry shield covers `EditBox` and `AbstractTextAreaWidget` widgets, chat/sign/book screens, and focused `RecipeBookComponent` (inventory recipe-book search is nested and not a direct screen child widget).
+- `EditBox` borderless text starts at `y` (no 4 px vertical padding); hints render only when unfocused. Control Home draws its own search placeholder only when the search box is empty and unfocused to avoid overlap with the vanilla caret.
+- `ResourceManager.getResource(Identifier)` returns the winning `Resource`; `getResourceStack(Identifier)` returns all candidates; `Resource.sourcePackId()` identifies the pack; `PackRepository.getSelectedPacks()` and `Pack.getId()/getTitle()` map pack ids to names.
+- Fabric Client GameTest: `TestWorldBuilder.create()`, `context.runOnClient(c -> ...)` / `computeOnClient(c -> ...)` lambdas take the `Minecraft` instance; `TestInput.pressKey` goes through `KeyboardHandler.keyPress`; `context.takeScreenshot(TestScreenshotOptions.of(name).disableCounterPrefix().withDestinationDir(dir))`.
+- `Minecraft.getOverlay()` is non-null during resource reload/title loading; wait for `c.getOverlay() == null` before taking clean UI screenshots.
+- `BuiltInRegistries.BLOCK.containsKey(Identifier)` checks block registration for the Pack X-Ray prototype.
 
 ## Repository layout
 
-See `ARCHITECTURE.md`. Keep pure logic in `src/main/java` (no Minecraft imports) so it stays unit-testable. Client-only code stays in `src/client/java`. Mixins stay in `src/client/java/com/gingewe/control/client/mixin` and must be narrow and non-canceling unless explicitly justified.
+See `ARCHITECTURE.md`. Keep pure logic in `src/main/java` (no Minecraft imports) so it stays unit-testable. Client-only code stays in `src/client/java`. Automated in-game checks live in `src/gametest/java` (test mod `control-test`) and must only run against the isolated test world. Mixins stay in `src/client/java/com/gingewe/control/client/mixin` and must be narrow and non-canceling unless explicitly justified.
 
 ## Workflow
 
-- Work on branch `dev`. Authorized remote: `https://github.com/gingewe/control.git` (push `dev` only; never publish or merge to `main` without approval).
-- Keep local agent memory and caches out of Git: `.agents/memory/`, `.serena/`, `.cloud-attachments/`, `.freebuff/` and `run/` are ignored.
-- After meaningful work: run `./gradlew build`, check `run/logs/latest.log` when client behavior changed, update `.agents/memory/MEMORY.md` (local), `HANDOFF.md`, and the relevant docs.
+- Work on branch `dev`. Authorized remote: `https://github.com/gingewe/control.git` (push `dev` only; never publish or merge to `main` without approval). Push is currently blocked by GitHub GH007 private email; do not change GitHub privacy settings or Git identity without the owner's decision.
+- Keep local agent memory and caches out of Git: `.agents/memory/`, `.serena/`, `.cloud-attachments/`, `.freebuff/` and `run/` are ignored. `artifacts/phase2/` holds review screenshots/logs for the owner; check its index README.
+- After meaningful work: run `./gradlew build`, `./gradlew runClientGameTest` (and `-PcontrolCompatMods` when compatibility, config, hotkeys, mixins or UI behavior changed), update `.agents/memory/MEMORY.md` (local), `HANDOFF.md`, and the relevant docs. Never report unperformed checks as passed.
 - Do not commit generated JARs; they live in `build/libs/`.
 
 ## Milestone log
@@ -68,4 +78,5 @@ See `ARCHITECTURE.md`. Keep pure logic in `src/main/java` (no Minecraft imports)
 - 2026-12-15: Milestone A — Fabric 1.21.11 scaffold, Gradle wrapper 9.8.2, Loom 1.17.21, baseline build passed.
 - 2026-12-15: Milestone B — Input Scope prototype implemented from verified 1.21.11 sources with non-canceling mixins, Fabric screen/HUD events, bounded trace logic and 14 unit tests.
 - 2026-12-15: Milestone C — Control Home UI, Inspector, Quick Actions, config persistence, hotkey rebinding and unit tests completed.
-- 2026-12-15: Milestone D — Production JAR built, dev client reached title screen without mixin errors, compatibility/docs updated. Manual runtime and compatibility checks remain pending (see `TESTING.md`).
+- 2026-12-15: Milestone D — Production JAR built, dev client reached title screen without mixin errors, compatibility/docs updated.
+- 2026-12-15: Phase 2 — Fabric Client GameTest suite added (218 clean checks, 221 compat checks), UI layout fixes from screenshots, code/compatibility fixes (Iris hotkey conflict resolved by changing Control Home default to `H`, context-only keybind exclusions, text-entry/lifecycle hardening), isolated compatibility run with Sodium/Iris/ImmediatelyFast/ModMenu verified, Pack X-Ray prototype + research, Performance Lab design, docs/JAR/checkpoint updated; 30 unit tests pass.

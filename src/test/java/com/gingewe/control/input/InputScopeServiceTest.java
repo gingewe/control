@@ -146,6 +146,19 @@ class InputScopeServiceTest {
 	}
 
 	@Test
+	void textEntryScreenDropsTraceEvenAfterArmedWindowEnds() {
+		InputScopeService service = activeService();
+		service.arm(0L);
+		assertTrue(service.onKeyPress(4900L, SPACE, null, false));
+		assertTrue(service.tick(5000L));
+		assertFalse(service.isArmed());
+		assertNotNull(service.lastTrace());
+		service.onScreenOpened(5100L, "ChatScreen", false, true);
+		assertNull(service.lastTrace());
+		assertFalse(service.isVisible());
+	}
+
+	@Test
 	void lastTestOnlyIsKeptAndEventsStayBounded() {
 		InputScopeService service = activeService();
 		service.arm(0L);

@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "control-test",
+	"version": "1.0.0",
+	"name": "Control Client Game Tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"com.gingewe.control.gametest.ControlClientGameTest"
+		]
+	},
+	"depends": {
+		"control": "*"
+	}
+}

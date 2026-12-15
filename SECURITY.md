@@ -9,7 +9,7 @@ Input Scope is the only feature that observes input. Its safeguards are enforced
 - Tracing only starts after the user explicitly arms it with the hotkey.
 - Arming expires automatically after 5 seconds; later keys are ignored.
 - Only two supported keys are observed: Space (GLFW 32) and E (GLFW 69). Other keys are ignored and not stored.
-- Text-entry screens stop tracing immediately and clear a pending trace. Detection is conservative: chat, bed chat, sign edit, book edit, book sign, or any screen containing an `EditBox` or `AbstractTextAreaWidget`.
+- Text-entry screens stop tracing immediately and clear a pending trace, including when a nested text field (inventory recipe-book search) receives focus. Detection is conservative: chat, bed chat, sign edit, book edit, book sign, any screen containing an `EditBox` or `AbstractTextAreaWidget`, or a focused `RecipeBookComponent`.
 - `charTyped` is never hooked. Character strings, chat messages, passwords, clipboard content and OS-wide keyboard input are never read or stored.
 - Stored memory is the last test only, in RAM, capped at 32 events; there is no file persistence of traces.
 - Observed stages contain only key labels, stage names, screen class simple names and short fixed details.
@@ -21,6 +21,7 @@ Input Scope is the only feature that observes input. Its safeguards are enforced
 - Malformed or unsupported config files are copied to `control.json.corrupt` locally and replaced with safe defaults.
 - Clipboard use is limited to the explicit "Copy Control version info" Quick Action, which copies versions only.
 - Installed mod metadata is read locally through Fabric Loader for display/search only.
+- Pack X-Ray prototype reads local resource files (model JSON candidates, texture stacks, pack ids/titles) on demand in memory only; it performs no network access and never writes resource contents to disk.
 
 ## Command execution limits
 

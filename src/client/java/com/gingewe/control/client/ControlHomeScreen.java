@@ -92,6 +92,8 @@ public final class ControlHomeScreen extends Screen {
 		searchBox.setMaxLength(64);
 		searchBox.setResponder(this::onSearchChanged);
 		addRenderableWidget(searchBox);
+		screenInfo = ScreenInspector.inspect(previousScreen);
+		refreshKeybindData();
 		applyPageState();
 	}
 
@@ -132,16 +134,22 @@ public final class ControlHomeScreen extends Screen {
 		refreshCaches();
 	}
 
+	private void refreshKeybindData() {
+		allKeybinds = KeybindCollector.collect(this.minecraft);
+		configurableMods = ModMenuIntegration.configurableMods();
+	}
+
 	private void refreshCaches() {
 		ControlClient control = ControlClient.get();
-		screenInfo = ScreenInspector.inspect(previousScreen);
-		allKeybinds = KeybindCollector.collect(this.minecraft);
-		conflicts = KeybindInspector.findOverlaps(allKeybinds);
-		conflictingKeys = KeybindInspector.conflictingKeyNames(conflicts);
-		configurableMods = ModMenuIntegration.configurableMods();
 		visibleModules = control.modules().filter(query(ControlPage.MODULES));
 		visibleKeybinds = KeybindInspector.filter(allKeybinds, query(ControlPage.INSPECTOR));
-		rebuildPalette();
+		conflicts = KeybindInspector.findOverlaps(visibleKeybinds);
+		conflictingKeys = KeybindInspector.conflictingKeyNames(conflicts);
+		if (this.page == ControlPage.QUICK_ACTIONS) {
+			rebuildPalette();
+		} else if (!paletteResults.isEmpty()) {
+			paletteResults = List.of();
+		}
 		int max = currentListSize() - 1;
 		if (selectedIndex < 0) {
 			selectedIndex = 0;
@@ -251,7 +259,7 @@ public final class ControlHomeScreen extends Screen {
 		return switch (target) {
 			case MODULES -> "Search modules";
 			case INSPECTOR -> "Filter keybinds";
-			case QUICK_ACTIONS -> "Search actions, keybinds, mods";
+			case QUICK_ACTIONS -> "Search actions";
 			default -> "Search";
 		};
 	}
@@ -270,6 +278,17 @@ public final class ControlHomeScreen extends Screen {
 			return null;
 		}
 		return visibleModules.get(selectedIndex);
+	}
+
+	private void clampScroll(int visible) {
+		int size = currentListSize();
+		int maxScroll = Math.max(0, size - Math.max(1, visible));
+		if (scrollOffset < 0) {
+			scrollOffset = 0;
+		}
+		if (scrollOffset > maxScroll) {
+			scrollOffset = maxScroll;
+		}
 	}
 
 	private void ensureSelectedVisible(int visible) {
@@ -361,9 +380,8 @@ public final class ControlHomeScreen extends Screen {
 		}
 
 		if (h > 110) {
-			String mc = "Fabric / MC " + control.minecraftVersion();
-			g.drawString(this.font, UiDraw.ellipsize(this.font, mc, w - 18), x + 10, y + h - 24, UiDraw.FAINT, false);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, "Input Scope: experimental", w - 18), x + 10, y + h - 14, UiDraw.WARN, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, "MC " + control.minecraftVersion(), w - 18), x + 10, y + h - 24, UiDraw.FAINT, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, "Experimental", w - 18), x + 10, y + h - 14, UiDraw.WARN, false);
 		}
 	}
 
@@ -379,9 +397,9 @@ public final class ControlHomeScreen extends Screen {
 			int sy = searchBox.getY();
 			boolean focused = this.getFocused() == searchBox;
 			UiDraw.card(g, sx - 5, sy - 4, searchBox.getWidth() + 10, 23, UiDraw.PANEL, focused ? UiDraw.ACCENT : UiDraw.BORDER);
-			if (searchBox.getValue().isEmpty()) {
-				g.drawString(this.font, UiDraw.ellipsize(this.font, searchHint(this.page), searchBox.getWidth() - 2),
-						sx + 1, sy + 4, UiDraw.FAINT, false);
+			if (searchBox.getValue().isEmpty() && !focused) {
+				g.drawString(this.font, UiDraw.ellipsize(this.font, searchHint(this.page), searchBox.getWidth()),
+						sx, sy, UiDraw.FAINT, false);
 			}
 		}
 	}
@@ -397,14 +415,17 @@ public final class ControlHomeScreen extends Screen {
 			g.drawString(this.font, UiDraw.ellipsize(this.font, "Config: " + control.configNotice(), w), x, y, UiDraw.WARN, false);
 			return;
 		}
-		g.drawString(this.font, UiDraw.ellipsize(this.font, "Tab: focus search/list   Up/Down: select   Enter: activate   Esc: close", w),
-				x, y, UiDraw.FAINT, false);
+		String hint = "Tab: focus search/list   Up/Down: select   Enter: activate   Esc: close";
+		if (this.font.width(hint) > w) {
+			hint = "Tab: focus  Up/Down  Enter  Esc";
+		}
+		g.drawString(this.font, UiDraw.ellipsize(this.font, hint, w), x, y, UiDraw.FAINT, false);
 	}
 
 	private void drawModulesPage(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
 		ControlClient control = ControlClient.get();
-		boolean twoCol = w >= 300;
-		int listW = twoCol ? Math.max(120, (int) (w * 0.44F)) : w;
+		boolean twoCol = w >= 270;
+		int listW = twoCol ? Math.max(124, (int) (w * 0.40F)) : w;
 		int listH = twoCol ? h : Math.max(56, h / 2);
 		UiDraw.card(g, x, y, listW, listH, UiDraw.PANEL, UiDraw.BORDER);
 
@@ -413,7 +434,7 @@ public final class ControlHomeScreen extends Screen {
 		int innerY = y + pad;
 		int visible = Math.max(1, (listH - pad * 2) / rowH);
 		visibleListRows = visible;
-		ensureSelectedVisible(visible);
+		clampScroll(visible);
 		if (visibleModules.isEmpty()) {
 			g.drawString(this.font, UiDraw.ellipsize(this.font, "No modules match.", listW - 18), x + 9, y + 10, UiDraw.MUTED, false);
 		} else {
@@ -431,11 +452,14 @@ public final class ControlHomeScreen extends Screen {
 				} else if (hover) {
 					UiDraw.rounded(g, rowX, rowY, rowW, rowH - 2, UiDraw.PANEL_ALT);
 				}
-				g.drawString(this.font, UiDraw.ellipsize(this.font, module.name(), rowW - 54), rowX + 9, rowY + 5, UiDraw.TEXT, false);
-				if (module.experimental()) {
-					UiDraw.badge(g, this.font, "Experimental", rowX + 9 + this.font.width(module.name()) + 5, rowY + 5, UiDraw.WARN, 0x332E86FF);
+				int textW = Math.max(24, rowW - 42);
+				boolean showRowBadge = module.experimental() && rowW >= 190;
+				String nameLabel = UiDraw.ellipsize(this.font, module.name(), textW);
+				g.drawString(this.font, nameLabel, rowX + 9, rowY + 5, UiDraw.TEXT, false);
+				if (showRowBadge) {
+					UiDraw.badge(g, this.font, "Experimental", rowX + 9 + this.font.width(nameLabel) + 5, rowY + 5, UiDraw.WARN, 0x332E86FF);
 				}
-				g.drawString(this.font, UiDraw.ellipsize(this.font, module.description(), rowW - 54), rowX + 9, rowY + 17, UiDraw.MUTED, false);
+				g.drawString(this.font, UiDraw.ellipsize(this.font, module.description(), textW), rowX + 9, rowY + 17, UiDraw.MUTED, false);
 
 				int pillW = this.font.width(module.isEnabled() ? "ON" : "OFF") + 10;
 				int pillX = rowX + rowW - pillW - 5;
@@ -476,45 +500,45 @@ public final class ControlHomeScreen extends Screen {
 		int ty = detailY + 9;
 		int tw = detailW - 20;
 		int bottom = detailY + detailH - 8;
-		g.drawString(this.font, UiDraw.ellipsize(this.font, selected.name(), tw - 70), tx, ty, UiDraw.TEXT, false);
-		if (selected.experimental() && tw > 110) {
-			UiDraw.badge(g, this.font, "Experimental", tx + this.font.width(selected.name()) + 6, ty, UiDraw.WARN, 0x332E86FF);
+		boolean hotkeyModule = selected == control.inputScopeModule();
+		int controlsHeight = 12 + 18 + 8 + (hotkeyModule ? 29 : 0);
+		int controlsY = bottom - controlsHeight;
+		if (controlsY < detailY + 22) {
+			controlsY = detailY + 22;
 		}
-		ty += 13;
-		ty = drawWrapped(g, selected.description(), tx, ty, tw, UiDraw.MUTED, bottom, 5);
-
-		if (selected.experimental()) {
-			ty += 3;
-			ty = drawWrapped(g, "Runtime verification is pending. Tracing stays disabled until you enable this module and arm it with the hotkey.",
-					tx, ty, tw, UiDraw.WARN, bottom, 4);
+		int textBottom = Math.max(ty + 10, controlsY - 5);
+		boolean showDetailBadge = selected.experimental() && tw > 110;
+		int badgeW = UiDraw.badgeWidth(this.font, "Experimental");
+		boolean badgeSameLine = !showDetailBadge || this.font.width(selected.name()) + 6 + badgeW <= tw;
+		String detailName = UiDraw.ellipsize(this.font, selected.name(), badgeSameLine && showDetailBadge ? tw - badgeW - 6 : tw);
+		g.drawString(this.font, detailName, tx, ty, UiDraw.TEXT, false);
+		if (showDetailBadge && badgeSameLine) {
+			UiDraw.badge(g, this.font, "Experimental", tx + this.font.width(detailName) + 6, ty, UiDraw.WARN, 0x332E86FF);
 		}
-		ty += 6;
-		if (ty + 20 <= bottom) {
-			String status = selected.isEnabled() ? "Status: Enabled" : "Status: Disabled";
-			g.drawString(this.font, status, tx, ty, selected.isEnabled() ? UiDraw.SUCCESS : UiDraw.MUTED, false);
+		ty += 12;
+		if (showDetailBadge && !badgeSameLine && ty + 10 <= textBottom) {
+			UiDraw.badge(g, this.font, "Experimental", tx, ty, UiDraw.WARN, 0x332E86FF);
 			ty += 12;
-			int btnW = Math.min(130, tw);
-			int btnH = 18;
-			boolean hover = drawButton(g, "Disable module", "Enable module", selected.isEnabled(), tx, ty, btnW, btnH, mouseX, mouseY);
-			hits.add(new Hit(tx, ty, btnW, btnH, () -> {
-				control.toggleModule(selected);
-				refreshCaches();
-			}));
-			ty += btnH + 8;
 		}
-
-		if (selected == control.inputScopeModule()) {
-			ty = drawHotkeyRow(g, tx, ty, tw, "Arm hotkey", control.inputScopeKeyMapping().getTranslatedKeyMessage().getString(),
+		ty = drawWrapped(g, selected.description(), tx, ty, tw, UiDraw.MUTED, textBottom, 8);
+		ty = Math.min(ty + 6, controlsY);
+		if (ty + controlsHeight > bottom) {
+			return;
+		}
+		String status = selected.isEnabled() ? "Status: Enabled" : "Status: Disabled";
+		g.drawString(this.font, status, tx, ty, selected.isEnabled() ? UiDraw.SUCCESS : UiDraw.MUTED, false);
+		ty += 12;
+		int btnW = Math.min(130, tw);
+		int btnH = 18;
+		drawButton(g, "Disable module", "Enable module", selected.isEnabled(), tx, ty, btnW, btnH, mouseX, mouseY);
+		hits.add(new Hit(tx, ty, btnW, btnH, () -> {
+			control.toggleModule(selected);
+			refreshCaches();
+		}));
+		ty += btnH + 8;
+		if (hotkeyModule && ty + 29 <= bottom) {
+			drawHotkeyRow(g, tx, ty, tw, "Arm hotkey", control.inputScopeKeyMapping().getTranslatedKeyMessage().getString(),
 					HotkeyKind.INPUT_SCOPE, mouseX, mouseY);
-			ty += 2;
-			drawWrapped(g, "Arm with the hotkey, then press Space (Jump) or E (Inventory). Auto-disarms after 5 s. Disabled in text-entry screens. Never records text.",
-					tx, ty, tw, UiDraw.MUTED, bottom, 5);
-		} else if (selected == control.inspectorModule()) {
-			drawWrapped(g, "Shows the screen that was open before Control Home, its widgets and source mod, plus registered keybinds and overlapping bindings.",
-					tx, ty, tw, UiDraw.MUTED, bottom, 5);
-		} else if (selected == control.quickActionsModule()) {
-			drawWrapped(g, "Searchable palette for Control pages, vanilla settings screens, keybinds, installed mod metadata and registered local actions.",
-					tx, ty, tw, UiDraw.MUTED, bottom, 5);
 		}
 	}
 
@@ -529,8 +553,8 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private int drawHotkeyRow(GuiGraphics g, int x, int y, int w, String label, String keyDisplay, HotkeyKind kind, int mouseX, int mouseY) {
-		g.drawString(this.font, label, x, y, UiDraw.TEXT, false);
-		int by = y + 12;
+		g.drawString(this.font, UiDraw.ellipsize(this.font, label, w), x, y, UiDraw.TEXT, false);
+		int by = y + 11;
 		int btnW = 56;
 		int btnH = 16;
 		int btnX = x + w - btnW;
@@ -550,7 +574,7 @@ public final class ControlHomeScreen extends Screen {
 				this.setFocused(searchBox);
 			}
 		}));
-		return by + btnH + 6;
+		return by + btnH + 2;
 	}
 
 	private int drawWrapped(GuiGraphics g, String text, int x, int y, int width, int color, int bottom, int maxLines) {
@@ -576,7 +600,7 @@ public final class ControlHomeScreen extends Screen {
 		}
 		boolean twoCol = w >= 320;
 		int leftW = twoCol ? Math.max(130, (int) (w * 0.42F)) : w;
-		int leftH = twoCol ? h : Math.max(66, (int) (h * 0.42F));
+		int leftH = twoCol ? h : (screenInfo == null ? Math.max(48, (int) (h * 0.32F)) : Math.max(68, (int) (h * 0.42F)));
 		int rightX = twoCol ? x + leftW + 8 : x;
 		int rightY = twoCol ? y : y + leftH + 8;
 		int rightW = twoCol ? w - leftW - 8 : w;
@@ -647,7 +671,7 @@ public final class ControlHomeScreen extends Screen {
 		int rowH = 13;
 		int visible = Math.max(1, (listBottom - listTop) / rowH);
 		visibleListRows = visible;
-		ensureSelectedVisible(visible);
+		clampScroll(visible);
 		if (visibleKeybinds.isEmpty()) {
 			g.drawString(this.font, UiDraw.ellipsize(this.font, "No keybinds match.", rw), rx, listTop, UiDraw.MUTED, false);
 		} else {
@@ -724,7 +748,7 @@ public final class ControlHomeScreen extends Screen {
 		int rowH = 22;
 		int visible = Math.max(1, (listBottom - listTop) / rowH);
 		visibleListRows = visible;
-		ensureSelectedVisible(visible);
+		clampScroll(visible);
 		if (paletteResults.isEmpty()) {
 			drawWrapped(g, "No results. Try \"video\", \"key\", \"sodium\" or a mod name.", x + 10, y + 9, w - 20, UiDraw.MUTED, listBottom, 4);
 		} else {
@@ -782,32 +806,28 @@ public final class ControlHomeScreen extends Screen {
 		int bottom = y + h - 8;
 
 		g.drawString(this.font, "Hotkeys", tx, ty, UiDraw.ACCENT, false);
-		ty += 13;
-		ty = drawHotkeyRow(g, tx, ty, tw, "Control Home hotkey (opens in gameplay)",
+		ty += 12;
+		ty = drawHotkeyRow(g, tx, ty, tw, "Control Home hotkey",
 				control.controlKeyMapping().getTranslatedKeyMessage().getString(), HotkeyKind.CONTROL_HOME, mouseX, mouseY);
-		ty += 4;
-		ty = drawHotkeyRow(g, tx, ty, tw, "Input Scope arm hotkey (needs Input Scope enabled)",
+		ty = drawHotkeyRow(g, tx, ty, tw, "Input Scope arm hotkey",
 				control.inputScopeKeyMapping().getTranslatedKeyMessage().getString(), HotkeyKind.INPUT_SCOPE, mouseX, mouseY);
-		ty += 4;
-		ty = drawWrapped(g, "Hotkeys are also listed in vanilla Controls under Control. Changes save immediately.", tx, ty, tw, UiDraw.MUTED, bottom, 3);
+		ty += 1;
+		ty = drawWrapped(g, "Also listed in vanilla Controls. Saved immediately.", tx, ty, tw, UiDraw.MUTED, bottom, 2);
 
-		ty += 4;
+		ty += 3;
 		if (ty + 9 <= bottom) {
 			g.fill(tx, ty, tx + tw, ty + 1, UiDraw.BORDER);
-			ty += 8;
-		}
-		if (ty + 9 <= bottom) {
-			g.drawString(this.font, "Configuration", tx, ty, UiDraw.ACCENT, false);
-			ty += 12;
+			ty += 7;
 		}
 		ControlConfig config = control.config();
-		Path path = control.configPath();
-		ty = drawKeyValue(g, "File", path == null ? "unavailable" : path.toString(), tx, ty, tw, bottom, UiDraw.TEXT);
-		ty = drawKeyValue(g, "Version", String.valueOf(config.configVersion), tx, ty, tw, bottom, UiDraw.TEXT);
-		ty = drawKeyValue(g, "Status", control.configNotice() == null ? "OK (no recovery needed)" : control.configNotice(),
+		if (ty + 9 <= bottom) {
+			g.drawString(this.font, "Configuration - version " + config.configVersion, tx, ty, UiDraw.ACCENT, false);
+			ty += 12;
+		}
+		ty = drawKeyValue(g, "File", "config/control.json", tx, ty, tw, bottom, UiDraw.TEXT);
+		ty = drawKeyValue(g, "Status", control.configNotice() == null ? "OK" : control.configNotice(),
 				tx, ty, tw, bottom, control.configNotice() == null ? UiDraw.SUCCESS : UiDraw.WARN);
-		drawWrapped(g, "Writes are atomic where supported. Malformed files are backed up as .corrupt and replaced with safe defaults.",
-				tx, ty + 2, tw, UiDraw.MUTED, bottom, 4);
+		drawWrapped(g, "Saves are atomic. Bad files are backed up as .corrupt.", tx, ty + 1, tw, UiDraw.MUTED, bottom, 2);
 	}
 
 	private void drawAboutPage(GuiGraphics g, int x, int y, int w, int h) {
@@ -820,12 +840,14 @@ public final class ControlHomeScreen extends Screen {
 
 		g.drawString(this.font, "Control " + control.modVersion(), tx, ty, UiDraw.TEXT, false);
 		ty += 11;
-		ty = drawWrapped(g, "Minecraft " + control.minecraftVersion() + " - Fabric Loader " + control.loaderVersion() + " - Java 21 - MIT License",
-				tx, ty, tw, UiDraw.MUTED, bottom, 3);
-		ty = drawWrapped(g, "Client-side only. No accounts, telemetry, backend or paid APIs.",
-				tx, ty, tw, UiDraw.MUTED, bottom, 3);
-		ty += 4;
-		if (ty + 9 <= bottom) {
+		ty = drawWrapped(g, "Minecraft " + control.minecraftVersion() + " - Fabric Loader " + control.loaderVersion(),
+				tx, ty, tw, UiDraw.MUTED, bottom, 2);
+		ty = drawWrapped(g, "Java 21 - MIT License - client-side only.",
+				tx, ty, tw, UiDraw.MUTED, bottom, 2);
+		ty = drawWrapped(g, "No accounts, telemetry, backend or paid APIs.",
+				tx, ty, tw, UiDraw.MUTED, bottom, 2);
+		if (ty + 11 <= bottom) {
+			ty += 2;
 			g.drawString(this.font, "Compatibility", tx, ty, UiDraw.ACCENT, false);
 			ty += 11;
 		}
@@ -834,13 +856,15 @@ public final class ControlHomeScreen extends Screen {
 		ty = drawOptionalMod(g, "ImmediatelyFast", "immediatelyfast", tx, ty, tw, bottom);
 		ty = drawOptionalMod(g, "Mod Menu", "modmenu", tx, ty, tw, bottom);
 		ty = drawOptionalMod(g, "OneClient", "oneclient", tx, ty, tw, bottom);
-		ty += 3;
-		ty = drawWrapped(g, "Optional integrations are never required. Runtime compatibility checks are pending; see COMPATIBILITY.md.",
-				tx, ty, tw, UiDraw.WARN, bottom, 4);
-		ty = drawWrapped(g, "Input Scope is experimental and disabled by default until manual runtime verification passes.",
-				tx, ty, tw, UiDraw.WARN, bottom, 4);
-		if (control.configNotice() != null) {
-			drawWrapped(g, "Config: " + control.configNotice(), tx, ty + 2, tw, UiDraw.WARN, bottom, 3);
+		if (ty + 10 <= bottom) {
+			ty += 2;
+			ty = drawWrapped(g, "See COMPATIBILITY.md for test results.", tx, ty, tw, UiDraw.MUTED, bottom, 2);
+		}
+		if (ty + 10 <= bottom) {
+			ty = drawWrapped(g, "Input Scope: experimental, off by default.", tx, ty, tw, UiDraw.WARN, bottom, 2);
+		}
+		if (control.configNotice() != null && ty + 10 <= bottom) {
+			drawWrapped(g, "Config: " + control.configNotice(), tx, ty, tw, UiDraw.WARN, bottom, 2);
 		}
 	}
 
@@ -870,6 +894,7 @@ public final class ControlHomeScreen extends Screen {
 			}
 			ControlClient.get().setHotkey(rebindTarget, key);
 			rebindTarget = null;
+			refreshKeybindData();
 			refreshCaches();
 			if (searchBox != null && searchVisible) {
 				this.setFocused(searchBox);

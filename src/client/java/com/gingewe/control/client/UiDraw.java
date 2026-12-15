@@ -63,19 +63,11 @@ public final class UiDraw {
 		if (font.width(text) <= maxWidth) {
 			return text;
 		}
-		if (maxWidth <= font.width("...")) {
+		int dots = font.width("...");
+		if (maxWidth <= dots) {
 			return "...";
 		}
-		StringBuilder builder = new StringBuilder();
-		int limit = maxWidth - font.width("...");
-		for (int i = 0; i < text.length(); i++) {
-			char c = text.charAt(i);
-			if (font.width(builder.toString() + c) > limit) {
-				break;
-			}
-			builder.append(c);
-		}
-		return builder + "...";
+		return font.plainSubstrByWidth(text, maxWidth - dots) + "...";
 	}
 
 	public static List<String> wrap(Font font, String text, int maxWidth) {

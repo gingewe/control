@@ -22,8 +22,13 @@ src/client/java/com/gingewe/control/client/   Minecraft/Fabric client integratio
   ModSourceResolver      class location -> mod origin matching
   KeybindCollector       KeyMapping list -> KeybindEntry list
   ModMenuIntegration     optional reflective bridge to Mod Menu's public API
+  PackXrayService        experimental Pack X-Ray backend prototype (simple vanilla blocks)
   UiDraw                 small drawing/text helpers (no UI framework)
   ToggleableModule       ControlModule implementation backed by a listener
+
+src/gametest/java/com/gingewe/control/gametest/
+  ControlClientGameTest  Fabric Client GameTest suite (isolated flat test world, clean + compat)
+src/gametest/resources/fabric.mod.json              test mod id control-test
 
 src/client/java/com/gingewe/control/client/mixin/
   KeyboardHandlerMixin   observes keyPress(long, int, KeyEvent) at HEAD
@@ -76,7 +81,7 @@ Bounds and privacy:
 - A trace started inside the armed window may collect follow-up stages for at most 1 second (`TRACE_GRACE_MS`).
 - Only the last test is held, in memory, capped at 32 events (`MAX_EVENTS`); duplicate stages are stored once.
 - Supported keys only: GLFW codes 32 (Space) and 69 (E).
-- Text-entry screens (`TextEntryGuard`: ChatScreen, InBedChatScreen, sign/book edit screens, or any screen containing EditBox/AbstractTextAreaWidget) disarm tracing and clear a pending trace.
+- Text-entry screens (`TextEntryGuard`: ChatScreen, InBedChatScreen, sign/book edit screens, a screen containing EditBox/AbstractTextAreaWidget, or focused RecipeBookComponent for the nested inventory recipe-book search) disarm tracing and clear a pending trace. `InputScopeService` also disarms and clears even if the armed window ended between focusing the field and the next key.
 - `charTyped` is never hooked. No character strings, chat, passwords or OS-wide input are read.
 
 ## Control Home UI
@@ -84,8 +89,9 @@ Bounds and privacy:
 Native `GuiGraphics` rendering only: no browser, Electron, PolyCompose or extra UI library.
 
 - Background: flat dark gradient; panels use a 2-step rounded corner helper (`UiDraw`).
-- Sidebar: page list, version, Fabric/MC label, experimental label.
-- Content header: page title/subtitle and a native `EditBox` search field on searchable pages.
+- Sidebar: page list, version, `MC <version>` label, experimental label.
+- Content header: page title/subtitle and a native `EditBox` search field on searchable pages. A custom placeholder is drawn only while the search field is empty and unfocused so it never overlaps the vanilla caret.
+- Layout adapts to logical resolution (427x240 common at 854x480 scale 2 and 1280x720 automatic scale 3): lower two-column thresholds, bottom-up Modules detail controls, badge wrapping, compact Settings/About text and dynamic footer hint.
 - Lists support mouse click, mouse wheel, keyboard Up/Down, Enter activation and automatic scroll-to-selection.
 - `ControlHomeScreen` rebuilds its caches only on open, page switch, search change, toggle or rebind, not every frame.
 - Rebinding captures the next key press in `keyPressed`, applies it to the matching `KeyMapping`, calls `KeyMapping.resetMapping()` so vanilla click dispatch uses the new key, and saves config.
@@ -97,8 +103,16 @@ The screen captures `previousScreen` (the screen open before Control Home) for I
 
 - `ScreenInspector` walks `screen.children()` (bounded depth 4, max 64 widgets) and collects `AbstractWidget` type, label and bounds.
 - `ModSourceResolver` maps a class file URL (jar or directory) to a Fabric mod origin path; unmatched classes are reported honestly as not matched.
-- `KeybindCollector` reads `options.keyMappings` and builds `KeybindEntry` records.
-- `KeybindInspector` groups bound (non-unknown) mappings by key name and reports groups with two or more entries; it also provides case-insensitive filtering.
+- `KeybindCollector` reads `options.keyMappings` and builds `KeybindEntry` records with name, category, category id, bound key name and display text.
+- `KeybindInspector` groups bound, non-context-only mappings by key name and reports groups with two or more entries; it also provides case-insensitive filtering. Context-only categories (`minecraft:debug` requiring F3, `minecraft:spectator`) are excluded because the same key is not active in normal gameplay. The Inspector computes conflicts from the filtered visible list so a search does not show stale counts.
+
+## Fabric Client GameTest
+
+`build.gradle` configures `fabricApi.configureTests` with `createSourceSet = true`, `modId = "control-test"`, `enableGameTests = false`, `enableClientGameTests = true`, `eula = true`, `clearRunDirectory = true`, `username = "Player0"`. `ControlClientGameTest.runTest` creates isolated flat worlds through Fabric's test world builder, drives real input via `TestInput`, inspects live client state through `runOnClient`/`computeOnClient`, and saves screenshots with `TestScreenshotOptions` outside the cleared run directory (`artifacts/phase2/screenshots` or `artifacts/phase2/compat-screenshots` when optional mods are loaded). `clearGameTestConfig` (a Gradle `Delete` task) removes stale test `config/control.json` before each run without touching the normal client. The optional `-PcontrolCompatMods` property adds verified Modrinth mods only for compatibility runs.
+
+## Pack X-Ray prototype
+
+`PackXrayService` is an on-demand backend prototype: `inspectResource` combines `ResourceManager.getResource` (winner) with `getResourceStack` (all candidates) and maps pack ids to `PackRepository` titles; `inspectBlock` checks `BuiltInRegistries.BLOCK`, derives `models/block/<path>.json`, reads the winning model JSON and resolves referenced `textures/<path>.png` stacks. No UI, no render/tick calls. Details and limitations: `PACK_XRAY.md`. Performance Lab architecture is design-only in `PERFORMANCE_LAB.md`.
 
 ## Quick Actions
 
@@ -117,7 +131,7 @@ This keeps Control independent of any specific Mod Menu or mapping version and a
 ## Configuration persistence
 
 - Path: `<Fabric config dir>/control.json`.
-- `ControlConfig.CURRENT_VERSION = 1`; fields: hotkeys, module flags (`inputScopeEnabled=false`, `inspectorEnabled=true`, `quickActionsEnabled=true`).
+- `ControlConfig.CURRENT_VERSION = 1`; fields: hotkeys (defaults Control Home `key.keyboard.h`, Input Scope arm `key.keyboard.i`), module flags (`inputScopeEnabled=false`, `inspectorEnabled=true`, `quickActionsEnabled=true`). Existing files keep their stored hotkeys; Control Home default changed from `O` to avoid Iris's default `O`.
 - `ConfigStore.load` returns defaults when missing, repairs invalid field values, and recovers from malformed JSON, empty files or newer config versions by copying the original to `control.json.corrupt` and returning defaults.
 - `ConfigStore.save` writes to `control.json.tmp` then moves with `ATOMIC_MOVE` when supported, falling back to a normal replace move. Saves run after each change and on client stop.
 

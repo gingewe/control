@@ -94,10 +94,8 @@ public final class InputScopeService {
 			return;
 		}
 		if (textEntry) {
-			if (armed) {
-				armed = false;
-				currentTrace = null;
-			}
+			armed = false;
+			currentTrace = null;
 			return;
 		}
 		if (!listeningForEvents(now) || currentTrace == null || !inventoryScreen) {
@@ -119,10 +117,8 @@ public final class InputScopeService {
 			return false;
 		}
 		if (textEntry) {
-			if (armed) {
-				armed = false;
-				currentTrace = null;
-			}
+			armed = false;
+			currentTrace = null;
 			return false;
 		}
 		if (!armed) {

@@ -17,7 +17,7 @@ A native Minecraft-rendered, dark, compact interface with a sidebar, search, mod
 
 Pages: **Modules**, **Inspector**, **Quick Actions**, **Settings**, **About**.
 
-Default hotkey: `O` opens Control Home in gameplay (rebindable).
+Default hotkey: `H` opens Control Home in gameplay (rebindable). `H` replaces the earlier `O` default to avoid a clash with Iris's default Shaderpack Selection Screen key. Existing `config/control.json` files keep their stored hotkey; change it in Settings or delete the file to get the new default.
 
 ### Input Scope (experimental, disabled by default)
 
@@ -27,16 +27,16 @@ Input Scope shows where a key press is observed to travel in Minecraft 1.21.11.
 - Supported keys/actions: `Space` (Jump) and `E` (Inventory).
 - Shows a bounded overlay with observed stages and explicit "not observed" stages.
 - Admits different observed routes in gameplay and in the inventory screen.
-- Text-entry screens immediately disarm tracing and drop a pending trace.
+- Text-entry screens (including nested recipe-book focus) immediately disarm tracing and drop a pending trace.
 - Records only key labels, screen class names and stage facts. It never records characters, chat, passwords or OS-wide input.
 - Never cancels, remaps, duplicates or synthesizes input.
 
-**Status:** compiles and is covered by pure-Java tests. Manual runtime verification in a world is still pending, so tracing stays disabled by default and is labelled Experimental. See `TESTING.md`.
+**Status:** covered by pure-Java unit tests (15) and verified in-game by Fabric Client GameTest checks on 2026-12-15 (clean Fabric and compatibility runs). Tracing stays disabled by default and labelled Experimental until a human manual pass and product decision. See `TESTING.md`.
 
 ### Inspector
 
 - Shows the screen that was open before Control Home: title, class, reliably resolved source mod and supported standard widgets.
-- Lists registered key mappings and highlights overlapping keybinds.
+- Lists registered key mappings and highlights overlapping keybinds. Vanilla debug (F3) and spectator-only bindings are not counted as gameplay conflicts.
 - Opens Mod Menu's mod list through Mod Menu's documented API when Mod Menu is installed.
 - Source ownership is resolved by matching class file locations to mod origins, never by guessing from package names or identifier prefixes.
 
@@ -72,12 +72,16 @@ Git Bash:
 ```bash
 ./gradlew build
 ./gradlew test
+./gradlew runClientGameTest
+./gradlew runClientGameTest -PcontrolCompatMods
 ./gradlew runClient
 ```
 
 The Gradle runtime must be a Java 21 JVM. The built mod targets Java 21.
 
 The alpha JAR is written to `build/libs/control-0.1.0-alpha.jar`.
+
+`runClientGameTest` runs the real client in an isolated flat test world (`build/run/clientGameTest`) with 218 automated checks in clean Fabric. `-PcontrolCompatMods` enables an optional isolated compatibility run with Sodium, Iris, ImmediatelyFast and Mod Menu (221 checks). Both write screenshots to `artifacts/phase2/`.
 
 ## Keyboard controls in Control Home
 
@@ -92,11 +96,14 @@ The alpha JAR is written to `build/libs/control-0.1.0-alpha.jar`.
 
 - `ARCHITECTURE.md` — code layout and technical contracts
 - `DEVELOPMENT.md` — environment, commands and workflow
-- `TESTING.md` — automated results and pending manual checks
-- `COMPATIBILITY.md` — verified versions and mod compatibility status
+- `TESTING.md` — automated results and remaining manual checks
+- `COMPATIBILITY.md` — verified versions and mod compatibility results
 - `SECURITY.md` — privacy and safety model
+- `PACK_XRAY.md` — Pack X-Ray research and experimental prototype
+- `PERFORMANCE_LAB.md` — Performance Lab measurement architecture design
 - `ROADMAP.md`, `BACKLOG.md` — planned work and known gaps
 - `CHANGELOG.md` — milestone history
 - `THIRD_PARTY_NOTICES.md` — dependencies and licenses
 - `AGENTS.md` — instructions for coding agents
 - `HANDOFF.md` — current state for the next session
+- `artifacts/phase2/README.md` — screenshots, logs and evidence index

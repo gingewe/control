@@ -15,7 +15,7 @@ public final class KeybindInspector {
 	public static List<KeybindConflict> findOverlaps(List<KeybindEntry> entries) {
 		Map<String, List<KeybindEntry>> groups = new LinkedHashMap<>();
 		for (KeybindEntry entry : entries) {
-			if (entry.unbound()) {
+			if (entry.unbound() || entry.contextOnly()) {
 				continue;
 			}
 			groups.computeIfAbsent(entry.boundKeyName(), key -> new ArrayList<>()).add(entry);
