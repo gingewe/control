@@ -3,7 +3,7 @@
 Control is a standalone, client-side Minecraft Java Edition utility suite for Fabric, inspired by Microsoft PowerToys, OneConfig and Hotwire. It gives players a single, fast place to toggle and configure small utilities without replacing the game client.
 
 - Mod ID: `control`
-- Version: `0.1.0-alpha`
+- Version: `0.1.1-alpha`
 - Java package: `com.gingewe.control`
 - Target: Minecraft `1.21.11` (Fabric), Java 21, official Mojang mappings
 - License: MIT
@@ -79,9 +79,11 @@ Git Bash:
 
 The Gradle runtime must be a Java 21 JVM. The built mod targets Java 21.
 
-The alpha JAR is written to `build/libs/control-0.1.0-alpha.jar`.
+The alpha JAR is written to `build/libs/control-0.1.1-alpha.jar`. Install only this file in your Minecraft `mods` folder. The build no longer produces a `-sources.jar`: earlier `-sources.jar` files contain `fabric.mod.json` and mixin configs without compiled classes, so Fabric Loader treats them as a broken mod and crashes during Mixin `PREPARE` (`KeyboardHandlerMixin ... was not found`).
 
-`runClientGameTest` runs the real client in an isolated flat test world (`build/run/clientGameTest`) with 218 automated checks in clean Fabric. `-PcontrolCompatMods` enables an optional isolated compatibility run with Sodium, Iris, ImmediatelyFast and Mod Menu (221 checks). Both write screenshots to `artifacts/phase2/` (local test evidence, not tracked in Git).
+`./gradlew test` runs 33 unit tests, including `ProductionJarPackagingTest`, which checks the real remapped production JAR for all declared mixin classes, an expanded version, no `.java` entries and no `-sources.jar` or `-dev.jar` in `build/libs`.
+
+`runClientGameTest` runs the real client in an isolated flat test world (`build/run/clientGameTest`) with 218 automated checks in clean Fabric. `-PcontrolCompatMods` enables an optional isolated compatibility run with Sodium, Iris, ImmediatelyFast and Mod Menu (221 checks). Both write screenshots to `artifacts/phase2/` (local test evidence, not tracked in Git). No client/gameplay code changed in 0.1.1-alpha; see `TESTING.md` for the separate isolated production JAR startup verification against the full OneClient 1.21.11 mod set.
 
 ## Keyboard controls in Control Home
 

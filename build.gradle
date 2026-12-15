@@ -90,14 +90,21 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 }
 
 java {
-	withSourcesJar()
-
+	// Do not enable withSourcesJar(): a sources JAR contains fabric.mod.json and mixin configs
+	// without compiled classes, so Fabric Loader treats it as a broken mod and crashes during
+	// Mixin PREPARE. Only the remapped production JAR is installable.
 	sourceCompatibility = JavaVersion.VERSION_21
 	targetCompatibility = JavaVersion.VERSION_21
 }
 
 test {
 	useJUnitPlatform()
+	// Regression tests inspect the real remapped production JAR, not dev classes.
+	def productionJar = layout.buildDirectory.file("libs/control-${project.version}.jar")
+	dependsOn("remapJar")
+	inputs.file(productionJar)
+	systemProperty "control.productionJar", productionJar.get().asFile.absolutePath
+	systemProperty "control.expectedVersion", project.version.toString()
 }
 
 jar {

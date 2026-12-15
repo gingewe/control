@@ -1,11 +1,11 @@
 # Roadmap
 
-## Alpha 0.1.0 (current milestone — Phase 2 complete)
+## Alpha 0.1.1 (current — startup packaging fix; Phase 2 base)
 
 | Item | Status |
 | --- | --- |
 | Fabric 1.21.11 scaffold, Java 21, Mojang mappings, Gradle wrapper | Done |
-| Baseline build and unit tests | Done (30 tests pass) |
+| Baseline build and unit tests | Done (33 tests pass, including 3 production JAR packaging checks) |
 | Input Scope technical prototype (bounded tracing, privacy guard, two vanilla actions, overlay) | Implemented; unit-tested and verified by automated in-game Client GameTest (clean + compat); experimental, disabled by default pending human manual pass |
 | Control Home UI (sidebar, search, module details, toggles, keyboard navigation) | Implemented; verified in-game with automated checks and reviewed screenshots at multiple GUI scales/window sizes |
 | Inspector (previous screen, widgets, source mod, keybind overlaps) | Implemented; verified in-game (previous OptionsScreen, source, widgets, overlap detection, default overlap count 0) |
@@ -13,8 +13,9 @@
 | Configuration persistence, recovery, rebindable hotkeys | Implemented; unit-tested; on-disk persistence across disconnect/reconnect verified in game |
 | Mod Menu optional integration | Implemented through public API; runtime bridge verified against Mod Menu 17.0.1 in isolated compatibility run; interactive config-screen opening remains manual |
 | Fabric Client GameTest suite (isolated world, clean + compatibility runs) | Done — 218 clean checks, 221 compat checks; screenshots in `artifacts/phase2/` |
-| Local alpha JAR | Built at `build/libs/control-0.1.0-alpha.jar` |
-| Human manual pass (normal client visual/interactive, OneClient, opening Mod Menu config screens) | Remaining manual follow-up (see `TESTING.md`) |
+| Local alpha JAR | Built at `build/libs/control-0.1.1-alpha.jar`; only this production JAR is in `build/libs` (sources JAR disabled) |
+| Production JAR startup in isolated OneClient 1.21.11 mod set | Verified for 0.1.1-alpha: 408 loaded mods (OneClient v2.0.682, Polydium 1.4.43, AsyncLogger 2.2.3, Sodium 0.8.15, Iris 1.10.8), reached `Sound engine started`; old sources JAR reproduced the `KeyboardHandlerMixin` crash |
+| Human manual pass (normal client visual/interactive, real OneClient installation, opening Mod Menu config screens) | Remaining manual follow-up (see `TESTING.md`) |
 | Pack X-Ray | Researched 1.21.11 resource APIs; experimental backend prototype (`PackXrayService`) validated by game tests; no UI yet (`PACK_XRAY.md`) |
 | Performance Lab | Measurement architecture and benchmarking protocol designed (`PERFORMANCE_LAB.md`); not implemented |
 

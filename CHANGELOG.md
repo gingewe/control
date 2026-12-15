@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.1.1-alpha — Startup packaging fix (2026-12-15)
+
+### Fixed
+
+- Reported startup crash `InvalidMixinException: com.gingewe.control.client.mixin.KeyboardHandlerMixin was not found during PREPARE` when `control-0.1.0-alpha-sources.jar` was installed instead of the production JAR. The sources JAR contained `fabric.mod.json`, `control.client.mixins.json` and `.java` sources, but no compiled `.class` files. Fabric Loader registered it as mod `control` (with literal `${version}`), and Mixin failed during `PREPARE` before Minecraft started. Reproduced exactly in an isolated Fabric Loader 0.20.1 production launch; `control-0.1.0-alpha.jar` started normally in the same environment.
+- Removed `java.withSourcesJar()` from `build.gradle` so `build/libs` contains only the installable remapped production JAR (`control-0.1.1-alpha.jar`) and normal builds cannot produce the loadable-looking sources JAR. Added a comment explaining why.
+
+### Added
+
+- `ProductionJarPackagingTest` (3 unit tests, run by `./gradlew test` / `build`) inspecting the real remapped production JAR: expanded `fabric.mod.json` version and client entrypoint class, all declared mixin classes present (`KeyboardHandlerMixin`, `KeyboardInputMixin`, `KeyMappingMixin`), no `.java` entries, and no `-sources.jar` or `-dev.jar` in `build/libs`. The Gradle `test` task depends on `remapJar` so tests always inspect the production artifact.
+- Isolated production-launch verification recorded in `TESTING.md` and `COMPATIBILITY.md`: `control-0.1.1-alpha.jar` with Fabric API reached `Sound engine started` (49 mods loaded); the same JAR with the full OneClient `v2.0.682` 1.21.11 mod set reached `Sound engine started` (147 downloaded mods, 408 loaded mods including nested Fabric API modules, Polydium 1.4.43, AsyncLogger 2.2.3, Sodium 0.8.15, Iris 1.10.8, OneConfig 1.12.0, fabric-language-kotlin 1.14.4), with no Control mixin errors. The old `control-0.1.0-alpha-sources.jar` reproduced the exact `KeyboardHandlerMixin` `PREPARE` crash in both clean and full OneClient setups.
+
+### Changed
+
+- Version bumped from `0.1.0-alpha` to `0.1.1-alpha` (`gradle.properties`; `fabric.mod.json` expands to `0.1.1-alpha`).
+- No Control gameplay/client code changed; Phase 2 functionality and Input Scope default (disabled) are unchanged.
+
+### Verified
+
+- `./gradlew build --console=plain`: exit 0; unit tests **33 tests, 0 failures, 0 errors, 0 skipped** (`ProductionJarPackagingTest` adds 3).
+- `build/libs` contains only `control-0.1.1-alpha.jar`; `jar tf` shows all three mixin classes and `control.client.mixins.json`; manifest has `Fabric-Jar-Type: classes`, `Fabric-Mapping-Namespace: intermediary` and `Fabric-Loader-Version: 0.20.1`.
+- Phase 2 Client GameTest results (218 clean / 221 compat checks) were not rerun for 0.1.1-alpha because no client/gameplay code changed.
+
+### Not yet verified
+
+- The user's personal OneClient installation, OneClient launcher/account features, and interactive gameplay in OneClient are not tested. Install `build/libs/control-0.1.1-alpha.jar` and remove any `control-*-sources.jar` from the `mods` folder.
+- The reported secondary errors (AsyncLogger, Sodium, LWJGL MemoryStack/WindowsLibrary, Polydium `EarlyVulkanPreLaunch`) did not appear in the isolated production runs; Polydium and AsyncLogger loaded and configured normally there. If those errors persist on the user's machine after replacing the JAR, investigate them separately with that machine's log.
+
+---
+
 ## 0.1.0-alpha — Phase 2 (2026-12-15)
 
 ### Added

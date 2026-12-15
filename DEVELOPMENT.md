@@ -39,7 +39,7 @@ Git Bash on Windows:
 ./gradlew genSources
 ```
 
-- `build` compiles main + client source sets, runs unit tests and remaps the production JAR to `build/libs/control-0.1.0-alpha.jar`.
+- `build` compiles main + client source sets, runs unit tests and remaps the production JAR to `build/libs/control-0.1.1-alpha.jar`. The build intentionally does not produce a sources JAR: a sources JAR containing `fabric.mod.json` and mixin configs without classes is loaded as a broken mod and crashes during Mixin `PREPARE`. `ProductionJarPackagingTest` (3 unit tests, with `test` depending on `remapJar`) checks the remapped JAR contains all declared mixin classes, has an expanded version and no `.java` entries, and that `build/libs` has no `-sources.jar` or `-dev.jar`. Only `build/libs/control-<version>.jar` is installable.
 - `runClient` starts a disposable development client in `run/` (ignored by Git). Logs are written to `run/logs/latest.log`.
 - `runClientGameTest` runs the Fabric Client GameTest suite in an isolated flat test world under `build/run/clientGameTest` (EULA accepted for the isolated server, `clearRunDirectory = true`, test username `Player0`, stale test `config/control.json` deleted first by the `clearGameTestConfig` task). It writes screenshots to `artifacts/phase2/screenshots/` and does not touch the normal `run/` client or personal worlds. Logs for local evidence are copied to `artifacts/phase2/logs/`. Generated evidence under `artifacts/` is local and excluded from Git (do not commit screenshots or logs with local paths).
 - `runClientGameTest -PcontrolCompatMods` enables the conditional compatibility dependency block in `build.gradle` (Sodium, Iris, ImmediatelyFast, Mod Menu, Text Placeholder API from Modrinth Maven; `net.lenni0451:Reflect:1.6.2` as a dev runtime library for ImmediatelyFast's nested jar) and writes screenshots to `artifacts/phase2/compat-screenshots/`. Normal builds never download these mods.
@@ -69,7 +69,7 @@ See `ARCHITECTURE.md`. Keep pure logic in `src/main/java` (no Minecraft imports)
 ## Workflow
 
 - Work on branch `dev`. Authorized remote: `https://github.com/gingewe/control.git` (push `dev` only; never publish or merge to `main` without approval, never force-push). Repository-local identity is `gingewe <298371868+gingewe@users.noreply.github.com>`; do not change global Git settings or GitHub privacy settings.
-- Keep local agent memory and caches out of Git: `.agents/memory/`, `.serena/`, `.cloud-attachments/`, `.freebuff/` and `run/` are ignored. `artifacts/phase2/` holds review screenshots/logs for the owner on disk only (excluded via `.git/info/exclude`); check its index README.
+- Keep local agent memory and caches out of Git: `.agents/memory/`, `.serena/`, `.cloud-attachments/`, `.freebuff/` and `run/` are ignored. `artifacts/phase2/` holds review screenshots/logs and `artifacts/phase3/` holds 0.1.1-alpha production-launch logs for the owner on disk only (excluded via `.git/info/exclude`); do not commit local-path logs.
 - After meaningful work: run `./gradlew build`, `./gradlew runClientGameTest` (and `-PcontrolCompatMods` when compatibility, config, hotkeys, mixins or UI behavior changed), update `.agents/memory/MEMORY.md` (local), `HANDOFF.md`, and the relevant docs. Never report unperformed checks as passed.
 - Do not commit generated JARs; they live in `build/libs/`.
 
@@ -80,3 +80,4 @@ See `ARCHITECTURE.md`. Keep pure logic in `src/main/java` (no Minecraft imports)
 - 2026-12-15: Milestone C — Control Home UI, Inspector, Quick Actions, config persistence, hotkey rebinding and unit tests completed.
 - 2026-12-15: Milestone D — Production JAR built, dev client reached title screen without mixin errors, compatibility/docs updated.
 - 2026-12-15: Phase 2 — Fabric Client GameTest suite added (218 clean checks, 221 compat checks), UI layout fixes from screenshots, code/compatibility fixes (Iris hotkey conflict resolved by changing Control Home default to `H`, context-only keybind exclusions, text-entry/lifecycle hardening), isolated compatibility run with Sodium/Iris/ImmediatelyFast/ModMenu verified, Pack X-Ray prototype + research, Performance Lab design, docs/JAR/checkpoint updated; 30 unit tests pass.
+- 2026-12-15: 0.1.1-alpha startup packaging fix — confirmed old `-sources.jar` caused the reported `KeyboardHandlerMixin` `PREPARE` crash; disabled `withSourcesJar()`, added `ProductionJarPackagingTest` (33 unit tests total), verified `control-0.1.1-alpha.jar` starts in isolated production launches clean and with the full OneClient 1.21.11 mod set.
