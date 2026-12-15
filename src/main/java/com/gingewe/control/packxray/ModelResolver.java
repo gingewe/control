@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,15 +131,18 @@ public final class ModelResolver {
 		}
 		String namespace = safeNamespace(defaultNamespace);
 		String current = qualify(namespace, modelReference.trim());
-		java.util.Set<String> visited = new java.util.HashSet<>();
+		HashSet<String> visited = new HashSet<>();
+		boolean depthLimitReached = false;
 		for (int depth = 0; depth < MAX_MODEL_DEPTH && current != null; depth++) {
 			if (!visited.add(current)) {
 				notes.add("Model parent cycle stopped at " + current + ".");
+				current = null;
 				break;
 			}
 			JsonObject model = loader.apply(current);
 			if (model == null) {
 				notes.add("Missing model resource: " + current + ".");
+				current = null;
 				break;
 			}
 			models.add(current);
@@ -147,7 +151,8 @@ public final class ModelResolver {
 				for (Map.Entry<String, JsonElement> entry : texturesElement.getAsJsonObject().entrySet()) {
 					JsonElement value = entry.getValue();
 					if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-						textures.put(entry.getKey(), value.getAsString());
+						// Child models override parent texture variables, so keep the first value seen.
+						textures.putIfAbsent(entry.getKey(), value.getAsString());
 					}
 				}
 			}
@@ -156,18 +161,27 @@ public final class ModelResolver {
 				String parent = parentElement.getAsString().trim();
 				if (parent.startsWith("builtin/")) {
 					notes.add("Model uses built-in parent '" + parent + "' with no texture file.");
+					current = null;
 					break;
 				}
 				if (parent.isEmpty()) {
+					current = null;
 					break;
 				}
 				String parentNamespace = namespaceOf(current, namespace);
 				current = qualify(parentNamespace, parent);
+				if (depth + 1 >= MAX_MODEL_DEPTH) {
+					depthLimitReached = true;
+				}
 			} else {
+				current = null;
 				break;
 			}
 		}
-		if (models.size() >= MAX_MODEL_DEPTH && current != null) {
+		if (depthLimitReached && current != null) {
+			depthLimitReached = !visited.contains(current);
+		}
+		if (depthLimitReached && current != null) {
 			notes.add("Model parent chain stopped at the depth limit.");
 		}
 		Map<String, String> resolvedTextures = new LinkedHashMap<>();

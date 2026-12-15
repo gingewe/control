@@ -83,6 +83,12 @@ public final class ControlHomeScreen extends Screen {
 	private ControlPage page;
 	private final Map<ControlPage, String> queries = new EnumMap<>(ControlPage.class);
 	private final List<Hit> hits = new ArrayList<>();
+	private final Map<String, List<String>> wrapCache = new LinkedHashMap<>(32, 0.75F, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, List<String>> eldest) {
+			return size() > 160;
+		}
+	};
 	private UiTheme theme;
 	private int bodyClipTop;
 	private int bodyClipBottom = Integer.MAX_VALUE;
@@ -120,6 +126,7 @@ public final class ControlHomeScreen extends Screen {
 	private List<EnvironmentInfo.ComponentInfo> environmentComponents = List.of();
 	private EnvironmentInfo.RendererInfo rendererInfo = new EnvironmentInfo.RendererInfo("Unknown", "Unknown", "Unknown", "Unknown", "Unknown");
 	private List<String> optimizationMods = List.of();
+	private List<String> environmentNotes = List.of();
 
 	private String ovModules = "";
 	private String ovModulesSub = "";
@@ -156,6 +163,10 @@ public final class ControlHomeScreen extends Screen {
 	private PackXrayService.ResourceCandidate xraySelectedCandidate;
 	private PackXrayTextureCache.Preview xrayPreview;
 	private boolean xrayRequested;
+	private List<String> xrayNoteLines = List.of();
+	private List<String> xrayChainLines = List.of();
+	private int xrayLinesWidth = -1;
+	private PackXrayService.BlockReport xrayLinesReport;
 
 	private ClientBaseline receiptBaseline;
 	private ClientBaseline receiptCurrent;
@@ -179,6 +190,7 @@ public final class ControlHomeScreen extends Screen {
 
 	@Override
 	protected void init() {
+		wrapCache.clear();
 		theme = UiTheme.current();
 		int contentX = contentX();
 		int contentW = contentWidth();
@@ -238,6 +250,10 @@ public final class ControlHomeScreen extends Screen {
 		if (this.page == newPage) {
 			return;
 		}
+		ControlClient control = ControlClient.getOrNull();
+		if (control != null) {
+			control.clearFeedback();
+		}
 		this.page = newPage;
 		applyPageState();
 	}
@@ -258,6 +274,7 @@ public final class ControlHomeScreen extends Screen {
 		environmentComponents = EnvironmentInfo.optionalComponents();
 		rendererInfo = EnvironmentInfo.rendererInfo();
 		optimizationMods = EnvironmentInfo.optimizationMods();
+		environmentNotes = EnvironmentInfo.compatibilityNotes();
 	}
 
 	private void refreshKeybindData() {
@@ -451,6 +468,10 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private void openInspectorFor(String keyName) {
+		ControlClient control = ControlClient.getOrNull();
+		if (control != null) {
+			control.clearFeedback();
+		}
 		this.page = ControlPage.INSPECTOR;
 		queries.put(ControlPage.INSPECTOR, keyName);
 		applyPageState();
@@ -624,11 +645,11 @@ public final class ControlHomeScreen extends Screen {
 
 		ControlPage[] pages = ControlPage.values();
 		int navTop = y + 38;
-		int footerSpace = h >= 150 ? 28 : 8;
+		int footerSpace = h >= 150 ? 28 : 0;
 		int navBottom = y + h - footerSpace;
-		int available = Math.max(1, navBottom - navTop);
-		int itemH = Math.max(13, Math.min(22, available / pages.length - 1));
-		int itemGap = itemH >= 18 ? 2 : 1;
+		int available = Math.max(pages.length, navBottom - navTop);
+		int itemGap = available >= pages.length * 16 ? 2 : 1;
+		int itemH = Math.max(8, Math.min(22, (available - itemGap * (pages.length - 1)) / pages.length));
 		int itemY = navTop;
 		for (ControlPage candidate : pages) {
 			if (itemY + itemH > navBottom) {
@@ -658,9 +679,21 @@ public final class ControlHomeScreen extends Screen {
 			g.fill(x + pad, y + h - 23, x + w - pad, y + h - 22, theme.border);
 			g.drawString(this.font, UiDraw.ellipsize(this.font, "MC " + control.minecraftVersion(), w - pad * 2),
 					x + pad + 1, y + h - 19, theme.faint, false);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, "0.2 preview", w - pad * 2),
-					x + pad + 1, y + h - 10, theme.warn, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, "F10 or /control", w - pad * 2),
+					x + pad + 1, y + h - 10, theme.muted, false);
 		}
+	}
+
+	private static String moduleListSubtitle(ControlModule module) {
+		return switch (module.id()) {
+			case "input_scope" -> "Experimental input tracer";
+			case "inspector" -> "Screens, keybinds, origins";
+			case "quick_actions" -> "Searchable action palette";
+			case "pack_xray" -> "Resource-pack block lookup";
+			case "performance_lab" -> "Opt-in FPS and tick sampling";
+			case "change_receipt" -> "Local mod and setting diff";
+			default -> module.description();
+		};
 	}
 
 	private static UiDraw.Icon pageIcon(ControlPage target) {
@@ -693,9 +726,9 @@ public final class ControlHomeScreen extends Screen {
 			boolean focused = this.getFocused() == searchBox;
 			UiDraw.card(g, sx - 13, sy - 4, searchBox.getWidth() + 20, 22, theme.panel, focused ? theme.accent : theme.border);
 			UiDraw.icon(g, UiDraw.Icon.INSPECTOR, sx - 9, sy + 1, 8, focused ? theme.accentText : theme.faint);
-			if (searchBox.getValue().isEmpty() && !focused) {
+			if (searchBox.getValue().isEmpty()) {
 				g.drawString(this.font, UiDraw.ellipsize(this.font, searchHint(this.page), searchBox.getWidth()),
-						sx, sy + 3, theme.faint, false);
+						sx, sy + 3, focused ? theme.muted : theme.faint, false);
 			}
 		}
 		float progress = reducedMotion() ? 1.0F : Math.min(1.0F, (Util.getMillis() - pageSwitchMillis) / 180.0F);
@@ -790,8 +823,19 @@ public final class ControlHomeScreen extends Screen {
 		return hover;
 	}
 
+	private List<String> cachedWrap(String text, int width) {
+		int safeWidth = Math.max(1, width);
+		String key = safeWidth + "|" + (text == null ? "" : text);
+		List<String> cached = wrapCache.get(key);
+		if (cached == null) {
+			cached = List.copyOf(UiDraw.wrap(this.font, text, safeWidth));
+			wrapCache.put(key, cached);
+		}
+		return cached;
+	}
+
 	private int drawWrapped(GuiGraphics g, String text, int x, int y, int width, int color, int bottom, int maxLines) {
-		List<String> lines = UiDraw.wrap(this.font, text, width);
+		List<String> lines = cachedWrap(text, width);
 		int count = 0;
 		for (String line : lines) {
 			if (count >= maxLines || y + 9 > bottom) {
@@ -805,12 +849,12 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private int wrappedHeight(String text, int width) {
-		return Math.max(1, UiDraw.wrap(this.font, text, Math.max(20, width)).size()) * 10;
+		return Math.max(1, cachedWrap(text, Math.max(20, width)).size()) * 10;
 	}
 
 	private int keyValueHeight(String key, String value, int width) {
 		int prefixW = this.font.width(key + ": ");
-		return Math.max(1, UiDraw.wrap(this.font, value == null ? "" : value, Math.max(20, width - prefixW)).size()) * 10;
+		return Math.max(1, cachedWrap(value == null ? "" : value, Math.max(20, width - prefixW)).size()) * 10;
 	}
 
 	private void drawHotkeyRow(GuiGraphics g, int x, int y, int w, String label, String keyDisplay, HotkeyKind kind,
@@ -821,7 +865,7 @@ public final class ControlHomeScreen extends Screen {
 		int btnH = 15;
 		int btnX = x + w - btnW;
 		boolean rebinding = rebindTarget == kind;
-		String display = rebinding ? "Press a key... (Esc cancels)" : keyDisplay;
+		String display = rebinding ? "Press key or mouse... (Esc)" : keyDisplay;
 		g.drawString(this.font, UiDraw.ellipsize(this.font, display, Math.max(20, w - btnW - 8)), x, by + 4,
 				rebinding ? theme.warn : theme.accentText, false);
 		drawButton(g, rebinding ? "Cancel" : "Rebind", btnX, by, btnW, btnH, mouseX, mouseY, false);
@@ -887,7 +931,7 @@ public final class ControlHomeScreen extends Screen {
 				if (showBadge) {
 					UiDraw.badge(g, this.font, "Experimental", rowX + 9 + this.font.width(nameLabel) + 4, rowY + 4, theme.warn, 0x33352A12);
 				}
-				g.drawString(this.font, UiDraw.ellipsize(this.font, module.description(), textW), rowX + 9, rowY + (compactRows ? 13 : 17), theme.muted, false);
+				g.drawString(this.font, UiDraw.ellipsize(this.font, moduleListSubtitle(module), textW), rowX + 9, rowY + (compactRows ? 13 : 17), theme.muted, false);
 				int pillBg = module.isEnabled() ? 0x334CC38A : theme.panelAlt;
 				int pillFg = module.isEnabled() ? theme.success : theme.muted;
 				UiDraw.rounded(g, pillX, pillY, pillW, 12, pillBg);
@@ -1131,7 +1175,7 @@ public final class ControlHomeScreen extends Screen {
 		}
 		int controlY = y + h - 19;
 		if (keybindRebindTarget != null) {
-			g.drawString(this.font, UiDraw.ellipsize(this.font, "Press a key... (Esc cancels)", tw), tx, controlY + 4, theme.warn, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, "Press key or mouse... (Esc)", tw), tx, controlY + 4, theme.warn, false);
 			return;
 		}
 		int buttonW = 44;
@@ -1175,10 +1219,16 @@ public final class ControlHomeScreen extends Screen {
 		int tw = w - 16;
 		int bottom = y + h - 7;
 		List<String> routeLines = new ArrayList<>();
-		appendWrapped(routeLines, "Gameplay: KeyMapping > action", tw);
-		appendWrapped(routeLines, "Space/E observed; F/Q not", tw);
-		appendWrapped(routeLines, "Screen: screen input handler", tw);
-		appendWrapped(routeLines, "Text entry clears trace", tw);
+		if (tw >= 130) {
+			appendWrapped(routeLines, "Gameplay: KeyMapping > action", tw);
+			appendWrapped(routeLines, "Space/E observed; F/Q not", tw);
+			appendWrapped(routeLines, "Screen: screen input handler", tw);
+			appendWrapped(routeLines, "Text entry clears trace", tw);
+		} else {
+			for (String compactLine : new String[]{"Game: keymap", "> action", "Space/E seen", "F/Q unseen", "Screen: screen", "Text: cleared"}) {
+				appendWrapped(routeLines, compactLine, tw);
+			}
+		}
 		int routeBlockH = 11 + routeLines.size() * 10 + 10 + 2;
 		int routeTop = Math.max(y + 20, bottom - routeBlockH);
 		g.drawString(this.font, "Previous screen", tx, ty, theme.accent, false);
@@ -1220,7 +1270,8 @@ public final class ControlHomeScreen extends Screen {
 			g.fill(tx, routeTop - 4, tx + tw, routeTop - 3, theme.border);
 		}
 		int ry = routeTop;
-		g.drawString(this.font, "Input Scope routes", tx, ry, theme.accent, false);
+		String routeHeading = tw >= 110 ? "Input Scope routes" : "Input routes";
+		g.drawString(this.font, UiDraw.ellipsize(this.font, routeHeading, tw), tx, ry, theme.accent, false);
 		ry += 11;
 		for (String line : routeLines) {
 			if (ry + 9 > bottom) {
@@ -1246,7 +1297,7 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private void appendWrapped(List<String> out, String text, int width) {
-		for (String line : UiDraw.wrap(this.font, text, Math.max(20, width))) {
+		for (String line : cachedWrap(text, Math.max(20, width))) {
 			out.add(line);
 		}
 	}
@@ -1258,7 +1309,7 @@ public final class ControlHomeScreen extends Screen {
 		String prefix = key + ": ";
 		int prefixW = this.font.width(prefix);
 		g.drawString(this.font, prefix, x, y, theme.muted, false);
-		List<String> lines = UiDraw.wrap(this.font, value == null ? "" : value, Math.max(20, w - prefixW));
+		List<String> lines = cachedWrap(value == null ? "" : value, Math.max(20, w - prefixW));
 		if (lines.isEmpty()) {
 			return y + 10;
 		}
@@ -1424,11 +1475,13 @@ public final class ControlHomeScreen extends Screen {
 
 		String launcher = EnvironmentInfo.launcherLabel();
 		String modpack = EnvironmentInfo.modpackLabel();
-		String renderer = EnvironmentInfo.rendererSummary();
+		String renderer = EnvironmentInfo.rendererSummary(rendererInfo);
 		String gpu = rendererInfo.vendor() + ("Unknown".equals(rendererInfo.version()) ? "" : " - " + rendererInfo.version());
 		String graphics = "Graphics: " + gpu + ". Shader-pack and renderer-mod state are not inferred.";
+		String compatNotes = environmentNotes.isEmpty() ? "" : "Compatibility notes: " + String.join(" ", environmentNotes);
+		int compatNotesH = environmentNotes.isEmpty() ? 0 : wrappedHeight(compatNotes, tw);
 		int envH = 19 + keyValueHeight("Launcher", launcher, tw) + keyValueHeight("Modpack", modpack, tw)
-				+ keyValueHeight("Renderer", renderer, tw) + wrappedHeight(graphics, tw) + 6;
+				+ keyValueHeight("Renderer", renderer, tw) + wrappedHeight(graphics, tw) + compatNotesH + 6;
 		UiDraw.card(g, x, cy, w, envH, theme.panel, theme.border);
 		g.drawString(this.font, "Environment", tx, cy + 7, theme.accent, false);
 		int ey = cy + 19;
@@ -1437,6 +1490,9 @@ public final class ControlHomeScreen extends Screen {
 		ey = drawKeyValue(g, "Modpack", modpack, tx, ey, tw, ebottom, theme.muted);
 		ey = drawKeyValue(g, "Renderer", renderer, tx, ey, tw, ebottom, theme.text);
 		ey = drawWrapped(g, graphics, tx, ey, tw, theme.muted, ebottom, 6);
+		if (!environmentNotes.isEmpty()) {
+			drawWrapped(g, compatNotes, tx, ey, tw, theme.warn, ebottom, 6);
+		}
 		cy += envH + 7;
 
 		String componentsNote = "Integrations are guarded and never required. Modpack components are shown separately; Control does not guess modpack identity.";
@@ -1661,6 +1717,10 @@ public final class ControlHomeScreen extends Screen {
 		xrayPreview = null;
 		xraySelectedTexture = null;
 		xraySelectedCandidate = null;
+		xrayNoteLines = List.of();
+		xrayChainLines = List.of();
+		xrayLinesReport = null;
+		xrayLinesWidth = -1;
 		if (this.minecraft == null) {
 			xrayReport = null;
 			xrayTarget = null;
@@ -1774,42 +1834,43 @@ public final class ControlHomeScreen extends Screen {
 			endScroll(g, x, y, w, h, cy - y0);
 			return;
 		}
-		if (!xrayReport.notes().isEmpty()) {
-			List<String> noteLines = new ArrayList<>();
-			for (String note : xrayReport.notes()) {
-				for (String line : UiDraw.wrap(this.font, "- " + note, tw)) {
-					noteLines.add(line);
-				}
-			}
-			int noteH = 20 + Math.min(noteLines.size(), 8) * 10 + 5;
+		ensureXrayDerivedLines(tw);
+		if (!xrayNoteLines.isEmpty()) {
+			int shownNoteLines = Math.min(xrayNoteLines.size(), 8);
+			int moreNoteLines = xrayNoteLines.size() > shownNoteLines ? 1 : 0;
+			int noteH = 20 + shownNoteLines * 10 + moreNoteLines * 10 + 4;
 			UiDraw.card(g, x, cy, w, noteH, theme.panel, theme.border);
 			g.drawString(this.font, "Notes", tx, cy + 7, theme.warn, false);
 			int ny = cy + 19;
 			int shown = 0;
-			for (String line : noteLines) {
-				if (shown++ >= 8 || ny + 9 > cy + noteH - 3) {
+			for (String line : xrayNoteLines) {
+				if (shown >= 8 || ny + 9 > cy + noteH - 3) {
 					break;
 				}
 				g.drawString(this.font, line, tx, ny, theme.muted, false);
 				ny += 10;
+				shown++;
 			}
-			if (noteLines.size() > 8) {
-				g.drawString(this.font, "... " + (noteLines.size() - 8) + " more lines", tx, cy + noteH - 12, theme.faint, false);
+			if (xrayNoteLines.size() > shown && ny + 9 <= cy + noteH - 3) {
+				g.drawString(this.font, "... " + (xrayNoteLines.size() - shown) + " more lines", tx, ny, theme.faint, false);
 			}
 			cy += noteH + 6;
 		}
 
 		List<PackXrayService.ResourceCandidate> bsCandidates = xrayReport.blockstateCandidates();
 		List<PackXrayService.ResourceCandidate> modelCandidates = xrayReport.modelCandidates();
-		List<String> chainLines = UiDraw.wrap(this.font, String.join(" > ", xrayReport.modelChain()), Math.max(40, tw - 8));
+		String variant = xrayReport.variantKey() == null || xrayReport.variantKey().isEmpty() ? "default" : xrayReport.variantKey();
+		int blockH = keyValueHeight("Block", xrayReport.blockId() == null ? "Unknown" : xrayReport.blockId().toString(), tw);
+		int blockstateH = keyValueHeight("Blockstate", xrayReport.blockstatePath() + " (variant " + variant + ")", tw);
+		int modelKvH = keyValueHeight("Model", xrayReport.modelPath().isEmpty() ? "Not resolved" : xrayReport.modelPath(), tw);
 		int bsRows = Math.min(bsCandidates.size(), 6) + (bsCandidates.size() > 6 ? 1 : 0);
 		int modelRows = Math.min(modelCandidates.size(), 6) + (modelCandidates.size() > 6 ? 1 : 0);
-		int modelH = 17 + 10 * 6 + bsRows * 11 + modelRows * 11 + Math.max(1, chainLines.size()) * 10 + 5;
+		int chainLineCount = Math.max(1, xrayChainLines.size());
+		int modelH = 23 + blockH + blockstateH + 10 + bsRows * 11 + modelKvH + 10 + modelRows * 11 + 10 + chainLineCount * 10;
 		UiDraw.card(g, x, cy, w, modelH, theme.panel, theme.border);
 		int my = cy + 7;
 		g.drawString(this.font, "Model and resource packs", tx, my, theme.accent, false);
 		my += 12;
-		String variant = xrayReport.variantKey() == null || xrayReport.variantKey().isEmpty() ? "default" : xrayReport.variantKey();
 		my = drawKeyValue(g, "Block", xrayReport.blockId() == null ? "Unknown" : xrayReport.blockId().toString(), tx, my, tw, cy + modelH - 3, theme.text);
 		my = drawKeyValue(g, "Blockstate", xrayReport.blockstatePath() + " (variant " + variant + ")", tx, my, tw, cy + modelH - 3, theme.muted);
 		g.drawString(this.font, "Blockstate packs:", tx, my, theme.faint, false);
@@ -1821,10 +1882,10 @@ public final class ControlHomeScreen extends Screen {
 		my = drawCandidateRows(g, modelCandidates, tx, my, tw, 6);
 		g.drawString(this.font, "Model chain:", tx, my, theme.faint, false);
 		my += 10;
-		if (chainLines.isEmpty()) {
+		if (xrayChainLines.isEmpty()) {
 			g.drawString(this.font, "Not resolved", tx + 4, my, theme.muted, false);
 		} else {
-			for (String line : chainLines) {
+			for (String line : xrayChainLines) {
 				if (my + 9 > cy + modelH - 3) {
 					break;
 				}
@@ -1844,6 +1905,27 @@ public final class ControlHomeScreen extends Screen {
 			cy = drawXrayTextures(g, x, cy, w, mouseX, mouseY, tx, tw);
 		}
 		endScroll(g, x, y, w, h, cy - y0);
+	}
+
+	private void ensureXrayDerivedLines(int tw) {
+		if (xrayReport == null) {
+			xrayNoteLines = List.of();
+			xrayChainLines = List.of();
+			xrayLinesReport = null;
+			xrayLinesWidth = tw;
+			return;
+		}
+		if (xrayLinesReport == xrayReport && xrayLinesWidth == tw) {
+			return;
+		}
+		List<String> notes = new ArrayList<>();
+		for (String note : xrayReport.notes()) {
+			notes.addAll(cachedWrap("- " + note, tw));
+		}
+		xrayNoteLines = List.copyOf(notes);
+		xrayChainLines = cachedWrap(String.join(" > ", xrayReport.modelChain()), Math.max(40, tw - 8));
+		xrayLinesWidth = tw;
+		xrayLinesReport = xrayReport;
 	}
 
 	private int drawCandidateRows(GuiGraphics g, List<PackXrayService.ResourceCandidate> candidates, int x, int y, int w, int maxRows) {
@@ -2060,7 +2142,7 @@ public final class ControlHomeScreen extends Screen {
 		List<SessionRow> rows = new ArrayList<>(size);
 		for (int i = 0; i < size; i++) {
 			BenchmarkSession session = sessions.get(i);
-			String metrics = String.format(Locale.ROOT, "%.1f avg / %.1f low1 fps", session.avgFps, session.low1Fps);
+			String metrics = String.format(Locale.ROOT, "%.1f avg / %.1f low1 fps - %.1f s", session.avgFps, session.low1Fps, session.windowSeconds);
 			String time = UTC_FORMAT.format(Instant.ofEpochMilli(session.createdAtMillis));
 			rows.add(new SessionRow(session, session.label, metrics, time, i == perfCompareBefore, i == perfCompareAfter));
 		}
@@ -2106,7 +2188,7 @@ public final class ControlHomeScreen extends Screen {
 		int rows = (4 + cols - 1) / cols;
 		cy += rows * (cardH + gap) + 1;
 
-		int graphH = 60;
+		int graphH = 68;
 		UiDraw.card(g, x, cy, w, graphH, theme.panel, theme.border);
 		g.drawString(this.font, "Frame-time history", tx, cy + 7, theme.accent, false);
 		String windowText = perfWindowSub;
@@ -2233,12 +2315,20 @@ public final class ControlHomeScreen extends Screen {
 			int compH = 18 + compRows * 11 + 22;
 			UiDraw.card(g, x, cy, w, compH, theme.panel, theme.border);
 			g.drawString(this.font, "Before / after (A to B)", tx, cy + 7, theme.accent, false);
+			int maxBefore = 0;
+			int maxAfter = 0;
+			int maxDelta = 0;
+			for (BenchmarkComparison.Row row : perfComparison) {
+				maxBefore = Math.max(maxBefore, this.font.width(row.beforeText()));
+				maxAfter = Math.max(maxAfter, this.font.width(row.afterText()));
+				maxDelta = Math.max(maxDelta, this.font.width(row.deltaText()));
+			}
 			int deltaRight = x + w - 9;
-			int afterRight = deltaRight - 44;
-			int beforeRight = afterRight - 42;
+			int afterRight = deltaRight - maxDelta - 8;
+			int beforeRight = afterRight - maxAfter - 10;
 			int rowY = cy + 20;
 			for (BenchmarkComparison.Row row : perfComparison) {
-				g.drawString(this.font, UiDraw.ellipsize(this.font, row.metric(), Math.max(20, beforeRight - tx - 44)), tx, rowY, theme.text, false);
+				g.drawString(this.font, UiDraw.ellipsize(this.font, row.metric(), Math.max(20, beforeRight - tx - 6)), tx, rowY, theme.text, false);
 				String before = row.beforeText();
 				String after = row.afterText();
 				String delta = row.deltaText();
@@ -2293,28 +2383,33 @@ public final class ControlHomeScreen extends Screen {
 		}
 		cy += sessionH + 6;
 
-		String envLine = "Renderer: " + EnvironmentInfo.rendererSummary() + ". Vendor: " + rendererInfo.vendor() + " " + rendererInfo.version() + ".";
+		String envLine = "Renderer: " + EnvironmentInfo.rendererSummary(rendererInfo) + ". Vendor: " + rendererInfo.vendor() + " " + rendererInfo.version() + ".";
 		String modsLine = optimizationMods.isEmpty() ? "No known optimization mods detected."
 				: "Installed optimization mods: " + String.join(", ", optimizationMods) + ".";
 		String envNote = "Renderer data comes from the graphics backend; shader and renderer-mod state are not inferred. Control never changes graphics settings automatically.";
 		List<String> envLines = new ArrayList<>();
-		envLines.addAll(UiDraw.wrap(this.font, envLine, tw));
-		envLines.addAll(UiDraw.wrap(this.font, modsLine, tw));
-		envLines.addAll(UiDraw.wrap(this.font, envNote, tw));
+		envLines.addAll(cachedWrap(envLine, tw));
+		envLines.addAll(cachedWrap(modsLine, tw));
+		envLines.addAll(cachedWrap(envNote, tw));
+		int normalEnvLines = envLines.size();
+		if (!environmentNotes.isEmpty()) {
+			envLines.addAll(cachedWrap("Compatibility notes: " + String.join(" ", environmentNotes), tw));
+		}
 		int envH = 19 + envLines.size() * 10 + 5;
 		UiDraw.card(g, x, cy, w, envH, theme.panel, theme.border);
 		g.drawString(this.font, "Environment and optimization mods", tx, cy + 7, theme.accent, false);
 		int ey = cy + 19;
-		for (String line : envLines) {
+		for (int i = 0; i < envLines.size(); i++) {
 			if (ey + 9 > cy + envH - 3) {
 				break;
 			}
-			g.drawString(this.font, line, tx, ey, theme.muted, false);
+			g.drawString(this.font, envLines.get(i), tx, ey, i < normalEnvLines ? theme.muted : theme.warn, false);
 			ey += 10;
 		}
 		cy += envH + 6;
 
-		int diagH = 54;
+		String diagNote = "Local-only, privacy-reviewed: aggregate timing, memory, environment labels, optimization mod names and sessions. No player, server, world, chat, token or path data.";
+		int diagH = 21 + wrappedHeight(diagNote, tw) + 7;
 		UiDraw.card(g, x, cy, w, diagH, theme.panel, theme.border);
 		g.drawString(this.font, "Local diagnostic export", tx, cy + 7, theme.accent, false);
 		int copyW = Math.min(104, Math.max(74, tw / 2));
@@ -2327,8 +2422,7 @@ public final class ControlHomeScreen extends Screen {
 				c.setFeedback("Copied diagnostics to clipboard.");
 			}
 		});
-		drawWrapped(g, "Local-only, privacy-reviewed: aggregate timing, memory, environment labels, optimization mod names and sessions. No player, server, world, chat, token or path data.",
-				tx, cy + 21, tw, theme.muted, cy + diagH - 3, 3);
+		drawWrapped(g, diagNote, tx, cy + 21, tw, theme.muted, cy + diagH - 3, 8);
 		cy += diagH;
 		endScroll(g, x, y, w, h, cy - y0);
 	}
@@ -2415,6 +2509,15 @@ public final class ControlHomeScreen extends Screen {
 			}
 		}
 		cy += headerH + 6;
+
+		String recovery = control.changeReceipt().recoveryNotice();
+		if (recovery != null && !recovery.isBlank()) {
+			int recoveryLines = Math.min(5, Math.max(1, cachedWrap(recovery, tw).size()));
+			int recoveryH = recoveryLines * 10 + 10;
+			UiDraw.card(g, x, cy, w, recoveryH, theme.panel, theme.border);
+			drawWrapped(g, recovery, tx, cy + 5, tw, theme.warn, cy + recoveryH - 3, 5);
+			cy += recoveryH + 6;
+		}
 
 		if (receiptBaseline == null || receiptDiff == null) {
 			int infoH = 48;
@@ -2705,6 +2808,24 @@ public final class ControlHomeScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (keybindRebindTarget != null) {
+			KeybindEntry target = keybindRebindTarget;
+			keybindRebindTarget = null;
+			rebindSelectedTo(target, InputConstants.Type.MOUSE.getOrCreate(event.button()));
+			return true;
+		}
+		if (rebindTarget != null) {
+			HotkeyKind kind = rebindTarget;
+			rebindTarget = null;
+			ControlClient.get().setHotkey(kind, InputConstants.Type.MOUSE.getOrCreate(event.button()));
+			refreshKeybindData();
+			refreshCaches();
+			refreshSelectedKeybindDetail();
+			if (searchBox != null && searchVisible) {
+				this.setFocused(searchBox);
+			}
+			return true;
+		}
 		if (event.button() == 0) {
 			for (int i = hits.size() - 1; i >= 0; i--) {
 				Hit hit = hits.get(i);

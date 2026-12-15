@@ -16,6 +16,13 @@ Build and runtime dependencies:
 | JUnit Jupiter 6.1.3 / JUnit Platform Launcher 6.1.3 | Unit tests only | EPL-2.0 | https://github.com/junit-team/junit-framework |
 | Mod Menu 17.x | Optional, not bundled, not required; invoked only if installed via its public API | MIT | https://github.com/TerraformersMC/ModMenu |
 
+Test-only compatibility dependencies (not bundled, not required at runtime; loaded only by the optional `-PcontrolCompatMods` game test): Sodium 0.8.15+mc1.21.11 (LGPL-3.0), Iris 1.10.8+mc1.21.11 (LGPL-3.0), ImmediatelyFast 1.14.4+1.21.11 (LGPL-3.0), Mod Menu 17.0.1 (MIT), Text Placeholder API 2.8.2+1.21.10 (MIT), Reflect 1.6.2 (MIT, dev runtime only). Hotwire `0.9.8.1-beta.2+mc1.21.1-1.21.11` (LicenseRef-Modified-Polyform-Strict-1.0.0) is not a build or test dependency in the repository; it was present in the isolated production OneClient startup check only and is not bundled or copied. Confirm exact upstream license texts before reusing any test artifacts in distributions.
+
+Research references (facts attributed in `docs/research/2026-12-15-*.md`; no code or assets copied from NoxPhone+, its upstream or any competing mod):
+
+- NoxPhone+ public repository `tech2488-stack/Noxphonemodtest` and upstream `sillyuh0-bit/phone-mod` (license/permission status unresolved; inspiration-only, no reuse).
+- Hotwire public repository/license, Control Freak, Input Tweaks, GUI Inspector, ConfigGuard, Scope Launcher, Sodium, Iris, ImmediatelyFast, Polydium, VulkanMod, BadOptimizations, ModernFix, C2ME, EntityCulling, FerriteCore, Spark and others linked in the research documents.
+
 Design inspiration (no code or assets used):
 
 - Microsoft PowerToys — https://github.com/microsoft/PowerToys

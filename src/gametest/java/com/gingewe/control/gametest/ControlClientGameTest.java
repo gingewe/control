@@ -8,9 +8,13 @@ import com.gingewe.control.client.PackXrayService;
 import com.gingewe.control.client.PackXrayTextureCache;
 import com.gingewe.control.client.HotkeyKind;
 import com.gingewe.control.client.KeybindCollector;
+import com.gingewe.control.client.KeybindOriginResolver;
 import com.gingewe.control.client.ModMenuIntegration;
 import com.gingewe.control.client.PackXrayService;
 import com.gingewe.control.client.ScreenInspector;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.gingewe.control.client.TextEntryGuard;
 import com.gingewe.control.config.ConfigStore;
 import com.gingewe.control.config.ControlConfig;
@@ -30,6 +34,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
@@ -51,12 +56,17 @@ import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.repository.PackRepository;
+import net.minecraft.server.packs.resources.Resource;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -72,6 +82,8 @@ import java.util.concurrent.CompletableFuture;
 @SuppressWarnings("UnstableApiUsage")
 public final class ControlClientGameTest implements FabricClientGameTest {
 	private static final Logger LOGGER = LoggerFactory.getLogger("ControlGameTest");
+	private static final String OVERRIDE_PACK_DIR = "control-test-override";
+	private static final String OVERRIDE_PACK_TITLE = "Control GameTest override pack";
 
 	private static final int KEY_SPACE = GLFW.GLFW_KEY_SPACE;
 	private static final int KEY_E = GLFW.GLFW_KEY_E;
@@ -137,9 +149,17 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 						&& hasKeyMapping(client, "key.control.arm_input_scope", "key.keyboard.i"));
 
 		checkUnchangedInputBehavior(context);
-		checkOptionalMods(context);
+		checkOptionalMods(context, control);
+		checkHotwireCompatibility(context, control);
 		checkPackXrayPrototype(context);
-		checkPackXrayUi(context);
+		String overridePackId = enableCustomOverridePack(context);
+		try {
+			checkCustomOverrideBackend(context, overridePackId);
+			checkPackXrayUi(context, overridePackId);
+		} finally {
+			disableCustomOverridePack(context, overridePackId);
+		}
+		checkCustomOverrideRemoved(context);
 
 		context.getInput().pressKey(KEY_I);
 		context.waitTicks(2);
@@ -186,19 +206,24 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("jump input still makes the player jump", maxY > groundY + 0.05);
 	}
 
-	private void checkOptionalMods(ClientGameTestContext context) {
+	private void checkOptionalMods(ClientGameTestContext context, ControlClient control) {
 		List<String> loaded = new ArrayList<>();
-		for (String id : List.of("sodium", "iris", "immediatelyfast", "modmenu")) {
+		for (String id : List.of("sodium", "iris", "immediatelyfast", "modmenu", "hotwire")) {
 			FabricLoader.getInstance().getModContainer(id)
 					.ifPresent(container -> loaded.add(id + " " + container.getMetadata().getVersion().getFriendlyString()));
 		}
 		LOGGER.info("Optional compatibility mods loaded in this run: {}", loaded);
 		boolean modMenuLoaded = FabricLoader.getInstance().isModLoaded("modmenu");
+		boolean irisLoaded = FabricLoader.getInstance().isModLoaded("iris");
 		check("Mod Menu integration availability matches the loaded mod list", ModMenuIntegration.available() == modMenuLoaded);
 		if (modMenuLoaded) {
 			List<ModMenuIntegration.ConfigurableMod> configurable = context.computeOnClient(c -> ModMenuIntegration.configurableMods());
 			LOGGER.info("Mod Menu configurable mods: {}", configurable);
-			check("Mod Menu configurable mod list resolves", configurable != null);
+			check("Mod Menu configurable mod list is non-empty", configurable != null && !configurable.isEmpty());
+			if (irisLoaded) {
+				check("Mod Menu configurable mod list includes Iris",
+						configurable.stream().anyMatch(mod -> "iris".equals(mod.id())));
+			}
 			boolean modsScreen = context.computeOnClient(c -> ModMenuIntegration.createModsScreen(new OptionsScreen(null, c.options)) != null);
 			check("Mod Menu reflection bridge creates the Mods screen", modsScreen);
 			check("Mod Menu reflection bridge rejects an unknown mod id",
@@ -207,9 +232,260 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				check("Mod Menu config screen exists for " + mod.id(), ModMenuIntegration.hasConfigScreenSafe(mod.id()));
 			}
 		} else {
+			check("Mod Menu configurable list is empty without Mod Menu",
+					context.computeOnClient(c -> ModMenuIntegration.configurableMods().isEmpty()));
 			check("Mod Menu reflection bridge stays inactive without Mod Menu",
 					context.computeOnClient(c -> ModMenuIntegration.createModsScreen(new OptionsScreen(null, c.options)) == null));
 		}
+		checkModMenuNavigation(context, control, modMenuLoaded, irisLoaded);
+	}
+
+	private void checkModMenuNavigation(ClientGameTestContext context, ControlClient control, boolean modMenuLoaded, boolean irisLoaded) {
+		if (!modMenuLoaded) {
+			boolean opened = context.computeOnClient(c -> ControlClient.get().openModConfig("iris", c.screen));
+			check("openModConfig fails cleanly without Mod Menu", !opened);
+			String feedback = control.currentFeedback();
+			check("openModConfig without Mod Menu reports feedback",
+					feedback != null && feedback.contains("Mod Menu is not installed"));
+			context.runOnClient(c -> ControlClient.get().clearFeedback());
+			return;
+		}
+		openHome(context, ControlPage.QUICK_ACTIONS);
+		boolean ran = context.computeOnClient(c -> ControlClient.get().actions().run("integration.modmenu.open"));
+		check("Quick Actions Mod Menu action runs", ran);
+		context.waitFor(c -> c.screen != null && !(c.screen instanceof ControlHomeScreen), 300);
+		Screen modsScreen = screen(context);
+		LOGGER.info("Mod Menu screen opened: {}", modsScreen == null ? "null" : modsScreen.getClass().getName());
+		check("Quick Action opens Mod Menu screen",
+				modsScreen != null && "com.terraformersmc.modmenu.gui.ModsScreen".equals(modsScreen.getClass().getName()));
+		context.waitTicks(2);
+		screenshot(context, "06b-mod-menu-screen");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen instanceof ControlHomeScreen, 300);
+		check("Esc returns from Mod Menu to Control Home", screen(context) instanceof ControlHomeScreen);
+		if (irisLoaded) {
+			context.getInput().typeChars("iris");
+			context.waitTicks(2);
+			checkEquals("Quick Actions search accepts iris", "iris", searchBoxValue(context));
+			List<?> results = listField(screen(context), "paletteResults");
+			check("Quick Actions search finds Iris config action", paletteContains(results, "Open config: Iris", "Installed mods"));
+			int irisIndex = paletteIndexOf(results, "Open config: Iris", "Installed mods");
+			int selectedIndex = (int) field(screen(context), "selectedIndex");
+			for (int i = selectedIndex; i < irisIndex; i++) {
+				context.getInput().pressKey(KEY_DOWN);
+				context.waitTicks(1);
+			}
+			context.getInput().pressKey(KEY_ENTER);
+			context.waitFor(c -> c.screen != null && !(c.screen instanceof ControlHomeScreen), 400);
+			Screen irisScreen = screen(context);
+			LOGGER.info("Iris config screen opened: {}", irisScreen == null ? "null" : irisScreen.getClass().getName());
+			check("Quick Action opens Iris config screen",
+					irisScreen != null && !(irisScreen instanceof ControlHomeScreen));
+			context.waitTicks(2);
+			screenshot(context, "06c-iris-config-screen");
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitFor(c -> c.screen instanceof ControlHomeScreen, 400);
+			check("Esc returns from Iris config to Control Home", screen(context) instanceof ControlHomeScreen);
+		} else {
+			boolean opened = context.computeOnClient(c -> ControlClient.get().openModConfig("iris", c.screen));
+			check("openModConfig fails cleanly when Iris is not installed", !opened);
+			String feedback = control.currentFeedback();
+			check("openModConfig without a config screen reports feedback",
+					feedback != null && feedback.contains("No config screen"));
+			context.runOnClient(c -> ControlClient.get().clearFeedback());
+		}
+		boolean missingOpened = context.computeOnClient(c -> ControlClient.get().openModConfig("control_not_installed", c.screen));
+		check("openModConfig rejects an unknown mod id", !missingOpened);
+		check("unknown mod config reports feedback", control.currentFeedback() != null
+				&& control.currentFeedback().contains("No config screen"));
+		context.runOnClient(c -> ControlClient.get().clearFeedback());
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null, 300);
+	}
+
+	private void checkHotwireCompatibility(ClientGameTestContext context, ControlClient control) {
+		boolean hotwireLoaded = FabricLoader.getInstance().isModLoaded("hotwire");
+		List<KeybindEntry> entries = context.computeOnClient(KeybindCollector::collect);
+		List<KeybindEntry> hotwireEntries = entries.stream()
+				.filter(entry -> entry.translationKey().startsWith("key.hotwire."))
+				.toList();
+		LOGGER.info("Hotwire loaded={} entries={} origin={}", hotwireLoaded,
+				hotwireEntries.stream().map(entry -> entry.name() + "=" + entry.boundKeyName() + " origin=" + entry.originOrUnknown()).toList(),
+				KeybindOriginResolver.resolve("key.hotwire.open", "minecraft"));
+		KeybindEntry fakeControlH = new KeybindEntry("Open Control", "Control", "control:misc", "key.keyboard.h", "H",
+				"key.control.open_menu", "Control (control 0.2.1-alpha)");
+		KeybindEntry fakeControlF10 = new KeybindEntry("Open Control", "Control", "control:misc", "key.keyboard.f10", "F10",
+				"key.control.open_menu", "Control (control 0.2.1-alpha)");
+		KeybindEntry fakeHotwireH = new KeybindEntry("Hotwire", "Hotwire", "hotwire:main", "key.keyboard.h", "H",
+				"key.hotwire.open", "Hotwire (hotwire 0.9.8.1-beta.2+mc1.21.1-1.21.11)");
+		var syntheticH = KeybindInspector.analyze(List.of(fakeControlH, fakeHotwireH));
+		check("Inspector confirms a Control H and Hotwire H overlap", syntheticH.confirmed().size() == 1
+				&& syntheticH.confirmed().get(0).entries().stream().anyMatch(entry -> entry.originOrUnknown().contains("Control"))
+				&& syntheticH.confirmed().get(0).entries().stream().anyMatch(entry -> entry.originOrUnknown().contains("Hotwire")));
+		check("Inspector reports no overlap for Control F10 and Hotwire H",
+				KeybindInspector.analyze(List.of(fakeControlF10, fakeHotwireH)).confirmed().isEmpty());
+		check("Control F10 does not overlap a confirmed Hotwire default binding",
+				context.computeOnClient(c -> KeybindInspector.analyze(KeybindCollector.collect(c))).confirmed().stream()
+						.noneMatch(conflict -> conflict.entries().stream().anyMatch(entry ->
+								"key.control.open_menu".equals(entry.translationKey())
+										&& conflict.entries().stream().anyMatch(other ->
+												other.translationKey().startsWith("key.hotwire.")))));
+		if (!hotwireLoaded) {
+			check("key.hotwire.* is not mislabeled as a vanilla keybind without Hotwire",
+					"Unknown".equals(KeybindOriginResolver.resolve("key.hotwire.open", "minecraft")));
+			return;
+		}
+		check("Hotwire keybinds appear in the Inspector dataset", !hotwireEntries.isEmpty());
+		check("Hotwire keybind origins resolve to Hotwire metadata", hotwireEntries.stream()
+				.anyMatch(entry -> entry.originOrUnknown().contains("Hotwire")));
+		check("key.hotwire.* resolves to Hotwire by metadata",
+				KeybindOriginResolver.resolve("key.hotwire.open", "minecraft").contains("Hotwire"));
+		List<KeybindEntry> boundHotwire = hotwireEntries.stream().filter(entry -> !entry.unbound()).toList();
+		LOGGER.info("Bound Hotwire keybinds: {}", boundHotwire.stream()
+				.map(entry -> entry.name() + " [" + entry.categoryId() + "]=" + entry.boundKeyName()).toList());
+		if (!boundHotwire.isEmpty()) {
+			KeybindEntry target = boundHotwire.get(0);
+			String original = control.controlKeyMapping().saveString();
+			context.runOnClient(c -> {
+				control.controlKeyMapping().setKey(InputConstants.getKey(target.boundKeyName()));
+				KeyMapping.resetMapping();
+			});
+			try {
+				var report = context.computeOnClient(c -> KeybindInspector.analyze(KeybindCollector.collect(c)));
+				check("Inspector finds a controlled conflict with Hotwire when Control uses " + target.boundKeyDisplay(),
+						report.confirmed().stream().anyMatch(conflict -> conflict.boundKeyName().equals(target.boundKeyName())
+								&& conflict.entries().stream().anyMatch(entry -> entry.translationKey().equals(target.translationKey()))
+								&& conflict.entries().stream().anyMatch(entry -> entry.translationKey().equals("key.control.open_menu"))));
+			} finally {
+				context.runOnClient(c -> {
+					control.controlKeyMapping().setKey(InputConstants.getKey(original));
+					KeyMapping.resetMapping();
+				});
+			}
+			check("Control binding restored after Hotwire conflict test",
+					original.equals(control.controlKeyMapping().saveString()));
+		}
+	}
+
+	private String enableCustomOverridePack(ClientGameTestContext context) {
+		Path packDir = context.computeOnClient(c -> c.getResourcePackDirectory()).resolve(OVERRIDE_PACK_DIR);
+		byte[] stonePng = context.computeOnClient(c -> {
+			Resource resource = c.getResourceManager()
+					.getResource(Identifier.fromNamespaceAndPath("minecraft", "textures/block/stone.png"))
+					.orElseThrow();
+			try (InputStream in = resource.open()) {
+				return in.readAllBytes();
+			} catch (IOException e) {
+				throw new RuntimeException(e);
+			}
+		});
+		try {
+			Files.createDirectories(packDir.resolve("assets/minecraft/blockstates"));
+			Files.createDirectories(packDir.resolve("assets/minecraft/models/block"));
+			Files.createDirectories(packDir.resolve("assets/minecraft/textures/block"));
+			String format = String.valueOf(SharedConstants.RESOURCE_PACK_FORMAT_MAJOR);
+			String meta = "{\"pack\":{\"pack_format\":" + format + ",\"min_format\":" + format
+					+ ",\"max_format\":" + format + ",\"description\":\"" + OVERRIDE_PACK_TITLE + "\"}}";
+			Files.writeString(packDir.resolve("pack.mcmeta"), meta, StandardCharsets.UTF_8);
+			String blockstate = "{\"variants\":{\"\":{\"model\":\"minecraft:block/%s\"}}}";
+			Files.writeString(packDir.resolve("assets/minecraft/blockstates/stone.json"),
+					blockstate.formatted("stone"), StandardCharsets.UTF_8);
+			Files.writeString(packDir.resolve("assets/minecraft/blockstates/grass_block.json"),
+					blockstate.formatted("grass_block"), StandardCharsets.UTF_8);
+			String model = "{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"minecraft:block/control_override\"}}";
+			Files.writeString(packDir.resolve("assets/minecraft/models/block/stone.json"), model, StandardCharsets.UTF_8);
+			Files.writeString(packDir.resolve("assets/minecraft/models/block/grass_block.json"), model, StandardCharsets.UTF_8);
+			Files.write(packDir.resolve("assets/minecraft/textures/block/control_override.png"), stonePng);
+		} catch (IOException e) {
+			throw new AssertionError("Could not write the isolated test resource pack", e);
+		}
+		int generationBefore = PackXrayService.cacheGeneration();
+		String packId = context.computeOnClient(c -> {
+			PackRepository repository = c.getResourcePackRepository();
+			repository.reload();
+			String found = repository.getAvailableIds().stream()
+					.filter(id -> id.contains(OVERRIDE_PACK_DIR))
+					.findFirst().orElse(null);
+			if (found != null) {
+				repository.addPack(found);
+				c.options.updateResourcePacks(repository);
+			}
+			return found;
+		});
+		check("custom test resource pack is discovered by the repository", packId != null);
+		if (packId == null) {
+			throw new AssertionError("Custom resource pack was not found:" + packDir);
+		}
+		context.waitFor(c -> PackXrayService.cacheGeneration() > generationBefore && c.getOverlay() == null, 600);
+		context.waitTicks(3);
+		check("custom test resource pack is selected after reload",
+				context.computeOnClient(c -> c.options.resourcePacks.contains(packId)));
+		LOGGER.info("Custom override pack enabled: {}", packId);
+		return packId;
+	}
+
+	private void disableCustomOverridePack(ClientGameTestContext context, String packId) {
+		int generationBefore = PackXrayService.cacheGeneration();
+		context.runOnClient(c -> {
+			PackRepository repository = c.getResourcePackRepository();
+			repository.removePack(packId);
+			c.options.updateResourcePacks(repository);
+		});
+		context.waitFor(c -> PackXrayService.cacheGeneration() > generationBefore && c.getOverlay() == null, 600);
+		context.waitTicks(3);
+		LOGGER.info("Custom override pack disabled: {}", packId);
+	}
+
+	private void checkCustomOverrideBackend(ClientGameTestContext context, String packId) {
+		PackXrayService.BlockReport stone = context.computeOnClient(c ->
+				PackXrayService.inspectBlock(c, Identifier.fromNamespaceAndPath("minecraft", "stone")));
+		LOGGER.info("Override stone blockstate candidates: {}", stone.blockstateCandidates());
+		LOGGER.info("Override stone model candidates: {}", stone.modelCandidates());
+		LOGGER.info("Override stone texture candidates: {}", stone.textureCandidates());
+		check("override pack wins the stone blockstate stack", stone.blockstateCandidates().stream()
+				.anyMatch(candidate -> candidate.winning() && candidate.packId().equals(packId)
+						&& candidate.packName().equals(OVERRIDE_PACK_TITLE))
+				&& stone.blockstateCandidates().stream().anyMatch(candidate -> "vanilla".equals(candidate.packId()) && !candidate.winning()));
+		check("override pack wins the stone model candidate", stone.modelCandidates().stream()
+				.anyMatch(candidate -> candidate.winning() && candidate.packId().equals(packId)
+						&& candidate.packName().equals(OVERRIDE_PACK_TITLE))
+				&& stone.modelCandidates().stream().anyMatch(candidate -> "vanilla".equals(candidate.packId()) && !candidate.winning()));
+		check("override pack supplies the winning stone texture", stone.textureCandidates().values().stream()
+				.flatMap(List::stream).anyMatch(candidate -> candidate.winning()
+						&& candidate.packId().equals(packId)
+						&& candidate.packName().equals(OVERRIDE_PACK_TITLE)
+						&& "minecraft:textures/block/control_override.png".equals(candidate.resourcePath()))
+				&& stone.textureCandidates().keySet().stream()
+						.anyMatch(key -> key.equals("minecraft:textures/block/control_override.png")));
+		check("override stone report resolves as supported", stone.registered() && stone.supported());
+	}
+
+	private void checkCustomOverrideRemoved(ClientGameTestContext context) {
+		PackXrayService.BlockReport stone = context.computeOnClient(c ->
+				PackXrayService.inspectBlock(c, Identifier.fromNamespaceAndPath("minecraft", "stone")));
+		check("removing the override pack restores vanilla winners after reload",
+				stone.modelCandidates().stream().anyMatch(candidate -> candidate.winning() && "vanilla".equals(candidate.packId()))
+						&& stone.textureCandidates().values().stream().flatMap(List::stream)
+								.noneMatch(candidate -> candidate.winning() && candidate.resourcePath().contains("control_override")));
+		// Remove the temporary pack files after the reload completed.
+		context.runOnClient(c -> {
+			try {
+				Path packDir = c.getResourcePackDirectory().resolve(OVERRIDE_PACK_DIR);
+				if (Files.exists(packDir)) {
+					try (var paths = Files.walk(packDir)) {
+						paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+							try {
+								Files.deleteIfExists(path);
+							} catch (IOException ignored) {
+								// Leftover test pack files are inside the isolated test directory only.
+							}
+						});
+					}
+				}
+			} catch (IOException ignored) {
+				// Leftover test pack files are inside the isolated test directory only.
+			}
+		});
 	}
 
 	private void checkPackXrayPrototype(ClientGameTestContext context) {
@@ -235,9 +511,26 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				!missingBlock.registered() && missingBlock.modelCandidates().isEmpty() && missingBlock.textureCandidates().isEmpty());
 		check("Pack X-Ray reports missing resources as empty", context.computeOnClient(c ->
 				PackXrayService.inspectResource(c, Identifier.fromNamespaceAndPath("minecraft", "textures/block/control_missing.png"))).isEmpty());
+
+		PackXrayService.BlockReport fence = context.computeOnClient(c ->
+				PackXrayService.inspectBlock(c, Identifier.fromNamespaceAndPath("minecraft", "oak_fence")));
+		LOGGER.info("Pack X-Ray prototype oak_fence: model={} variant={} notes={} textures={}",
+				fence.modelPath(), fence.variantKey(), fence.notes(), fence.textureCandidates().keySet());
+		check("Pack X-Ray handles a multipart blockstate with an honest note", fence.registered()
+				&& fence.notes().stream().anyMatch(note -> note.contains("Multipart"))
+				&& !fence.blockstateCandidates().isEmpty() && !fence.modelCandidates().isEmpty());
+		PackXrayService.BlockReport log = context.computeOnClient(c ->
+				PackXrayService.inspectBlock(c, Identifier.fromNamespaceAndPath("minecraft", "oak_log")));
+		LOGGER.info("Pack X-Ray prototype oak_log: model={} variant={} notes={} textures={}",
+				log.modelPath(), log.variantKey(), log.notes(), log.textureCandidates().keySet());
+		check("Pack X-Ray handles a multi-variant blockstate with an honest note", log.registered()
+				&& log.notes().stream().anyMatch(note -> note.contains("variants"))
+				&& !log.modelCandidates().isEmpty() && !log.textureRoles().isEmpty());
+		check("Pack X-Ray bounds texture roles per block",
+				fence.textureRoles().size() <= 4 && log.textureRoles().size() <= 4);
 	}
 
-	private void checkPackXrayUi(ClientGameTestContext context) {
+	private void checkPackXrayUi(ClientGameTestContext context, String overridePackId) {
 		context.runOnClient(c -> {
 			if (c.player != null) {
 				c.player.setXRot(90.0F);
@@ -251,10 +544,19 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("Pack X-Ray page resolves the targeted block", report != null);
 		check("Pack X-Ray page report is supported for the targeted block",
 				report instanceof PackXrayService.BlockReport block && block.supported());
+		if (report instanceof PackXrayService.BlockReport block) {
+			check("Pack X-Ray UI shows the override pack winning the targeted block",
+					!block.textureCandidates().isEmpty() && block.textureCandidates().values().stream()
+							.allMatch(candidates -> candidates.stream().anyMatch(candidate -> candidate.winning()
+									&& candidate.packId().equals(overridePackId)
+									&& candidate.packName().equals(OVERRIDE_PACK_TITLE))));
+		}
 		check("Pack X-Ray page selects a default texture tab", field(xray, "xraySelectedTexture") != null);
 		Object preview = field(xray, "xrayPreview");
 		check("Pack X-Ray page loads a texture preview", preview instanceof PackXrayTextureCache.Preview image && image.ok());
 		screenshot(context, "05b-home-pack-xray-target");
+		scrollHomeToBottom(context, 90);
+		screenshot(context, "05c-home-pack-xray-override-details");
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
 		context.runOnClient(c -> {
@@ -288,6 +590,8 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		checkEquals("backspace clears the search text", "", searchBoxValue(context));
 		screenshot(context, "01b-home-overview-dashboard");
+		scrollHomeToBottom(context, 90);
+		screenshot(context, "01c-home-overview-lower");
 
 		context.getInput().pressKey(KEY_TAB);
 		context.waitTicks(1);
@@ -346,8 +650,14 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitFor(c -> c.screen == null);
 		check("Esc closes Control Home back to gameplay", screen(context) == null);
 		context.getInput().pressKey(KEY_H);
-		context.waitTicks(2);
-		check("old default H does not open Control Home on fresh config", screen(context) == null);
+		context.waitTicks(3);
+		Screen afterH = screen(context);
+		check("old default H does not open Control Home on fresh config", !(afterH instanceof ControlHomeScreen));
+		if (afterH != null) {
+			LOGGER.info("H opened an external screen: {}", afterH.getClass().getName());
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitFor(c -> c.screen == null, 200);
+		}
 	}
 
 	private void checkInspector(ClientGameTestContext context, ControlClient control) {
@@ -551,6 +861,8 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		ControlHomeScreen settings = openHome(context, ControlPage.SETTINGS);
 		checkEquals("Settings page opened", ControlPage.SETTINGS, pageOf(settings));
 		screenshot(context, "09-home-settings");
+		scrollHomeToBottom(context, 90);
+		screenshot(context, "09c-home-settings-bottom");
 		check("Settings page has no search box", !(boolean) field(settings, "searchVisible"));
 
 		context.runOnClient(c -> ControlClient.get().setHotkey(HotkeyKind.INPUT_SCOPE, InputConstants.getKey("key.keyboard.k")));
@@ -595,7 +907,13 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("About component list never guesses an OneClient mod id", EnvironmentInfo.optionalComponents().stream()
 				.noneMatch(component -> "oneclient".equals(component.id())));
 		check("About renderer info is safe", EnvironmentInfo.rendererInfo() != null);
+		check("About lists all optional component entries", listField(about, "environmentComponents").size() == 8);
+		boolean expectedCompatNotes = FabricLoader.getInstance().isModLoaded("sodium") && FabricLoader.getInstance().isModLoaded("iris");
+		check("About compatibility notes match installed renderer mods",
+				!listField(about, "environmentNotes").isEmpty() == expectedCompatNotes);
 		screenshot(context, "10-home-about");
+		scrollHomeToBottom(context, 90);
+		screenshot(context, "10b-home-about-components");
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
 	}
@@ -608,6 +926,19 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitTicks(25);
 		check("Performance Lab samples frames while enabled", control.performanceLab().frameSampleCount() > 0);
 		check("Performance Lab samples client ticks", control.performanceLab().tickStats().samples() > 0);
+
+		int ignoredBefore = control.performanceLab().ignoredFrameGaps();
+		openHome(context, ControlPage.PERFORMANCE);
+		long pauseUntil = System.currentTimeMillis() + 1200L;
+		context.waitFor(c -> System.currentTimeMillis() >= pauseUntil, 300);
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		context.waitTicks(8);
+		check("screen-open pause is skipped and not counted as an ignored frame gap",
+				control.performanceLab().ignoredFrameGaps() == ignoredBefore);
+		check("screen-open pause does not create a huge frame sample",
+				control.performanceLab().frameStats().maxFrameMs() < 700.0);
+
 		context.runOnClient(c -> control.performanceLab().startSession("GameTest A"));
 		context.waitTicks(15);
 		context.runOnClient(c -> control.performanceLab().stopSession());
@@ -615,11 +946,20 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitTicks(15);
 		context.runOnClient(c -> control.performanceLab().stopSession());
 		check("manual benchmark sessions are saved in memory", control.performanceLab().sessions().size() == 2);
+		check("benchmark sessions record window seconds and spike rate fields",
+				control.performanceLab().sessions().stream().allMatch(session -> session.windowSeconds > 0.0));
 		check("benchmark sessions are saved locally", Files.exists(FabricLoader.getInstance().getConfigDir().resolve("control-benchmarks.json")));
 		ControlHomeScreen perf = openHome(context, ControlPage.PERFORMANCE);
 		check("Performance page lists saved sessions", listField(perf, "perfSessionRows").size() == 2);
 		check("Performance page has a before/after comparison", !listField(perf, "perfComparison").isEmpty());
+		boolean expectedCompatNotes = FabricLoader.getInstance().isModLoaded("sodium") && FabricLoader.getInstance().isModLoaded("iris");
+		check("Performance environment notes match installed renderer mods",
+				!listField(perf, "environmentNotes").isEmpty() == expectedCompatNotes);
 		screenshot(context, "11-home-performance");
+		scrollHomeToBottom(context, 18);
+		screenshot(context, "11a-home-performance-comparison");
+		scrollHomeToBottom(context, 90);
+		screenshot(context, "11b-home-performance-sessions");
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
 		boolean diagnosticsRan = context.computeOnClient(c -> ControlClient.get().actions().run("control.copy_perf_diagnostics"));
@@ -629,6 +969,8 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				diagnostics.contains("privacyNote") && diagnostics.contains("GameTest A") && diagnostics.contains("GameTest B"));
 		check("diagnostics export excludes player and server fields",
 				!diagnostics.contains("playerName") && !diagnostics.contains("serverAddress") && !diagnostics.contains("accessToken"));
+		check("diagnostics compatibility notes match installed renderer mods",
+				diagnostics.contains("compatibilityNotes") == expectedCompatNotes);
 		context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().performanceLabModule(), false));
 		check("Performance Lab disable stops sampling and saves",
 				!control.performanceLab().isActive() && !control.config().performanceLabEnabled
@@ -636,8 +978,23 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 
 		check("Change Receipt starts without a baseline", !control.changeReceipt().hasBaseline());
 		boolean baselineSaved = context.computeOnClient(c -> ControlClient.get().changeReceipt().saveBaseline(c));
+		Path baselinePath = FabricLoader.getInstance().getConfigDir().resolve("control-baseline.json");
 		check("Change Receipt saves a local baseline", baselineSaved && control.changeReceipt().hasBaseline()
-				&& Files.exists(FabricLoader.getInstance().getConfigDir().resolve("control-baseline.json")));
+				&& Files.exists(baselinePath));
+		JsonObject onDiskBaseline = JsonParser.parseString(readTextFile(baselinePath)).getAsJsonObject();
+		JsonArray baselineMods = onDiskBaseline.getAsJsonArray("mods");
+		List<String> baselineModIds = new ArrayList<>();
+		for (var element : baselineMods) {
+			baselineModIds.add(element.getAsJsonObject().get("id").getAsString());
+		}
+		check("baseline stores loaded mod IDs and excludes builtin pseudo-mods", baselineModIds.contains("control")
+				&& baselineModIds.contains("fabric-api") && !baselineModIds.contains("minecraft")
+				&& !baselineModIds.contains("java") && !baselineModIds.contains("fabricloader"));
+		String baselineText = readTextFile(baselinePath);
+		String baselineLower = baselineText.toLowerCase(Locale.ROOT);
+		check("baseline file contains no player, server, token or path fields",
+				!baselineLower.contains("player") && !baselineLower.contains("server") && !baselineLower.contains("token")
+						&& !baselineText.contains("Player0") && !baselineText.contains("C:\\\\"));
 		Boolean originalBob = context.computeOnClient(c -> c.options.bobView().get());
 		context.runOnClient(c -> {
 			c.options.bobView().set(false);
@@ -650,17 +1007,100 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		String report = (String) field(receipt, "receiptReport");
 		check("support report is sanitized and makes no causal claim",
 				report.contains("Control support report") && report.contains("bobView") && report.contains("does not prove"));
+		check("support report lists the exact setting transition",
+				report.contains("~ bobView: " + originalBob + " -> false"));
+		check("support report omits player and local path details",
+				!report.contains("Player0") && !report.contains("C:\\\\") && !report.contains("localhost")
+						&& !report.toLowerCase(Locale.ROOT).contains("access token")
+						&& !report.toLowerCase(Locale.ROOT).contains("playername")
+						&& !report.toLowerCase(Locale.ROOT).contains("serveraddress"));
 		screenshot(context, "12-home-receipt");
+		scrollHomeToBottom(context, 90);
+		screenshot(context, "12b-home-receipt-report");
 		boolean reportCopied = context.computeOnClient(c -> ControlClient.get().actions().run("control.copy_support_report"));
 		check("support report copy action runs", reportCopied);
 		String copiedReport = context.computeOnClient(c -> c.keyboardHandler.getClipboard());
-		check("support report clipboard contains sanitized report", copiedReport.contains("Control support report") && copiedReport.contains("bobView"));
+		check("support report clipboard contains sanitized report", copiedReport.contains("Control support report")
+				&& copiedReport.contains("bobView") && !copiedReport.contains("Player0"));
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
 		context.runOnClient(c -> {
 			c.options.bobView().set(originalBob);
 			c.options.save();
 		});
+
+		// Baseline reload persistence.
+		context.runOnClient(c -> control.changeReceipt().init(FabricLoader.getInstance().getConfigDir()));
+		check("saved baseline persists across Change Receipt init", control.changeReceipt().hasBaseline()
+				&& control.changeReceipt().recoveryNotice() == null);
+		ReceiptDiff.Diff diffAfterRestore = context.computeOnClient(c -> control.changeReceipt().diff(c));
+		check("restored settings show no setting diff against the reloaded baseline",
+				diffAfterRestore.settingChanges().isEmpty());
+
+		// Synthetic added, removed and updated mod entries in the saved baseline.
+		JsonArray syntheticMods = new JsonArray();
+		String addedModId = null;
+		String addedModName = null;
+		for (var element : baselineMods) {
+			JsonObject mod = element.getAsJsonObject().deepCopy();
+			String id = mod.get("id").getAsString();
+			if ("control".equals(id)) {
+				mod.addProperty("version", "0.0.1-synthetic");
+				syntheticMods.add(mod);
+			} else if (addedModId == null) {
+				addedModId = id;
+				addedModName = mod.get("name").getAsString();
+			} else {
+				syntheticMods.add(mod);
+			}
+		}
+		JsonObject syntheticOld = new JsonObject();
+		syntheticOld.addProperty("id", "synthetic-old");
+		syntheticOld.addProperty("name", "Synthetic Old");
+		syntheticOld.addProperty("version", "1.0");
+		syntheticMods.add(syntheticOld);
+		onDiskBaseline.add("mods", syntheticMods);
+		writeTextFile(baselinePath, ConfigStore.GSON.toJson(onDiskBaseline));
+		context.runOnClient(c -> control.changeReceipt().init(FabricLoader.getInstance().getConfigDir()));
+		ReceiptDiff.Diff syntheticDiff = context.computeOnClient(c -> control.changeReceipt().diff(c));
+		String finalAddedModId = addedModId;
+		String finalAddedModName = addedModName;
+		check("Change Receipt detects an added mod from a synthetic baseline",
+				finalAddedModId != null && syntheticDiff.added().stream().anyMatch(mod -> mod.id().equals(finalAddedModId)));
+		check("Change Receipt detects a removed mod from a synthetic baseline",
+				syntheticDiff.removed().stream().anyMatch(mod -> mod.id().equals("synthetic-old")));
+		check("Change Receipt detects an updated mod version from a synthetic baseline",
+				syntheticDiff.updated().stream().anyMatch(mod -> mod.id().equals("control")
+						&& "0.0.1-synthetic".equals(mod.beforeVersion())
+						&& control.modVersion().equals(mod.afterVersion())));
+		String syntheticReport = context.computeOnClient(c -> control.changeReceipt().supportReport(c));
+		check("synthetic support report lists added, removed and updated mods",
+				finalAddedModName != null && syntheticReport.contains("+ " + finalAddedModName)
+						&& syntheticReport.contains("synthetic-old")
+						&& syntheticReport.contains("0.0.1-synthetic -> " + control.modVersion()));
+		context.runOnClient(c -> control.changeReceipt().saveBaseline(c));
+		check("baseline restored after synthetic diff test", control.changeReceipt().hasBaseline());
+
+		// Malformed baseline recovery.
+		writeTextFile(baselinePath, "{broken");
+		context.runOnClient(c -> control.changeReceipt().init(FabricLoader.getInstance().getConfigDir()));
+		String recovery = control.changeReceipt().recoveryNotice();
+		LOGGER.info("Change Receipt recovery notice: {}", recovery);
+		check("malformed baseline is rejected without loading partial data", !control.changeReceipt().hasBaseline());
+		check("malformed baseline backs up the file and reports recovery feedback",
+				recovery != null && recovery.contains("control-baseline.json.corrupt"));
+		check("malformed baseline backup exists on disk",
+				Files.exists(FabricLoader.getInstance().getConfigDir().resolve("control-baseline.json.corrupt")));
+		ControlHomeScreen recoveryReceipt = openHome(context, ControlPage.RECEIPT);
+		check("receipt page shows no baseline after a rejected file", field(recoveryReceipt, "receiptBaseline") == null);
+		check("receipt page has a recovery notice while the file is rejected", field(recoveryReceipt, "receiptBaseline") == null
+				&& control.changeReceipt().recoveryNotice() != null);
+		screenshot(context, "12c-home-receipt-recovery");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		boolean resaved = context.computeOnClient(c -> control.changeReceipt().saveBaseline(c));
+		check("baseline can be saved again after malformed-file recovery", resaved && control.changeReceipt().hasBaseline()
+				&& control.changeReceipt().recoveryNotice() == null);
 	}
 
 	private void captureLayoutVariants(ClientGameTestContext context) {
@@ -790,6 +1230,24 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("inventory and gameplay routes differ", !routeStages(inventorySpace).equals(routeStages(spaceTrace)));
 		screenshot(context, "14-input-scope-inventory-screen-route");
 
+		// A focus change to a nested text-entry field must clear state without another key event.
+		context.runOnClient(c -> {
+			Screen current = c.screen;
+			if (current != null) {
+				current.setFocused(findRecipeBook(current));
+			}
+		});
+		context.waitTicks(3);
+		check("focus change to recipe book disarms and clears trace without another key event",
+				!scope.isArmed() && scope.lastTrace() == null);
+		context.runOnClient(c -> {
+			if (c.screen != null) {
+				c.screen.setFocused(null);
+			}
+		});
+		context.getInput().pressKey(KEY_I);
+		context.waitTicks(1);
+		check("re-armed after clearing recipe book focus", scope.isArmed());
 		context.getInput().pressKey(KEY_E);
 		context.waitTicks(1);
 		InputTrace inventoryE = scope.lastTrace();
@@ -1236,5 +1694,42 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			}
 		}
 		return false;
+	}
+
+	private static int paletteIndexOf(List<?> results, String title, String category) {
+		for (int i = 0; i < results.size(); i++) {
+			Object result = results.get(i);
+			if (title.equals(paletteTitle(result)) && category.equals(paletteCategory(result))) {
+				return i;
+			}
+		}
+		return 0;
+	}
+
+	private static String readTextFile(Path path) {
+		try {
+			return Files.readString(path, StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			throw new AssertionError("Could not read " + path, e);
+		}
+	}
+
+	private static void writeTextFile(Path path, String text) {
+		try {
+			Files.writeString(path, text, StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			throw new AssertionError("Could not write " + path, e);
+		}
+	}
+
+	private static void scrollHomeToBottom(ClientGameTestContext context, int steps) {
+		context.runOnClient(c -> {
+			if (c.screen != null) {
+				for (int i = 0; i < steps; i++) {
+					c.screen.mouseScrolled(200.0, 120.0, 0.0, -6.0);
+				}
+			}
+		});
+		context.waitTicks(2);
 	}
 }

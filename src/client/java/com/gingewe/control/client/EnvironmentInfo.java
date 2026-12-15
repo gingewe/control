@@ -1,5 +1,6 @@
 package com.gingewe.control.client;
 
+import com.gingewe.control.perf.EnvironmentCompatibility;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.loader.api.FabricLoader;
@@ -7,10 +8,12 @@ import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.Minecraft;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Safe, read-only environment reporting. Launcher and modpack identity are
@@ -35,10 +38,11 @@ public final class EnvironmentInfo {
 			{"iris", "Iris"},
 			{"immediatelyfast", "ImmediatelyFast"},
 			{"modmenu", "Mod Menu"},
-						{"hotwire", "Hotwire"},
+			{"hotwire", "Hotwire"},
 			{"oneconfig", "OneConfig"},
-			{"polydium", "Polydium"}
-		};
+			{"polydium", "Polydium"},
+			{"vulkanmod", "VulkanMod"}
+	};
 
 	private static final String[][] OPTIMIZATION_MODS = {
 			{"sodium", "Sodium"},
@@ -85,11 +89,27 @@ public final class EnvironmentInfo {
 	}
 
 	public static String rendererSummary() {
-		RendererInfo info = rendererInfo();
-		if ("Unknown".equals(info.backend()) && "Unknown".equals(info.renderer())) {
+		return rendererSummary(rendererInfo());
+	}
+
+	/** Uses a renderer info value already cached by a screen; avoids a GPU query per frame. */
+	public static String rendererSummary(RendererInfo info) {
+		if (info == null || ("Unknown".equals(info.backend()) && "Unknown".equals(info.renderer()))) {
 			return "Unknown";
 		}
 		return info.backend() + " - " + info.renderer();
+	}
+
+	public static List<String> compatibilityNotes() {
+		Set<String> loaded = new HashSet<>();
+		try {
+			for (ModContainer container : FabricLoader.getInstance().getAllMods()) {
+				loaded.add(container.getMetadata().getId());
+			}
+		} catch (RuntimeException ignored) {
+			// Missing metadata only means fewer notes.
+		}
+		return EnvironmentCompatibility.notes(loaded);
 	}
 
 	public static List<String> optimizationMods() {
@@ -114,6 +134,10 @@ public final class EnvironmentInfo {
 		env.put("javaVersion", System.getProperty("java.version", "Unknown"));
 		env.put("osName", System.getProperty("os.name", "Unknown"));
 		env.put("osArch", System.getProperty("os.arch", "Unknown"));
+		List<String> notes = compatibilityNotes();
+		if (!notes.isEmpty()) {
+			env.put("compatibilityNotes", String.join(" | ", notes));
+		}
 		if (client != null && client.getWindow() != null) {
 			env.put("windowWidth", String.valueOf(client.getWindow().getScreenWidth()));
 			env.put("windowHeight", String.valueOf(client.getWindow().getScreenHeight()));

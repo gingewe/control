@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.2.1-alpha — Research, correctness fixes and verification (2026-12-15)
+
+### Added
+
+- **Research documents** (separate from Control): `docs/research/2026-12-15-competitive-landscape.md` (OneConfig, Hotwire, Control Freak, Input Tweaks, GUI Inspector, ConfigGuard, Scope Launcher; Fabric 1.21.11 APIs, lightweight UI options, VulkanMod/Polydium/Sodium/Iris/ImmediatelyFast/client compatibility), `docs/research/2026-12-15-lens-research.md` (original clean-room smart-glasses HUD design; NoxPhone+ reuse review: no verified sufficient license basis today) and `docs/research/2026-12-15-swift-research.md` (independent optimizer; no confirmed unaddressed 1.21.11 bottleneck found; reproducible A/B protocol proposed). Lens and Swift are not implemented in Control.
+- **Pack X-Ray custom pack verification**: GameTest writes an isolated `control-test-override` resource pack (pack format 75 with `min_format`/`max_format`) overriding `stone`/`grass_block` blockstates/models and adding a texture, reloads packs, verifies the override wins blockstate/model/texture candidates and the targeted UI, then removes the pack and verifies vanilla winners return.
+- **Pack X-Ray complex block checks**: `oak_fence` multipart and `oak_log` multi-variant blockstates checked in-game with honest notes and bounded texture roles.
+- **Mod Menu/Iris navigation verification**: compat GameTest opens the real Mod Menu `ModsScreen` through Quick Actions, closes it with Esc back to Control Home, searches `iris`, opens Iris `ShaderPackScreen` through the real config map, closes with Esc back to Control Home, and verifies the clean failure/feedback path when Mod Menu or a config screen is unavailable.
+- **Hotwire conflict logic checks**: synthetic `key.hotwire.open` origin/conflict tests (Control `H` vs Hotwire `H` confirmed; Control `F10` vs Hotwire `H` clean); isolated full OneClient production launch verifies real Hotwire `0.9.8.1-beta.2` loads with `H or /hotwire`.
+- **Change Receipt recovery/accuracy checks**: on-disk baseline sanitization, exact `bobView` transition, reload persistence, synthetic added/removed/updated mod diff, malformed-baseline `.corrupt` backup and recovery notice UI, and resave after recovery.
+- **Performance paused-time checks**: screen-open pause is skipped without counting an ignored gap or multi-second frame; sessions record window seconds; compatibility notes match installed Sodium+Iris in About, Performance and diagnostics.
+- **Input Scope focus-change check**: programmatically focusing the nested recipe-book field disarms and clears a visible trace without another key event.
+- Additional scrolled screenshots for Overview, Pack X-Ray, Performance Lab, Change Receipt, Settings and About; 11a comparison screenshot.
+
+### Fixed
+
+- **ModelResolver**: child model textures now override parent variables (`putIfAbsent` after child-first traversal), missing/cyclic/built-in parents stop resolution cleanly, depth-limit note handling, and weighted/array model references resolve safely.
+- **Keybind origin**: reliable metadata rules extracted to pure `KeybindOriginRules`; unknown `key.<modid>.*` keys no longer get mislabeled as vanilla; labels/mod-id list cached until resource reload.
+- **Hotkey preference**: startup uses `HotkeyPreference.choose` so a custom binding already in `options.txt` wins over stale `control.json`; `setHotkey` now saves `options.txt`; Settings and Inspector mouse rebinding captures mouse buttons (`key.mouse.*`) as well as keys.
+- **Performance Lab**: benchmark comparison now compares duration-normalized spike rate per minute instead of raw spike count; frames/ticks while a screen is open or not in gameplay are skipped and stale deltas dropped; session rows show window seconds; comparison columns use measured text widths instead of colliding fixed offsets; diagnostic-export card height is dynamic; renderer summary is cached per screen instead of querying GPU state every frame.
+- **Change Receipt / storage**: `BaselineStore.loadResult` rejects malformed, empty, oversized (1 MB) and future-schema files without rewriting future files, backs up rejected files to `.corrupt`, and never silently accepts partial data; `ConfigStore` adds a 256 KB size cap with `.corrupt` backup/default recovery; `ClientBaseline` only marks cap flags changed when entries are actually dropped; failed baseline save rolls back in-memory baseline; Recovery notice shown in the UI and cleared on successful save; support report exact setting transition verified.
+- **Pack X-Ray**: preview cache rewritten as access-order LRU (24 entries, 512 px max, PNG IHDR dimension check before decode, cleanup only on failed decode/registration or eviction/reload/shutdown); folder resource packs use `pack.mcmeta` description as readable candidate label; model card dynamic height; notes card reserves the "more lines" row; derived note/chain wrapping cached per report/width and reset on inspect.
+- **UI clipping/performance**: Control Home wrap cache (bounded LRU) for wrapped text and key-value heights, `EnvironmentInfo.rendererSummary(rendererInfo)` avoids per-frame renderer query, recovery card height computed from wrapped lines (third line no longer clipped), sidebar version label replaced with `F10 or /control` and exact-fit nav item height at small windows, search placeholder drawn when empty regardless of focus, compact Inspector routes/heading at narrow widths, shorter module-list subtitles, feedback cleared when switching pages/opening Inspector, dynamic diagnostic card height.
+- **Input Scope**: overlay renderer uses fixed static line arrays instead of allocating a list/line objects per frame; shorter armed line; nested text-entry focus clears armed state and pending trace immediately on tick/key event.
+- **Config**: second layer of validation (size cap) and recovery beyond JSON parse errors.
+
+### Changed
+
+- `EnvironmentInfo` adds optional Hotwire component and `compatibilityNotes()` for known risky renderer stacks (VulkanMod + Sodium/Iris, mismatched Sodium/Iris versions, old ImmediatelyFast on VulkanMod, etc.); notes are shown in Performance/About and included in opt-in diagnostics JSON only when present.
+- Version bumped to `0.2.1-alpha`; old `control-0.2.0-alpha.jar` preserved locally in ignored `artifacts/phase4-0.2.0/`; `build/libs` contains only `control-0.2.1-alpha.jar`.
+- Compatibility Gradle run does not add Hotwire: its nested `hotwire-core.jar` language adapter (`hotwire_part`) is not exposed on the Loom dev classpath and the nested jar is intermediary-mapped. Hotwire is verified in the isolated production OneClient startup instead; conflict logic is covered by synthetic entries and unit tests.
+- Docs updated: `CHANGELOG.md`, `TESTING.md`, `COMPATIBILITY.md`, `PACK_XRAY.md`, `PERFORMANCE_LAB.md`, `ROADMAP.md`, `BACKLOG.md`, `SECURITY.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `README.md`, `AGENTS.md`, `HANDOFF.md`, `THIRD_PARTY_NOTICES.md`, local `.agents/memory/MEMORY.md` and new research docs.
+
+### Verified
+
+- `./gradlew build --console=plain`: success; **71 unit tests, 0 failures, 0 errors, 0 skipped**. New/updated tests: `KeybindOriginRulesTest`, `HotkeyPreferenceTest`, `EnvironmentCompatibilityTest`, `ModelResolverTest` (child texture override, multipart array/weighted, depth chain), `PerformanceStatsTest` (spike rate/normalization), `ReceiptDiffTest` (exact transition, newline/privacy, malformed backup, future schema, cap no-op), `ConfigStoreTest` (oversized config).
+- Clean Fabric Client GameTest: **333 checks passed**, exit 0, **46 screenshots** in local `artifacts/phase4/screenshots/`.
+- Compatibility Client GameTest (Sodium `0.8.15+mc1.21.11`, Iris `1.10.8+mc1.21.11`, ImmediatelyFast `1.14.4+1.21.11`, Mod Menu `17.0.1`): **345 checks passed**, exit 0, **48 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- Isolated production startup with `control-0.2.1-alpha.jar`:
+  - Clean Fabric API: 49 loaded mods, reached `Sound engine started`, STARTUP_OK.
+  - Full OneClient `v2.0.682` 1.21.11 mod set: 408 loaded mods including `control 0.2.1-alpha` and Hotwire `0.9.8.1-beta.2+mc1.21.1-1.21.11`; Hotwire logged `H or /hotwire opens it`; reached `Sound engine started`, STARTUP_OK, no Control mixin errors.
+- Screenshot review (default 854x480 auto, 640x360, 1280x720 scale/auto): fixed recovery-notice clipping, Performance comparison column collision, diagnostic text clipping at narrow widths; remaining layout and scrolled pages checked.
+- Secret/path scan of staged files completed before commit (no tokens, local paths or private data).
+
+### Not yet verified / human testing needed
+
+- Owner's personal OneClient installation and interactive gameplay (F10/Hotwire keys in game, voice overlay, visual pass) remain manual.
+- Real real-world performance benchmark runs/noise floor; Performance Lab functional checks only, no FPS gain claim.
+- VulkanMod and Polydium runtime testing (not available; notes are research-based warnings, not runtime claims).
+- Real Hotwire keybind rebinding inside a live client (synthetic conflict and production load/H-default log verified).
+- Human Input Scope manual pass and product default decision.
+
+---
+
 ## 0.2.0-alpha — UI, Inspector, Pack X-Ray, Performance Lab and Change Receipt (2026-12-15)
 
 ### Added

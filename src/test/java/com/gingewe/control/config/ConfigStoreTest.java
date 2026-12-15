@@ -127,6 +127,19 @@ class ConfigStoreTest {
 	}
 
 	@Test
+	void oversizedConfigRecoversToDefaultsAndBacksUp() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		String prefix = "{\"configVersion\":1,\"controlHotkey\":\"key.keyboard.k\"}";
+		Files.writeString(file, prefix + " ".repeat(300 * 1024), StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertTrue(result.recovered());
+		assertNotNull(result.message());
+		assertTrue(result.message().contains("too large"));
+		assertEquals("key.keyboard.f10", result.config().controlHotkey);
+		assertTrue(Files.exists(tempDir.resolve("control.json.corrupt")));
+	}
+
+	@Test
 	void legacyConfigKeepsSavedBindingAndGetsNewDefaults() throws Exception {
 		Path file = tempDir.resolve("control.json");
 		Files.writeString(file, "{\"configVersion\": 1, \"controlHotkey\": \"key.keyboard.h\", \"inputScopeHotkey\": \"key.keyboard.i\"}", StandardCharsets.UTF_8);

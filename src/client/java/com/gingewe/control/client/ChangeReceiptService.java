@@ -26,10 +26,14 @@ public final class ChangeReceiptService {
 	private Path baselinePath;
 	private ClientBaseline baseline;
 	private String notice;
+	private String recoveryNotice;
 
 	public void init(Path configDir) {
 		baselinePath = configDir == null ? null : configDir.resolve("control-baseline.json");
-		baseline = BaselineStore.load(baselinePath).orElse(null);
+		BaselineStore.LoadResult result = BaselineStore.loadResult(baselinePath);
+		baseline = result.baseline().orElse(null);
+		notice = result.notice();
+		recoveryNotice = result.notice();
 	}
 
 	public Optional<ClientBaseline> baseline() {
@@ -44,11 +48,22 @@ public final class ChangeReceiptService {
 		return notice;
 	}
 
+	public String recoveryNotice() {
+		return recoveryNotice;
+	}
+
 	public boolean saveBaseline(Minecraft client) {
 		ClientBaseline snapshot = captureCurrent(client);
+		ClientBaseline previous = baseline;
 		baseline = snapshot;
 		boolean saved = BaselineStore.save(baselinePath, snapshot);
-		notice = saved ? "Baseline saved locally." : "Could not save baseline (check config folder permissions).";
+		if (saved) {
+			notice = "Baseline saved locally.";
+			recoveryNotice = null;
+		} else {
+			baseline = previous;
+			notice = "Could not save baseline (check config folder permissions).";
+		}
 		return saved;
 	}
 

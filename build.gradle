@@ -61,6 +61,8 @@ dependencies {
 		modImplementation "maven.modrinth:iris:1.10.8+1.21.11-fabric"
 		modImplementation "maven.modrinth:immediatelyfast:1.14.4+1.21.11-fabric"
 		modImplementation "maven.modrinth:modmenu:17.0.1"
+		// Hotwire is verified in the isolated production OneClient startup instead: its nested
+		// hotwire-core.jar language adapter is not put on the dev GameTest classpath by Loom.
 		modImplementation "maven.modrinth:placeholder-api:2.8.2+1.21.10"
 		// ImmediatelyFast nests net.lenni0451:Reflect as a jar-in-jar; dev classpath launches need it directly.
 		runtimeOnly "net.lenni0451:Reflect:1.6.2"

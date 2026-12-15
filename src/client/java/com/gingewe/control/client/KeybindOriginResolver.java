@@ -1,22 +1,23 @@
 package com.gingewe.control.client;
 
+import com.gingewe.control.inspector.KeybindOriginRules;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.KeyMapping;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Resolves a keybind's originating mod from reliable metadata only:
- * a "key.&lt;modid&gt;." translation-key prefix for a loaded mod, or a loaded
- * mod's category namespace. Unmatched custom categories are labeled Unknown.
+ * Resolves a keybind's originating mod from reliable metadata only.
+ * Metadata, labels and the sorted mod-id list are cached until resource reload.
  */
 public final class KeybindOriginResolver {
-	private static Map<String, String> labels;
+	private record Cache(Map<String, String> labels, List<String> sortedIds) {
+	}
+
+	private static Cache cache;
 
 	private KeybindOriginResolver() {
 	}
@@ -25,40 +26,17 @@ public final class KeybindOriginResolver {
 		if (mapping == null) {
 			return "Unknown";
 		}
-		String translationKey = mapping.getName();
-		String categoryNamespace = mapping.getCategory().id().getNamespace();
-		return resolve(translationKey, categoryNamespace);
+		return resolve(mapping.getName(), mapping.getCategory().id().getNamespace());
 	}
 
 	public static String resolve(String translationKey, String categoryNamespace) {
-		Map<String, String> modLabels = labels();
-		if (translationKey != null && !translationKey.isEmpty()) {
-			List<String> ids = new ArrayList<>(modLabels.keySet());
-			ids.sort(Comparator.comparingInt(String::length).reversed());
-			for (String id : ids) {
-				if (translationKey.equals("key." + id) || translationKey.startsWith("key." + id + ".")) {
-					return modLabels.get(id);
-				}
-			}
-		}
-		if (categoryNamespace != null && !categoryNamespace.isEmpty()) {
-			if (!"minecraft".equals(categoryNamespace)) {
-				String categoryLabel = modLabels.get(categoryNamespace);
-				if (categoryLabel != null) {
-					return categoryLabel;
-				}
-			} else {
-				// Vanilla categories with a vanilla-style key name. Mod keys in vanilla
-				// categories still match their own "key.<modid>." prefix above.
-				return "Minecraft";
-			}
-		}
-		return "Unknown";
+		Cache current = cache();
+		return KeybindOriginRules.resolve(current.labels(), current.sortedIds(), translationKey, categoryNamespace);
 	}
 
-	private static Map<String, String> labels() {
-		if (labels != null) {
-			return labels;
+	private static Cache cache() {
+		if (cache != null) {
+			return cache;
 		}
 		Map<String, String> built = new HashMap<>();
 		try {
@@ -74,11 +52,12 @@ public final class KeybindOriginResolver {
 		} catch (RuntimeException ignored) {
 			// Leave partial metadata; unresolved entries show Unknown.
 		}
-		labels = built;
-		return labels;
+		Map<String, String> labels = Map.copyOf(built);
+		cache = new Cache(labels, KeybindOriginRules.sortedIds(labels));
+		return cache;
 	}
 
 	public static void clearCache() {
-		labels = null;
+		cache = null;
 	}
 }

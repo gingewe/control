@@ -197,7 +197,15 @@ public final class PackXrayService {
 		Map<String, String> names = new LinkedHashMap<>();
 		if (repository != null) {
 			for (Pack pack : repository.getSelectedPacks()) {
-				names.put(pack.getId(), pack.getTitle().getString());
+				String label = pack.getTitle().getString();
+				if (pack.getId().startsWith("file/")) {
+					// Folder/zip resource packs use the directory name as title; the description is the readable label.
+					String description = pack.getDescription().getString();
+					if (description != null && !description.isBlank()) {
+						label = description;
+					}
+				}
+				names.put(pack.getId(), label);
 			}
 		}
 		List<ResourceCandidate> candidates = new ArrayList<>(stack.size());

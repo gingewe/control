@@ -13,10 +13,11 @@ import java.nio.file.StandardOpenOption;
 
 /**
  * Loads and saves ControlConfig as JSON. Writes are atomic where the file system supports it.
- * Malformed or unsupported files are backed up as "&lt;name&gt;.corrupt" and replaced with defaults.
+ * Malformed, oversized or unsupported files are backed up as "&lt;name&gt;.corrupt" and replaced with defaults.
  */
 public final class ConfigStore {
 	public static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+	private static final long MAX_FILE_BYTES = 256 * 1024L;
 
 	private ConfigStore() {
 	}
@@ -38,6 +39,9 @@ public final class ConfigStore {
 
 		String text;
 		try {
+			if (Files.size(file) > MAX_FILE_BYTES) {
+				return recoverLarge(file);
+			}
 			text = Files.readString(file, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			return new LoadResult(new ControlConfig(), true, "Config file could not be read; defaults loaded.");
@@ -93,6 +97,20 @@ public final class ConfigStore {
 		} catch (IOException | RuntimeException e) {
 			return false;
 		}
+	}
+
+	private static LoadResult recoverLarge(Path file) {
+		String message = "Config file is too large; defaults loaded.";
+		String backupName = null;
+		try {
+			Path backup = file.resolveSibling(file.getFileName() + ".corrupt");
+			Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+			backupName = backup.getFileName().toString();
+		} catch (IOException | RuntimeException ignored) {
+			// Backup is best effort; defaults are still returned.
+		}
+		String fullMessage = backupName != null ? message + " Backup saved as " + backupName + "." : message;
+		return new LoadResult(new ControlConfig(), true, fullMessage);
 	}
 
 	private static LoadResult recover(Path file, String message, String originalText) {

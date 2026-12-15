@@ -11,34 +11,71 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 
-/** Atomic local storage for the baseline snapshot. Malformed or oversized files are ignored. */
+/** Atomic local storage for the baseline snapshot. Malformed, oversized or future files are rejected. */
 public final class BaselineStore {
 	private static final long MAX_FILE_BYTES = 1024 * 1024L;
+
+	public record LoadResult(Optional<ClientBaseline> baseline, String notice) {
+		public LoadResult {
+			baseline = baseline == null ? Optional.empty() : baseline;
+		}
+	}
 
 	private BaselineStore() {
 	}
 
 	public static Optional<ClientBaseline> load(Path file) {
+		return loadResult(file).baseline();
+	}
+
+	public static LoadResult loadResult(Path file) {
 		if (file == null || !Files.exists(file)) {
-			return Optional.empty();
+			return new LoadResult(Optional.empty(), null);
 		}
 		try {
 			if (Files.size(file) > MAX_FILE_BYTES) {
-				return Optional.empty();
+				return reject(file, "Saved baseline is too large and was ignored.", null);
 			}
 			String text = Files.readString(file, StandardCharsets.UTF_8);
 			if (text.isBlank()) {
-				return Optional.empty();
+				return reject(file, "Saved baseline was empty and was ignored.", text);
 			}
-			ClientBaseline baseline = ConfigStore.GSON.fromJson(text, ClientBaseline.class);
+			ClientBaseline baseline;
+			try {
+				baseline = ConfigStore.GSON.fromJson(text, ClientBaseline.class);
+			} catch (RuntimeException e) {
+				return reject(file, "Saved baseline could not be read; defaults loaded. Save a new baseline.", text);
+			}
 			if (baseline == null) {
-				return Optional.empty();
+				return reject(file, "Saved baseline had no data and was ignored.", text);
+			}
+			if (baseline.schemaVersion > ClientBaseline.CURRENT_SCHEMA) {
+				return reject(file, "Saved baseline version " + baseline.schemaVersion
+						+ " is newer than supported; it was not changed. Save a new baseline.", text);
 			}
 			baseline.sanitize();
-			return Optional.of(baseline);
+			return new LoadResult(Optional.of(baseline), null);
 		} catch (IOException | RuntimeException e) {
-			return Optional.empty();
+			return new LoadResult(Optional.empty(), "Saved baseline could not be read; save a new baseline.");
 		}
+	}
+
+	private static LoadResult reject(Path file, String message, String originalText) {
+		String backupName = null;
+		try {
+			Path backup = file.resolveSibling(file.getFileName() + ".corrupt");
+			if (originalText != null) {
+				Files.writeString(backup, originalText, StandardCharsets.UTF_8,
+						StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+			} else {
+				Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+			}
+			backupName = backup.getFileName().toString();
+		} catch (IOException | RuntimeException ignored) {
+			// Backup is best effort; the original file is never modified here.
+		}
+		String full = backupName == null ? message : message + " Backup saved as " + backupName + ".";
+		return new LoadResult(Optional.empty(), full);
 	}
 
 	public static boolean save(Path file, ClientBaseline baseline) {

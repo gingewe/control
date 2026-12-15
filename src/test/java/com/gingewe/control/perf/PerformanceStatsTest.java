@@ -73,8 +73,29 @@ class PerformanceStatsTest {
 		assertTrue(avg.after() > avg.before());
 		assertTrue(avg.improved());
 		assertTrue(avg.deltaText().startsWith("+"));
-		BenchmarkComparison.Row spikes = rows.stream().filter(row -> row.metric().equals("Spikes")).findFirst().orElseThrow();
-		assertEquals("1", spikes.beforeText());
+		BenchmarkComparison.Row spikes = rows.stream().filter(row -> row.metric().equals("Spike rate")).findFirst().orElseThrow();
+		assertTrue(spikes.beforeText().endsWith("/min"));
+		assertTrue(spikes.improved());
+	}
+
+	@Test
+	void spikeRateNormalizesBySessionWindowLength() {
+		BenchmarkSession shortWindow = new BenchmarkSession();
+		shortWindow.windowSeconds = 10.0;
+		shortWindow.spikes = 4;
+		BenchmarkSession longWindow = new BenchmarkSession();
+		longWindow.windowSeconds = 20.0;
+		longWindow.spikes = 4;
+		BenchmarkComparison.Row row = BenchmarkComparison.compare(shortWindow, longWindow).stream()
+				.filter(candidate -> candidate.metric().equals("Spike rate")).findFirst().orElseThrow();
+		assertEquals(24.0, row.before(), 0.001);
+		assertEquals(12.0, row.after(), 0.001);
+		assertTrue(row.improved(), "same spike count over a longer window is a lower spike rate");
+		assertEquals("24.0 /min", row.beforeText());
+		assertEquals("-12.0 /min", row.deltaText());
+
+		BenchmarkSession emptyWindow = new BenchmarkSession();
+		assertEquals(0.0, BenchmarkComparison.spikeRatePerMinute(emptyWindow), 0.001);
 	}
 
 	@Test

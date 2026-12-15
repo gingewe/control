@@ -4,6 +4,7 @@ import com.gingewe.control.actions.ActionSpec;
 import com.gingewe.control.actions.QuickActionRegistry;
 import com.gingewe.control.config.ConfigStore;
 import com.gingewe.control.config.ControlConfig;
+import com.gingewe.control.config.HotkeyPreference;
 import com.gingewe.control.config.KeyNames;
 import com.gingewe.control.input.InputScopeService;
 import com.gingewe.control.module.ControlModule;
@@ -161,7 +162,8 @@ public final class ControlClient implements ClientModInitializer {
 				return;
 			}
 			Minecraft client = Minecraft.getInstance();
-			if (client.screen != null || client.player == null || client.level == null) {
+			if (!isGameplay(client)) {
+				performanceLab.onFrameSkipped();
 				return;
 			}
 			performanceLab.onFrame(Util.getNanos());
@@ -169,8 +171,13 @@ public final class ControlClient implements ClientModInitializer {
 
 		ScreenEvents.AFTER_INIT.register(this::onScreenInit);
 		ClientTickEvents.START_CLIENT_TICK.register(client -> {
-			if (performanceLab.isActive()) {
+			if (!performanceLab.isActive()) {
+				return;
+			}
+			if (isGameplay(client)) {
 				performanceLab.onTickStart(Util.getNanos());
+			} else {
+				performanceLab.onTickSkipped();
 			}
 		});
 		ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
@@ -241,9 +248,18 @@ public final class ControlClient implements ClientModInitializer {
 		setFeedback("Opened Control: " + page.title() + ".");
 	}
 
+	private static boolean isGameplay(Minecraft client) {
+		return client != null && client.screen == null && client.player != null && client.level != null;
+	}
+
 	private void onEndTick(Minecraft client) {
 		if (performanceLab.isActive()) {
-			performanceLab.onTickEnd(Util.getNanos());
+			if (isGameplay(client)) {
+				performanceLab.onTickEnd(Util.getNanos());
+			} else {
+				performanceLab.onTickSkipped();
+				performanceLab.onFrameSkipped();
+			}
 		}
 		if (!hotkeysApplied && client.options != null) {
 			applyConfigHotkeys();
@@ -256,6 +272,9 @@ public final class ControlClient implements ClientModInitializer {
 			inputScope.tick(now);
 			if (client.player == null || client.level == null) {
 				// Leaving a world or returning to a menu drops armed state and any pending or last trace.
+				inputScope.clear();
+			} else if (inputScope.isVisible() && client.screen != null && TextEntryGuard.isTextEntry(client.screen)) {
+				// A focus change can turn an ordinary screen into a text-entry screen without reopening it.
 				inputScope.clear();
 			}
 		}
@@ -304,8 +323,16 @@ public final class ControlClient implements ClientModInitializer {
 	}
 
 	private void applyConfigHotkeys() {
-		InputConstants.Key controlKey = parseKey(config.controlHotkey, ControlConfig.DEFAULT_CONTROL_HOTKEY);
-		InputConstants.Key scopeKey = parseKey(config.inputScopeHotkey, ControlConfig.DEFAULT_INPUT_SCOPE_HOTKEY);
+		// options.txt is authoritative for custom bindings changed in vanilla Key Binds;
+		// otherwise keep the saved Control binding (including legacy H/O bindings).
+		String chosenControl = HotkeyPreference.choose(controlKeyMapping.saveString(), config.controlHotkey,
+				ControlConfig.DEFAULT_CONTROL_HOTKEY);
+		String chosenScope = HotkeyPreference.choose(inputScopeKeyMapping.saveString(), config.inputScopeHotkey,
+				ControlConfig.DEFAULT_INPUT_SCOPE_HOTKEY);
+		InputConstants.Key controlKey = parseKey(chosenControl, ControlConfig.DEFAULT_CONTROL_HOTKEY);
+		InputConstants.Key scopeKey = parseKey(chosenScope, ControlConfig.DEFAULT_INPUT_SCOPE_HOTKEY);
+		boolean changed = !controlKey.getName().equals(config.controlHotkey)
+				|| !scopeKey.getName().equals(config.inputScopeHotkey);
 		controlBoundKey = controlKey;
 		inputScopeBoundKey = scopeKey;
 		controlKeyMapping.setKey(controlKey);
@@ -314,6 +341,9 @@ public final class ControlClient implements ClientModInitializer {
 		config.controlHotkey = controlKey.getName();
 		config.inputScopeHotkey = scopeKey.getName();
 		hotkeysApplied = true;
+		if (changed) {
+			saveConfig();
+		}
 	}
 
 	private static InputConstants.Key parseKey(String name, String fallback) {
@@ -348,6 +378,7 @@ public final class ControlClient implements ClientModInitializer {
 				return;
 			}
 			if (TextEntryGuard.isTextEntry(currentScreen)) {
+				inputScope.clear();
 				return;
 			}
 			if (inputScopeBoundKey.getType() == InputConstants.Type.KEYSYM && keyEvent.key() == inputScopeBoundKey.getValue()) {
@@ -360,6 +391,7 @@ public final class ControlClient implements ClientModInitializer {
 				return;
 			}
 			if (TextEntryGuard.isTextEntry(currentScreen)) {
+				inputScope.clear();
 				return;
 			}
 			InputScopeOverlayRenderer.render(guiGraphics, inputScope, Util.getMillis());
@@ -424,6 +456,10 @@ public final class ControlClient implements ClientModInitializer {
 		}
 		mapping.setKey(key);
 		KeyMapping.resetMapping();
+		Minecraft client = Minecraft.getInstance();
+		if (client != null && client.options != null) {
+			client.options.save();
+		}
 		if (kind == HotkeyKind.CONTROL_HOME) {
 			config.controlHotkey = key.getName();
 		} else {
@@ -454,6 +490,7 @@ public final class ControlClient implements ClientModInitializer {
 		Minecraft client = Minecraft.getInstance();
 		Screen current = client.screen;
 		Screen previous = current instanceof ControlHomeScreen home ? home.previousScreen() : current;
+		clearFeedback();
 		client.setScreen(new ControlHomeScreen(previous, page));
 	}
 
@@ -509,6 +546,11 @@ public final class ControlClient implements ClientModInitializer {
 	public void setFeedback(String message) {
 		this.feedbackMessage = message;
 		this.feedbackUntilMillis = Util.getMillis() + 3000L;
+	}
+
+	public void clearFeedback() {
+		this.feedbackMessage = null;
+		this.feedbackUntilMillis = 0L;
 	}
 
 	public String currentFeedback() {

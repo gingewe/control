@@ -79,6 +79,24 @@ class ReceiptDiffTest {
 	}
 
 	@Test
+	void reportShowsExactSettingTransitionWithoutPrivateFields() {
+		ClientBaseline before = baseline("0.2.1-alpha");
+		ClientBaseline after = baseline("0.2.1-alpha");
+		after.settings.put("bobView", "false");
+		String report = ReceiptDiff.supportReport(before, after, null, "0.2.1-alpha");
+		assertFalse(report.contains("~ enableVsync: true -> true"));
+		assertFalse(report.contains("renderDistance: 12 -> 12"));
+		assertTrue(report.contains("~ bobView: (not recorded) -> false"));
+
+		after.settings.put("renderDistance", "16\nServer: secret.example\nToken: abc");
+		String injected = ReceiptDiff.supportReport(before, after, null, "0.2.1-alpha");
+		assertFalse(injected.contains("\nServer:"));
+		assertFalse(injected.contains("\nToken:"));
+		assertFalse(injected.contains("accessToken"));
+		assertFalse(injected.contains("playerName"));
+	}
+
+	@Test
 	void baselineStoreRoundTripsSanitizesAndIgnoresMalformedFiles() throws Exception {
 		Path file = tempDir.resolve("baseline.json");
 		ClientBaseline snapshot = baseline("0.2.0-alpha");
@@ -90,7 +108,38 @@ class ReceiptDiffTest {
 		assertFalse(Files.exists(tempDir.resolve("baseline.json.tmp")));
 
 		Files.writeString(file, "{broken");
-		assertTrue(BaselineStore.load(file).isEmpty());
+		BaselineStore.LoadResult broken = BaselineStore.loadResult(file);
+		assertTrue(broken.baseline().isEmpty());
+		assertNotNull(broken.notice());
+		assertTrue(Files.exists(tempDir.resolve("baseline.json.corrupt")));
 		assertTrue(BaselineStore.load(tempDir.resolve("missing.json")).isEmpty());
+	}
+
+	@Test
+	void futureSchemaIsRejectedAndBackedUpInsteadOfDowngraded() throws Exception {
+		Path file = tempDir.resolve("baseline.json");
+		String future = "{\"schemaVersion\": " + (ClientBaseline.CURRENT_SCHEMA + 1) + ", \"futureField\": \"keep\"}";
+		Files.writeString(file, future);
+		BaselineStore.LoadResult result = BaselineStore.loadResult(file);
+		assertTrue(result.baseline().isEmpty());
+		assertNotNull(result.notice());
+		assertTrue(result.notice().contains("newer than supported"));
+		assertEquals(future, Files.readString(file), "future file must not be rewritten");
+		assertEquals(future, Files.readString(tempDir.resolve("baseline.json.corrupt")));
+	}
+
+	@Test
+	void fullListsAreNotReportedAsChangedWithoutDroppingEntries() {
+		ClientBaseline baseline = new ClientBaseline();
+		for (int i = 0; i < 2048; i++) {
+			baseline.mods.add(new ModEntry("mod" + i, "Mod " + i, "1.0"));
+		}
+		for (int i = 0; i < 128; i++) {
+			baseline.settings.put("setting" + i, "value");
+		}
+		assertFalse(baseline.sanitize(), "a list exactly at its cap did not drop anything");
+		baseline.mods.add(new ModEntry("extra", "Extra", "1.0"));
+		assertTrue(baseline.sanitize());
+		assertEquals(2048, baseline.mods.size());
 	}
 }

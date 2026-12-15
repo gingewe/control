@@ -1,17 +1,18 @@
 # Pack X-Ray — implementation and limits
 
-Status: implemented in 0.2.0-alpha. Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
+Status: implemented and verified in `0.2.1-alpha`. Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
 
 ## Verified Minecraft 1.21.11 APIs
 
 | API | Behavior confirmed in source / runtime |
 | --- | --- |
 | `ResourceManager.getResource(Identifier)` | Returns the winning `Resource` for a path, or empty. `FallbackResourceManager` scans pack entries from highest priority down and returns the first provider. |
-| `ResourceManager.getResourceStack(Identifier)` | Returns every candidate `Resource` for the path (all packs that provide it). Control identifies the winner by matching the source pack id of `getResource`. |
-| `Resource.sourcePackId()` / `Resource.source().packId()` | Pack id of the provider (for example `vanilla`, `fabric`, resource pack id). |
-| `PackRepository.getSelectedPacks()` and `Pack.getId()` / `getTitle()` | Maps pack ids to display names and metadata. `Minecraft.getResourcePackRepository()` returns it. |
+| `ResourceManager.getResourceStack(Identifier)` | Returns every candidate `Resource` for the path (lowest-priority pack first). Control identifies the winner by matching the source pack id of `getResource`, not by stack index. |
+| `Resource.sourcePackId()` / `Resource.source().packId()` | Pack id of the provider (for example `vanilla`, `fabric`, `file/...`). |
+| `PackRepository.getSelectedPacks()` and `Pack.getId()` / `getTitle()` / `getDescription()` | Maps pack ids to labels. Folder/zip packs use the directory name as title and the readable `pack.mcmeta` description as description; Control shows the description for `file/` packs. |
+| `pack.mcmeta` format 75 | Requires `min_format` and `max_format` in addition to `pack_format` for packs targeting above format 64; omitting them logs a metadata error and the pack is not applied. |
 | `BuiltInRegistries.BLOCK.containsKey(Identifier)` | Checks that a block id is registered before reading model paths. |
-| `NativeImage.read(InputStream)` | Decodes PNG/JPEG bytes into an image; closed on error/rejection paths. |
+| `NativeImage.read(InputStream)` | Decodes PNG/JPEG bytes into an image; Control validates PNG IHDR dimensions before decode and closes on failure paths only. |
 | `DynamicTexture(Supplier<String>, NativeImage)` | Uploads image in constructor; registered through `TextureManager.register(Identifier, AbstractTexture)`. |
 | `TextureManager.release(Identifier)` | Releases dynamic preview textures on cache eviction, clear/reload and shutdown. |
 | `ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(...)` | Clears Pack X-Ray report cache and previews on resource reload; increments `cacheGeneration()`. |
@@ -21,36 +22,43 @@ Status: implemented in 0.2.0-alpha. Targeted-block resource-pack inspection with
 
 Pure Java (`src/main/java/com/gingewe/control/packxray/ModelResolver.java`, unit-tested):
 
-- Picks a blockstate variant (simple `variants` first entry; conservative `multipart` handling with notes) and returns the variant key.
-- Resolves model parent chain (`parent` links), detects cycles/missing parents, resolves `#variable` texture references, and records notes when resolution is incomplete/complex.
-- Stops at built-in parents (`builtin/*`) honestly instead of guessing.
+- Picks a blockstate variant (default `""`, then `normal`, then first entry; `multipart` uses the first usable model part with an honest note).
+- Handles weighted/array `apply` values conservatively.
+- Resolves model parent chain (`parent` links), detects cycles/missing/built-in parents and depth limit, resolves `#variable` texture references, and records notes when resolution is incomplete/complex.
+- Child model textures override parent texture variables (`putIfAbsent` after child-first traversal).
 
 Client:
 
 - `PackXrayService.targetBlock(client)` reads the current `BlockHitResult` and returns the block id under the crosshair (null when nothing is targeted).
 - `PackXrayService.inspectBlock(client, blockId)` reads the blockstate JSON, resolves models through `ModelResolver` using the client `ResourceManager`, builds candidates for blockstate/model/texture stacks with pack id/name, winning flag and stack index, and caches reports keyed to the current resource manager (max 64). `clearCache()` increments `cacheGeneration()`.
 - `BlockReport` fields: blockId, registered, modelPath, modelCandidates, textureCandidates, supported, blockstatePath, variantKey, blockstateCandidates, modelChain, textureRoles, notes.
-- `PackXrayTextureCache` loads PNG bytes from the candidate stack resource with limits (4 MB file / 2048 px dimension), decodes and registers a `DynamicTexture`, keeps a bounded 24-entry cache, and releases textures on eviction, clear and resource reload/shutdown.
-- Control Home → Pack X-Ray page: toolbar with target + `Inspect target` button, summary/status, reload notice, Notes card, Model and resource packs card (block, blockstate variant, blockstate pack candidates, model path, model pack candidates, model chain), Textures and preview card (texture tabs by role, preview box, selected path/pack/PNG size, candidate list with WIN/OVERRIDDEN labels). Page scrolls; all inspection is on demand (no render/tick hot path). When the module is disabled, the page shows an explanatory card; when resources reload, cached report/preview are cleared and the user is prompted to inspect again.
+- `PackXrayTextureCache` loads PNG bytes from the candidate stack resource with limits (4 MB file / 512 px display max), validates PNG dimensions from IHDR before decoding, registers a `DynamicTexture`, keeps a bounded 24-entry access-order LRU cache, and releases textures on eviction, clear and resource reload/shutdown. Failed decode/registration closes its own image/texture; registered textures are released only through cache removal.
+- Control Home → Pack X-Ray page: toolbar with target + `Inspect target` button, summary/status, reload notice, Notes card (reserved space for the "more lines" row), Model and resource packs card (dynamic height, block, blockstate variant, blockstate pack candidates, model path, model pack candidates, model chain), Textures and preview card (texture tabs by role, preview box, selected path/pack/PNG size, candidate list with WIN/OVERRIDDEN labels). Derived wrapped note/chain lines are cached per report/width and reset on inspect. Page scrolls; all inspection is on demand (no render/tick hot path). When the module is disabled, the page shows an explanatory card; when resources reload, cached report/preview are cleared and the user is prompted to inspect again.
 
 ## Verified behavior
 
-- Unit tests (`ModelResolverTest`, 4 tests): variant/multipart selection, model parent chain and texture variable resolution, missing parent/cycle notes, unsupported/missing model notes.
+- Unit tests (`ModelResolverTest`): variant/multipart selection, multipart apply arrays/weighted, child texture override, model parent chain and texture variable resolution, missing parent/cycle/depth-limit notes, unsupported/missing model notes.
 - GameTest backend clean run: `minecraft:stone` registered/supported, blockstate/model/texture records present, no notes, one winning vanilla model/texture candidate; unknown and missing blocks return empty reports.
-- GameTest UI clean and compat runs: aiming down targets `minecraft:grass_block` in the isolated flat world; Pack X-Ray page resolves supported report (4 textures, 2 models), selects default texture tab, loads a texture preview, screenshot `05b-home-pack-xray-target`.
+- Complex vanilla blocks: `minecraft:oak_fence` multipart note and `minecraft:oak_log` multi-variant note; texture roles bounded to 4 per block.
+- **Real custom resource pack override (GameTest)**: writes `resourcepacks/control-test-override` with format 75 metadata (`min_format`/`max_format`), `stone`/`grass_block` blockstates and models, and a copied stone PNG as `control_override.png`; reloads packs and enables it. Verifies:
+  - `stone` blockstate stack has vanilla non-winning and override winning with description label `Control GameTest override pack`.
+  - `stone` model candidates have override winning and vanilla shadowed.
+  - `stone` texture candidates include winning `minecraft:textures/block/control_override.png` from the override pack, and the report is supported.
+  - UI aimed at the flat-world grass block shows the override pack winning every texture, with preview loaded.
+  - After removing the pack and reloading, vanilla wins again and the override texture is no longer a winning texture.
 - Resource reload in GameTest increments `PackXrayService.cacheGeneration()` and keeps the client stable.
+- Screenshots reviewed: `05b-home-pack-xray-target`, `05c-home-pack-xray-override-details`.
 
 ## Limitations
 
 - Resource-pack inspection only; never hidden world information, ore/player locating, chunk data or server data.
 - Does not show final atlas stitching, animated `.mcmeta` frames, shader pack overrides (Iris), GPU model rendering, or the rendered output after mods. It reports resource candidates only.
-- Complex/weighted/multipart blockstate selection is conservative; unsupported or incomplete cases show Notes instead of inventing a model.
-- No real custom resource-pack override test with a user-installed pack in this milestone; candidates are validated against the vanilla pack stack.
-- Pack overlays and pack filters are handled inside vanilla resource loading for returned stacks; Control labels pack ids/names/titles from `PackRepository`.
-- Previews are limited to 4 MB / 2048 px PNGs; unreadable/oversized textures show an explanatory error instead of a preview.
+- Multipart/weighted blockstates show one representative part/model with notes instead of rendering or enumerating all combinations.
+- Pack overlays and pack filters are handled inside vanilla resource loading for returned stacks; Control labels pack ids and folder descriptions from `PackRepository`.
+- Previews are limited to 4 MB / 512 px; unreadable/oversized textures show an explanatory error instead of a preview.
 
 ## Recommended next steps
 
-1. Test with an isolated resource pack that overrides `models/block/stone.json` and `textures/block/stone.png` to verify candidate ordering and pack names end to end.
-2. Improve multipart/weighted variant selection where vanilla APIs or safe parsing can support it honestly.
-3. Add more complex block fixtures and screenshot review for texture tabs/candidate lists.
+1. Add optional displayed enumeration of all blockstate variants/parts when parsing can stay honest and bounded.
+2. Add more complex fixtures (weighted variants, transparent layers, missing texture variables) and narrow-window screenshots.
+3. Consider explicit "hidden mod pack" descriptions where Fabric exposes pack metadata without guessing.

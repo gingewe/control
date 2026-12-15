@@ -85,11 +85,24 @@ public final class PerformanceLabService {
 		lastFrameNanos = nowNanos;
 	}
 
+	/** Called when a frame was not sampled (screen open, menu or no world) to drop stale time. */
+	public void onFrameSkipped() {
+		if (active) {
+			lastFrameNanos = 0L;
+		}
+	}
+
 	public void onTickStart(long nowNanos) {
 		if (!active) {
 			return;
 		}
 		tickStartNanos = nowNanos;
+	}
+
+	public void onTickSkipped() {
+		if (active) {
+			tickStartNanos = 0L;
+		}
 	}
 
 	public void onTickEnd(long nowNanos) {

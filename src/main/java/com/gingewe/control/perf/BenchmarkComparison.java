@@ -31,6 +31,9 @@ public final class BenchmarkComparison {
 			if ("ms".equals(unit)) {
 				return String.format(Locale.ROOT, "%.2f ms", value);
 			}
+			if ("permin".equals(unit)) {
+				return String.format(Locale.ROOT, "%.1f /min", value);
+			}
 			return String.format(Locale.ROOT, "%.0f", value);
 		}
 	}
@@ -48,9 +51,17 @@ public final class BenchmarkComparison {
 		add(rows, "5% low FPS", before.low5Fps, after.low5Fps, true, "fps");
 		add(rows, "Mean frame", before.meanFrameMs, after.meanFrameMs, false, "ms");
 		add(rows, "95th percentile frame", before.p95FrameMs, after.p95FrameMs, false, "ms");
-		add(rows, "Spikes", before.spikes, after.spikes, false, "count");
+		add(rows, "Spike rate", spikeRatePerMinute(before), spikeRatePerMinute(after), false, "permin");
 		add(rows, "Average tick", before.avgTickMs, after.avgTickMs, false, "ms");
 		return List.copyOf(rows);
+	}
+
+	/** Spikes per minute, so sessions with different windows can be compared honestly. */
+	static double spikeRatePerMinute(BenchmarkSession session) {
+		if (session == null || !(session.windowSeconds > 0.0) || session.spikes <= 0) {
+			return 0.0;
+		}
+		return session.spikes * 60.0 / session.windowSeconds;
 	}
 
 	private static void add(List<Row> rows, String metric, double before, double after, boolean higherIsBetter, String unit) {

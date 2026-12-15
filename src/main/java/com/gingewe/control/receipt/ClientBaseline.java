@@ -55,15 +55,15 @@ public final class ClientBaseline {
 					changed = true;
 					continue;
 				}
+				if (cleanMods.size() >= 2048) {
+					changed = true;
+					break;
+				}
 				ModEntry cleaned = new ModEntry(mod.id(), mod.name(), mod.version());
 				if (!cleaned.equals(mod)) {
 					changed = true;
 				}
 				cleanMods.add(cleaned);
-				if (cleanMods.size() >= 2048) {
-					changed = true;
-					break;
-				}
 			}
 			if (!cleanMods.equals(mods)) {
 				mods = cleanMods;
@@ -80,15 +80,15 @@ public final class ClientBaseline {
 					changed = true;
 					continue;
 				}
+				if (cleanSettings.size() >= 128) {
+					changed = true;
+					break;
+				}
 				String key = clean(entry.getKey(), 64);
 				String value = clean(entry.getValue(), 128);
 				cleanSettings.put(key, value);
 				if (!key.equals(entry.getKey()) || !value.equals(entry.getValue())) {
 					changed = true;
-				}
-				if (cleanSettings.size() >= 128) {
-					changed = true;
-					break;
 				}
 			}
 			if (!cleanSettings.equals(settings)) {
