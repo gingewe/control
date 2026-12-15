@@ -4,11 +4,11 @@
 
 ### Added
 
-- Fabric Client GameTest suite (`src/gametest`, test mod `control-test`, `./gradlew runClientGameTest`): isolated flat test world, 218 automated client checks in clean Fabric 1.21.11 and 221 checks with optional compatibility mods, 28 screenshots per run saved under `artifacts/phase2/`.
+- Fabric Client GameTest suite (`src/gametest`, test mod `control-test`, `./gradlew runClientGameTest`): isolated flat test world, 218 automated client checks in clean Fabric 1.21.11 and 221 checks with optional compatibility mods, 28 screenshots per run saved under the local untracked `artifacts/phase2/` directory.
 - Optional compatibility run `./gradlew runClientGameTest -PcontrolCompatMods` using verified Modrinth artifacts (Sodium `0.8.15+mc1.21.11`, Iris `1.10.8+mc1.21.11`, ImmediatelyFast `1.14.4+1.21.11`, Mod Menu `17.0.1`, Text Placeholder API `2.8.2+1.21.10`; Reflect `1.6.2` added to the dev runtime classpath only for ImmediatelyFast's nested jar).
 - Experimental Pack X-Ray backend prototype (`PackXrayService`) for simple vanilla blocks using `ResourceManager.getResource/getResourceStack`, `Resource.sourcePackId()` and `PackRepository` pack names; reads direct model textures; validated by game-test checks; no UI yet. Research in `PACK_XRAY.md`.
 - Performance Lab design and benchmarking research notes (`PERFORMANCE_LAB.md`); no module implemented yet.
-- `artifacts/phase2/` evidence folder with screenshots (clean and compatibility), logs and an index README.
+- Local `artifacts/phase2/` evidence folder with screenshots (clean and compatibility), logs and an index README (generated during test runs; not tracked in Git).
 
 ### Changed
 

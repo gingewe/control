@@ -41,7 +41,7 @@ Git Bash on Windows:
 
 - `build` compiles main + client source sets, runs unit tests and remaps the production JAR to `build/libs/control-0.1.0-alpha.jar`.
 - `runClient` starts a disposable development client in `run/` (ignored by Git). Logs are written to `run/logs/latest.log`.
-- `runClientGameTest` runs the Fabric Client GameTest suite in an isolated flat test world under `build/run/clientGameTest` (EULA accepted for the isolated server, `clearRunDirectory = true`, test username `Player0`, stale test `config/control.json` deleted first by the `clearGameTestConfig` task). It writes screenshots to `artifacts/phase2/screenshots/` and does not touch the normal `run/` client or personal worlds. Logs for evidence are copied to `artifacts/phase2/logs/`.
+- `runClientGameTest` runs the Fabric Client GameTest suite in an isolated flat test world under `build/run/clientGameTest` (EULA accepted for the isolated server, `clearRunDirectory = true`, test username `Player0`, stale test `config/control.json` deleted first by the `clearGameTestConfig` task). It writes screenshots to `artifacts/phase2/screenshots/` and does not touch the normal `run/` client or personal worlds. Logs for local evidence are copied to `artifacts/phase2/logs/`. Generated evidence under `artifacts/` is local and excluded from Git (do not commit screenshots or logs with local paths).
 - `runClientGameTest -PcontrolCompatMods` enables the conditional compatibility dependency block in `build.gradle` (Sodium, Iris, ImmediatelyFast, Mod Menu, Text Placeholder API from Modrinth Maven; `net.lenni0451:Reflect:1.6.2` as a dev runtime library for ImmediatelyFast's nested jar) and writes screenshots to `artifacts/phase2/compat-screenshots/`. Normal builds never download these mods.
 - `genSources` decompiles the mapped 1.21.11 sources into Loom cache source JARs. Use them to verify signatures before editing mixins.
 
@@ -68,8 +68,8 @@ See `ARCHITECTURE.md`. Keep pure logic in `src/main/java` (no Minecraft imports)
 
 ## Workflow
 
-- Work on branch `dev`. Authorized remote: `https://github.com/gingewe/control.git` (push `dev` only; never publish or merge to `main` without approval). Push is currently blocked by GitHub GH007 private email; do not change GitHub privacy settings or Git identity without the owner's decision.
-- Keep local agent memory and caches out of Git: `.agents/memory/`, `.serena/`, `.cloud-attachments/`, `.freebuff/` and `run/` are ignored. `artifacts/phase2/` holds review screenshots/logs for the owner; check its index README.
+- Work on branch `dev`. Authorized remote: `https://github.com/gingewe/control.git` (push `dev` only; never publish or merge to `main` without approval, never force-push). Repository-local identity is `gingewe <298371868+gingewe@users.noreply.github.com>`; do not change global Git settings or GitHub privacy settings.
+- Keep local agent memory and caches out of Git: `.agents/memory/`, `.serena/`, `.cloud-attachments/`, `.freebuff/` and `run/` are ignored. `artifacts/phase2/` holds review screenshots/logs for the owner on disk only (excluded via `.git/info/exclude`); check its index README.
 - After meaningful work: run `./gradlew build`, `./gradlew runClientGameTest` (and `-PcontrolCompatMods` when compatibility, config, hotkeys, mixins or UI behavior changed), update `.agents/memory/MEMORY.md` (local), `HANDOFF.md`, and the relevant docs. Never report unperformed checks as passed.
 - Do not commit generated JARs; they live in `build/libs/`.
 
