@@ -1,36 +1,43 @@
 package com.gingewe.control.client;
 
+import com.gingewe.control.packxray.ModelResolver;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * Experimental Pack X-Ray prototype for simple vanilla blocks.
- *
- * Uses only vanilla resource APIs: ResourceManager.getResource for the winning
- * resource, ResourceManager.getResourceStack for all candidates, and
- * Resource.sourcePackId() plus PackRepository for pack names. Reads model JSON
- * to find referenced block textures. No UI yet; this is a researched backend
- * prototype validated by the client game test. Not called on render hot paths.
+ * Resource-pack inspection for the block the player is looking at.
+ * Reads only client resource-pack JSON and PNG files. Never reveals hidden world
+ * information and is never called on render hot paths.
  */
 public final class PackXrayService {
 	private static final int MAX_TEXTURES = 4;
+	private static final int MAX_CACHE = 64;
+	private static ResourceManager cachedManager;
+	private static final Map<Identifier, BlockReport> BLOCK_CACHE = new HashMap<>();
+	private static int cacheGeneration;
 
 	private PackXrayService() {
 	}
@@ -39,48 +46,140 @@ public final class PackXrayService {
 	}
 
 	public record BlockReport(Identifier blockId, boolean registered, String modelPath,
-			List<ResourceCandidate> modelCandidates, Map<String, List<ResourceCandidate>> textureCandidates) {
+			List<ResourceCandidate> modelCandidates, Map<String, List<ResourceCandidate>> textureCandidates,
+			boolean supported, String blockstatePath, String variantKey, List<ResourceCandidate> blockstateCandidates,
+			List<String> modelChain, Map<String, String> textureRoles, List<String> notes) {
+		public BlockReport {
+			modelCandidates = modelCandidates == null ? List.of() : List.copyOf(modelCandidates);
+			textureCandidates = textureCandidates == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(textureCandidates));
+			blockstateCandidates = blockstateCandidates == null ? List.of() : List.copyOf(blockstateCandidates);
+			modelChain = modelChain == null ? List.of() : List.copyOf(modelChain);
+			textureRoles = textureRoles == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(textureRoles));
+			notes = notes == null ? List.of() : List.copyOf(notes);
+		}
 	}
 
-	/**
-	 * Inspects a simple vanilla block by resource path convention:
-	 * models/block/&lt;path&gt;.json and textures referenced by that model.
-	 * Blocks that use other model paths or blockstate variants need the client
-	 * model loader and are out of scope for this prototype.
-	 */
+	/** Returns the block id under the crosshair, or null when nothing is targeted. */
+	public static Identifier targetBlock(Minecraft client) {
+		if (client == null || client.level == null || !(client.hitResult instanceof BlockHitResult hit)
+				|| client.hitResult.getType() != HitResult.Type.BLOCK) {
+			return null;
+		}
+		try {
+			BlockPos pos = hit.getBlockPos();
+			ClientLevel level = client.level;
+			BlockState state = level.getBlockState(pos);
+			return BuiltInRegistries.BLOCK.getKey(state.getBlock());
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	/** Clears cached reports; called on resource reload. */
+	public static void clearCache() {
+		BLOCK_CACHE.clear();
+		cachedManager = null;
+		cacheGeneration++;
+	}
+
+	public static int cacheGeneration() {
+		return cacheGeneration;
+	}
+
 	public static BlockReport inspectBlock(Minecraft client, Identifier blockId) {
 		if (client == null || blockId == null) {
-			return new BlockReport(blockId, false, "", List.of(), Map.of());
+			return emptyReport(blockId, false);
 		}
+		ResourceManager manager = client.getResourceManager();
+		if (manager != cachedManager) {
+			BLOCK_CACHE.clear();
+			cachedManager = manager;
+		}
+		BlockReport cached = BLOCK_CACHE.get(blockId);
+		if (cached != null) {
+			return cached;
+		}
+		BlockReport report = buildReport(client, blockId);
+		if (BLOCK_CACHE.size() >= MAX_CACHE) {
+			BLOCK_CACHE.clear();
+		}
+		BLOCK_CACHE.put(blockId, report);
+		return report;
+	}
+
+	private static BlockReport emptyReport(Identifier blockId, boolean registered) {
+		return new BlockReport(blockId, registered, "", List.of(), Map.of(), false, "", "", List.of(),
+				List.of(), Map.of(), List.of());
+	}
+
+	private static BlockReport buildReport(Minecraft client, Identifier blockId) {
 		boolean registered = BuiltInRegistries.BLOCK.containsKey(blockId);
-		Identifier modelId = Identifier.fromNamespaceAndPath(blockId.getNamespace(), "models/block/" + blockId.getPath() + ".json");
-		List<ResourceCandidate> modelCandidates = inspectResource(client, modelId);
-		Map<String, List<ResourceCandidate>> textures = new LinkedHashMap<>();
-		if (registered && !modelCandidates.isEmpty()) {
-			JsonObject texturesObject = readModelTextures(client, modelId);
-			if (texturesObject != null) {
-				for (Map.Entry<String, JsonElement> entry : texturesObject.entrySet()) {
-					if (textures.size() >= MAX_TEXTURES) {
-						break;
-					}
-					JsonElement value = entry.getValue();
-					if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-						continue;
-					}
-					String reference = value.getAsString();
-					if (reference.isBlank() || reference.startsWith("#")) {
-						continue;
-					}
-					Identifier texture = textureId(blockId.getNamespace(), reference);
-					if (texture == null) {
-						continue;
-					}
-					Identifier textureResource = Identifier.fromNamespaceAndPath(texture.getNamespace(), "textures/" + texture.getPath() + ".png");
-					textures.putIfAbsent(textureResource.toString(), inspectResource(client, textureResource));
-				}
-			}
+		List<String> notes = new ArrayList<>();
+		if (!registered) {
+			notes.add("This block id is not registered in this Minecraft version.");
 		}
-		return new BlockReport(blockId, registered, modelId.toString(), modelCandidates, Collections.unmodifiableMap(textures));
+		String namespace = blockId.getNamespace();
+		String path = blockId.getPath();
+		Identifier blockstateId = Identifier.fromNamespaceAndPath(namespace, "blockstates/" + path + ".json");
+		List<ResourceCandidate> blockstateCandidates = inspectResource(client, blockstateId);
+		if (blockstateCandidates.isEmpty()) {
+			notes.add("No blockstate resource found: " + blockstateId + ".");
+			return new BlockReport(blockId, registered, "", List.of(), Map.of(), false, blockstateId.toString(), "",
+					List.of(), List.of(), Map.of(), notes);
+		}
+		JsonObject blockstate = readJson(client, blockstateId);
+		if (blockstate == null) {
+			notes.add("Blockstate JSON could not be parsed.");
+			return new BlockReport(blockId, registered, "", List.of(), Map.of(), false, blockstateId.toString(), "",
+					blockstateCandidates, List.of(), Map.of(), notes);
+		}
+		ModelResolver.BlockModelPick pick = ModelResolver.pickBlockModel(blockstate);
+		notes.addAll(pick.notes());
+		if (pick.modelReference() == null) {
+			notes.add("No model reference could be resolved for this block.");
+			return new BlockReport(blockId, registered, "", List.of(), Map.of(), false, blockstateId.toString(),
+					pick.variantKey(), blockstateCandidates, List.of(), Map.of(), notes);
+		}
+		String qualifiedModel = ModelResolver.qualify(namespace, pick.modelReference());
+		Identifier modelId = resourceId(qualifiedModel, "models/");
+		String modelPath = modelId == null ? qualifiedModel : modelId.toString();
+		List<ResourceCandidate> modelCandidates = inspectResource(client, modelId);
+		if (modelCandidates.isEmpty()) {
+			notes.add("Model resource is missing: " + modelPath + ".");
+		}
+		ModelResolver.ModelChain chain = ModelResolver.resolve(ref -> readModelJson(client, ref),
+				qualifiedModel, namespace);
+		notes.addAll(chain.notes());
+		Map<String, List<ResourceCandidate>> textures = new LinkedHashMap<>();
+		Map<String, String> textureRoles = new LinkedHashMap<>();
+		for (Map.Entry<String, String> entry : chain.textures().entrySet()) {
+			if (textures.size() >= MAX_TEXTURES) {
+				notes.add("Additional textures were omitted (limit " + MAX_TEXTURES + " per block).");
+				break;
+			}
+			Identifier textureId;
+			try {
+				textureId = Identifier.parse(entry.getValue());
+			} catch (RuntimeException e) {
+				notes.add("Texture reference is not a valid identifier: " + entry.getValue() + ".");
+				continue;
+			}
+			Identifier pngResource = Identifier.fromNamespaceAndPath(textureId.getNamespace(),
+					"textures/" + textureId.getPath() + ".png");
+			List<ResourceCandidate> candidates = inspectResource(client, pngResource);
+			if (candidates.isEmpty()) {
+				notes.add("Texture resource is missing: " + pngResource + ".");
+				continue;
+			}
+			textures.putIfAbsent(pngResource.toString(), candidates);
+			textureRoles.putIfAbsent(pngResource.toString(), entry.getKey());
+		}
+		if (textures.isEmpty()) {
+			notes.add("No texture files were resolved for this model.");
+		}
+		boolean supported = !modelCandidates.isEmpty() && !textures.isEmpty();
+		return new BlockReport(blockId, registered, modelPath, modelCandidates, textures, supported,
+				blockstateId.toString(), pick.variantKey(), blockstateCandidates, chain.models(), textureRoles, notes);
 	}
 
 	public static List<ResourceCandidate> inspectResource(Minecraft client, Identifier resourceId) {
@@ -111,30 +210,32 @@ public final class PackXrayService {
 		return List.copyOf(candidates);
 	}
 
-	private static JsonObject readModelTextures(Minecraft client, Identifier modelId) {
-		Optional<Resource> winning = client.getResourceManager().getResource(modelId);
+	private static Identifier resourceId(String qualified, String directoryPrefix) {
+		if (qualified == null || qualified.isBlank()) {
+			return null;
+		}
+		try {
+			Identifier parsed = Identifier.parse(qualified);
+			return Identifier.fromNamespaceAndPath(parsed.getNamespace(), directoryPrefix + parsed.getPath() + ".json");
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	private static JsonObject readModelJson(Minecraft client, String qualifiedModel) {
+		Identifier modelId = resourceId(qualifiedModel, "models/");
+		return modelId == null ? null : readJson(client, modelId);
+	}
+
+	private static JsonObject readJson(Minecraft client, Identifier resourceId) {
+		Optional<Resource> winning = client.getResourceManager().getResource(resourceId);
 		if (winning.isEmpty()) {
 			return null;
 		}
 		try (BufferedReader reader = winning.get().openAsReader()) {
 			JsonElement root = JsonParser.parseReader(reader);
-			if (!root.isJsonObject()) {
-				return null;
-			}
-			JsonElement textures = root.getAsJsonObject().get("textures");
-			return textures != null && textures.isJsonObject() ? textures.getAsJsonObject() : null;
+			return root != null && root.isJsonObject() ? root.getAsJsonObject() : null;
 		} catch (IOException | RuntimeException e) {
-			return null;
-		}
-	}
-
-	private static Identifier textureId(String defaultNamespace, String reference) {
-		try {
-			if (reference.contains(":")) {
-				return Identifier.parse(reference);
-			}
-			return Identifier.fromNamespaceAndPath(defaultNamespace, reference);
-		} catch (RuntimeException e) {
 			return null;
 		}
 	}

@@ -3,6 +3,9 @@ package com.gingewe.control.gametest;
 import com.gingewe.control.client.ControlClient;
 import com.gingewe.control.client.ControlHomeScreen;
 import com.gingewe.control.client.ControlPage;
+import com.gingewe.control.client.EnvironmentInfo;
+import com.gingewe.control.client.PackXrayService;
+import com.gingewe.control.client.PackXrayTextureCache;
 import com.gingewe.control.client.HotkeyKind;
 import com.gingewe.control.client.KeybindCollector;
 import com.gingewe.control.client.ModMenuIntegration;
@@ -20,6 +23,7 @@ import com.gingewe.control.inspector.KeybindConflict;
 import com.gingewe.control.inspector.KeybindEntry;
 import com.gingewe.control.inspector.KeybindInspector;
 import com.gingewe.control.module.ControlModule;
+import com.gingewe.control.receipt.ReceiptDiff;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -74,6 +78,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 	private static final int KEY_I = GLFW.GLFW_KEY_I;
 	private static final int KEY_K = GLFW.GLFW_KEY_K;
 	private static final int KEY_H = GLFW.GLFW_KEY_H;
+	private static final int KEY_F10 = GLFW.GLFW_KEY_F10;
 	private static final int KEY_T = GLFW.GLFW_KEY_T;
 	private static final int KEY_W = GLFW.GLFW_KEY_W;
 	private static final int KEY_ESCAPE = GLFW.GLFW_KEY_ESCAPE;
@@ -114,6 +119,10 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("default config: Input Scope disabled", !config.inputScopeEnabled && !control.inputScopeModule().isEnabled());
 		check("default config: Inspector enabled", config.inspectorEnabled && control.inspectorModule().isEnabled());
 		check("default config: Quick Actions enabled", config.quickActionsEnabled && control.quickActionsModule().isEnabled());
+		check("default config: Pack X-Ray enabled", config.packXrayEnabled && control.packXrayModule().isEnabled());
+		check("default config: Performance Lab opt-in disabled", !config.performanceLabEnabled && !control.performanceLabModule().isEnabled() && !control.performanceLab().isActive());
+		check("default config: Change Receipt enabled", config.changeReceiptEnabled && control.changeReceiptModule().isEnabled());
+		check("default accent and motion settings", "blue".equals(config.accentColor) && !config.reducedMotion);
 		check("Input Scope inactive by default", !scope.isActive() && !scope.isArmed() && !scope.isVisible());
 		List<String> controlMappings = new ArrayList<>();
 		for (KeyMapping mapping : client.options.keyMappings) {
@@ -124,12 +133,13 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		LOGGER.info("Control key mappings: {} config controlHotkey={} inputScopeHotkey={}",
 				controlMappings, config.controlHotkey, config.inputScopeHotkey);
 		check("Control hotkeys are registered in vanilla key mappings",
-				hasKeyMapping(client, "key.control.open_menu", "key.keyboard.h")
+				hasKeyMapping(client, "key.control.open_menu", "key.keyboard.f10")
 						&& hasKeyMapping(client, "key.control.arm_input_scope", "key.keyboard.i"));
 
 		checkUnchangedInputBehavior(context);
 		checkOptionalMods(context);
 		checkPackXrayPrototype(context);
+		checkPackXrayUi(context);
 
 		context.getInput().pressKey(KEY_I);
 		context.waitTicks(2);
@@ -144,6 +154,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		checkInspector(context, control);
 		checkQuickActions(context, control);
 		checkSettingsAndAbout(context, control);
+		checkPerformanceAndReceipt(context, control);
 		captureLayoutVariants(context);
 		checkInputScopeInWorld(context, control);
 		checkResourceReload(context, control);
@@ -206,7 +217,10 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				PackXrayService.inspectBlock(c, Identifier.fromNamespaceAndPath("minecraft", "stone")));
 		LOGGER.info("Pack X-Ray prototype stone: model={} sources={}", stone.modelPath(), stone.modelCandidates());
 		LOGGER.info("Pack X-Ray prototype stone textures: {}", stone.textureCandidates());
-		check("Pack X-Ray resolves a registered vanilla block", stone.registered());
+		check("Pack X-Ray resolves a registered vanilla block", stone.registered() && stone.supported());
+		check("Pack X-Ray records blockstate candidates and model chain",
+				!stone.blockstateCandidates().isEmpty() && !stone.modelChain().isEmpty() && !stone.textureRoles().isEmpty());
+		check("Pack X-Ray treats a simple vanilla block honestly without notes", stone.notes().isEmpty());
 		check("Pack X-Ray finds stone model candidates with one winning resource",
 				!stone.modelCandidates().isEmpty()
 						&& stone.modelCandidates().stream().filter(PackXrayService.ResourceCandidate::winning).count() == 1);
@@ -223,22 +237,70 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				PackXrayService.inspectResource(c, Identifier.fromNamespaceAndPath("minecraft", "textures/block/control_missing.png"))).isEmpty());
 	}
 
+	private void checkPackXrayUi(ClientGameTestContext context) {
+		context.runOnClient(c -> {
+			if (c.player != null) {
+				c.player.setXRot(90.0F);
+			}
+		});
+		context.waitTicks(4);
+		var targeted = context.computeOnClient(c -> PackXrayService.targetBlock(c));
+		check("aiming down targets a visible block for Pack X-Ray UI", targeted != null);
+		ControlHomeScreen xray = openHome(context, ControlPage.PACK_XRAY);
+		Object report = field(xray, "xrayReport");
+		check("Pack X-Ray page resolves the targeted block", report != null);
+		check("Pack X-Ray page report is supported for the targeted block",
+				report instanceof PackXrayService.BlockReport block && block.supported());
+		check("Pack X-Ray page selects a default texture tab", field(xray, "xraySelectedTexture") != null);
+		Object preview = field(xray, "xrayPreview");
+		check("Pack X-Ray page loads a texture preview", preview instanceof PackXrayTextureCache.Preview image && image.ok());
+		screenshot(context, "05b-home-pack-xray-target");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		context.runOnClient(c -> {
+			if (c.player != null) {
+				c.player.setXRot(0.0F);
+			}
+		});
+		context.waitTicks(2);
+	}
+
 	private void checkControlHomeAndNavigation(ClientGameTestContext context, ControlClient control) {
 		InputScopeService scope = control.inputScope();
-		context.getInput().pressKey(KEY_H);
+		context.getInput().pressKey(KEY_F10);
 		context.waitForScreen(ControlHomeScreen.class);
 		context.waitTicks(2);
 		Screen open = screen(context);
 		check("Control hotkey opens Control Home in gameplay", open instanceof ControlHomeScreen);
 		ControlHomeScreen home = (ControlHomeScreen) open;
-		checkEquals("Control Home opens on Modules", ControlPage.MODULES, pageOf(home));
-		check("Modules search box is focused by default", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
+		checkEquals("Control Home opens on Overview", ControlPage.OVERVIEW, pageOf(home));
+		check("Overview search box is focused by default", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
 		check("Input Scope does not arm while Control Home is open", !scope.isArmed());
-		screenshot(context, "01-home-modules-default");
+		screenshot(context, "01-home-overview-default");
 
 		context.getInput().typeChars("insp");
 		context.waitTicks(2);
-		checkEquals("typed search text appears in the search box", "insp", searchBoxValue(context));
+		checkEquals("typed global search text appears in the search box", "insp", searchBoxValue(context));
+		check("global search shows Inspector results", !listField(screen(context), "overviewResults").isEmpty());
+		for (int i = 0; i < 4; i++) {
+			context.getInput().pressKey(KEY_BACKSPACE);
+		}
+		context.waitTicks(2);
+		checkEquals("backspace clears the search text", "", searchBoxValue(context));
+		screenshot(context, "01b-home-overview-dashboard");
+
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		check("Tab moves focus off the search box", context.computeOnClient(c -> c.screen.getFocused() == null));
+		context.getInput().pressKey(KEY_RIGHT);
+		context.waitTicks(2);
+		checkEquals("Right arrow switches from Overview to Modules", ControlPage.MODULES, pageOf((ControlHomeScreen) screen(context)));
+		check("Modules search box is focused on page switch", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
+		screenshot(context, "02-home-modules-default");
+
+		context.getInput().typeChars("insp");
+		context.waitTicks(2);
+		checkEquals("typed module search text appears in the search box", "insp", searchBoxValue(context));
 		List<?> filtered = listField(screen(context), "visibleModules");
 		check("search filters the module list to Inspector",
 				filtered.size() == 1 && ((ControlModule) filtered.get(0)).id().equals("inspector"));
@@ -247,11 +309,11 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		}
 		context.waitTicks(2);
 		checkEquals("backspace clears the search text", "", searchBoxValue(context));
-		check("clearing search restores all modules", listField(screen(context), "visibleModules").size() == 3);
+		check("clearing search restores all six modules", listField(screen(context), "visibleModules").size() == 6);
 
 		context.getInput().pressKey(KEY_TAB);
 		context.waitTicks(1);
-		check("Tab moves focus off the search box", context.computeOnClient(c -> c.screen.getFocused() == null));
+		check("Tab moves focus off the search box on Modules", context.computeOnClient(c -> c.screen.getFocused() == null));
 		context.getInput().pressKey(KEY_DOWN);
 		context.waitTicks(1);
 		checkEquals("Down moves selection to Inspector", 1, field(screen(context), "selectedIndex"));
@@ -260,7 +322,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		checkEquals("Up moves selection back to Input Scope", 0, field(screen(context), "selectedIndex"));
 		context.getInput().pressKey(KEY_DOWN);
 		context.waitTicks(1);
-		screenshot(context, "02-home-modules-inspector-selected");
+		screenshot(context, "03-home-modules-inspector-selected");
 
 		context.getInput().pressKey(KEY_ENTER);
 		context.waitTicks(2);
@@ -283,6 +345,9 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
 		check("Esc closes Control Home back to gameplay", screen(context) == null);
+		context.getInput().pressKey(KEY_H);
+		context.waitTicks(2);
+		check("old default H does not open Control Home on fresh config", screen(context) == null);
 	}
 
 	private void checkInspector(ClientGameTestContext context, ControlClient control) {
@@ -321,6 +386,18 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				.toList());
 		check("no Debug or Spectator category keybind is reported as a conflict",
 				defaultOverlaps.stream().flatMap(conflict -> conflict.entries().stream()).noneMatch(KeybindEntry::contextOnly));
+		var defaultReport = context.computeOnClient(c -> KeybindInspector.analyze(KeybindCollector.collect(c)));
+		check("default keybinds have no confirmed overlaps", defaultReport.confirmed().isEmpty());
+		for (var potential : defaultReport.potential()) {
+			LOGGER.info("Potential overlap {}: {}", potential.boundKeyDisplay(), potential.entries().stream()
+				.map(entry -> entry.name() + " [" + entry.categoryId() + "]").toList());
+		}
+		check("context-separated groups contain only context-only bindings", defaultReport.contextSeparated().stream()
+				.allMatch(conflict -> conflict.entries().stream().allMatch(KeybindEntry::contextOnly)));
+		List<KeybindEntry> originEntries = context.computeOnClient(KeybindCollector::collect);
+		check("keybind origin resolves Control from key metadata", originEntries.stream()
+				.filter(entry -> "key.control.open_menu".equals(entry.translationKey()))
+				.anyMatch(entry -> entry.originOrUnknown().contains("Control")));
 		check("default keybinds report no overlaps with installed mods", defaultOverlaps.isEmpty());
 		String originalAttackKey = context.computeOnClient(c -> c.options.keyAttack.saveString());
 		String useKey = context.computeOnClient(c -> c.options.keyUse.saveString());
@@ -349,6 +426,28 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		}
 		String restoredKey = context.computeOnClient(c -> c.options.keyAttack.saveString());
 		checkEquals("duplicate binding restored after overlap test", originalAttackKey, restoredKey);
+
+		boolean reboundControl = context.computeOnClient(c -> {
+			KeybindEntry openEntry = KeybindCollector.collect(c).stream()
+					.filter(entry -> "key.control.open_menu".equals(entry.translationKey()))
+					.findFirst().orElse(null);
+			boolean ok = KeybindCollector.rebind(c, openEntry, InputConstants.getKey("key.keyboard.k"));
+			ControlClient.get().syncHotkeysFromMappings();
+			return ok;
+		});
+		check("Inspector direct rebind changes the selected Control binding", reboundControl
+				&& "key.keyboard.k".equals(control.controlKeyMapping().saveString()));
+		check("Inspector direct rebind syncs the saved config", "key.keyboard.k".equals(control.config().controlHotkey)
+				&& "key.keyboard.k".equals(ConfigStore.load(control.configPath()).config().controlHotkey));
+		context.runOnClient(c -> {
+			KeybindEntry openEntry = KeybindCollector.collect(c).stream()
+					.filter(entry -> "key.control.open_menu".equals(entry.translationKey()))
+					.findFirst().orElse(null);
+			KeybindCollector.rebind(c, openEntry, InputConstants.getKey("key.keyboard.f10"));
+			ControlClient.get().syncHotkeysFromMappings();
+		});
+		check("Inspector direct rebind restores F10", "key.keyboard.f10".equals(control.config().controlHotkey)
+				&& "key.keyboard.f10".equals(control.controlKeyMapping().saveString()));
 	}
 
 	private void checkQuickActions(ClientGameTestContext context, ControlClient control) {
@@ -468,15 +567,100 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("Control Home hotkey rebind updates config",
 				"key.keyboard.p".equals(control.config().controlHotkey)
 						&& "key.keyboard.p".equals(ConfigStore.load(control.configPath()).config().controlHotkey));
-		context.runOnClient(c -> ControlClient.get().setHotkey(HotkeyKind.CONTROL_HOME, InputConstants.getKey("key.keyboard.h")));
-		check("Control Home hotkey restore persists", "key.keyboard.h".equals(ConfigStore.load(control.configPath()).config().controlHotkey));
+		context.runOnClient(c -> ControlClient.get().setHotkey(HotkeyKind.CONTROL_HOME, InputConstants.getKey("key.keyboard.f10")));
+		check("Control Home hotkey restore persists", "key.keyboard.f10".equals(ConfigStore.load(control.configPath()).config().controlHotkey));
+
+		context.runOnClient(c -> {
+			ControlClient.get().setAccentColor("violet");
+			ControlClient.get().setReducedMotion(true);
+		});
+		check("accent color and reduced motion persist", "violet".equals(ConfigStore.load(control.configPath()).config().accentColor)
+				&& ConfigStore.load(control.configPath()).config().reducedMotion);
+		ControlHomeScreen themed = openHome(context, ControlPage.SETTINGS);
+		screenshot(context, "09b-home-settings-violet-reduced-motion");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		context.runOnClient(c -> {
+			ControlClient.get().setAccentColor("blue");
+			ControlClient.get().setReducedMotion(false);
+		});
+		check("accent color and reduced motion restore", "blue".equals(ConfigStore.load(control.configPath()).config().accentColor)
+				&& !ConfigStore.load(control.configPath()).config().reducedMotion);
 
 		context.waitFor(c -> ControlClient.get().currentFeedback() == null, 200);
 		ControlHomeScreen about = openHome(context, ControlPage.ABOUT);
 		checkEquals("About page opened", ControlPage.ABOUT, pageOf(about));
+		check("About reports launcher and modpack as Unknown", EnvironmentInfo.launcherLabel().contains("Unknown")
+				&& EnvironmentInfo.modpackLabel().contains("Unknown"));
+		check("About component list never guesses an OneClient mod id", EnvironmentInfo.optionalComponents().stream()
+				.noneMatch(component -> "oneclient".equals(component.id())));
+		check("About renderer info is safe", EnvironmentInfo.rendererInfo() != null);
 		screenshot(context, "10-home-about");
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
+	}
+
+	private void checkPerformanceAndReceipt(ClientGameTestContext context, ControlClient control) {
+		context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().performanceLabModule(), true));
+		check("Performance Lab enable activates opt-in sampling",
+				control.performanceLabModule().isEnabled() && control.config().performanceLabEnabled && control.performanceLab().isActive());
+		check("Performance Lab enable is saved", ConfigStore.load(control.configPath()).config().performanceLabEnabled);
+		context.waitTicks(25);
+		check("Performance Lab samples frames while enabled", control.performanceLab().frameSampleCount() > 0);
+		check("Performance Lab samples client ticks", control.performanceLab().tickStats().samples() > 0);
+		context.runOnClient(c -> control.performanceLab().startSession("GameTest A"));
+		context.waitTicks(15);
+		context.runOnClient(c -> control.performanceLab().stopSession());
+		context.runOnClient(c -> control.performanceLab().startSession("GameTest B"));
+		context.waitTicks(15);
+		context.runOnClient(c -> control.performanceLab().stopSession());
+		check("manual benchmark sessions are saved in memory", control.performanceLab().sessions().size() == 2);
+		check("benchmark sessions are saved locally", Files.exists(FabricLoader.getInstance().getConfigDir().resolve("control-benchmarks.json")));
+		ControlHomeScreen perf = openHome(context, ControlPage.PERFORMANCE);
+		check("Performance page lists saved sessions", listField(perf, "perfSessionRows").size() == 2);
+		check("Performance page has a before/after comparison", !listField(perf, "perfComparison").isEmpty());
+		screenshot(context, "11-home-performance");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		boolean diagnosticsRan = context.computeOnClient(c -> ControlClient.get().actions().run("control.copy_perf_diagnostics"));
+		check("diagnostics export action runs", diagnosticsRan);
+		String diagnostics = context.computeOnClient(c -> c.keyboardHandler.getClipboard());
+		check("diagnostics export contains privacy note and local sessions",
+				diagnostics.contains("privacyNote") && diagnostics.contains("GameTest A") && diagnostics.contains("GameTest B"));
+		check("diagnostics export excludes player and server fields",
+				!diagnostics.contains("playerName") && !diagnostics.contains("serverAddress") && !diagnostics.contains("accessToken"));
+		context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().performanceLabModule(), false));
+		check("Performance Lab disable stops sampling and saves",
+				!control.performanceLab().isActive() && !control.config().performanceLabEnabled
+						&& !ConfigStore.load(control.configPath()).config().performanceLabEnabled);
+
+		check("Change Receipt starts without a baseline", !control.changeReceipt().hasBaseline());
+		boolean baselineSaved = context.computeOnClient(c -> ControlClient.get().changeReceipt().saveBaseline(c));
+		check("Change Receipt saves a local baseline", baselineSaved && control.changeReceipt().hasBaseline()
+				&& Files.exists(FabricLoader.getInstance().getConfigDir().resolve("control-baseline.json")));
+		Boolean originalBob = context.computeOnClient(c -> c.options.bobView().get());
+		context.runOnClient(c -> {
+			c.options.bobView().set(false);
+			c.options.save();
+		});
+		ControlHomeScreen receipt = openHome(context, ControlPage.RECEIPT);
+		ReceiptDiff.Diff diff = (ReceiptDiff.Diff) field(receipt, "receiptDiff");
+		check("Change Receipt detects a supported Minecraft setting change",
+				diff != null && diff.settingChanges().stream().anyMatch(change -> change.key().equals("bobView")));
+		String report = (String) field(receipt, "receiptReport");
+		check("support report is sanitized and makes no causal claim",
+				report.contains("Control support report") && report.contains("bobView") && report.contains("does not prove"));
+		screenshot(context, "12-home-receipt");
+		boolean reportCopied = context.computeOnClient(c -> ControlClient.get().actions().run("control.copy_support_report"));
+		check("support report copy action runs", reportCopied);
+		String copiedReport = context.computeOnClient(c -> c.keyboardHandler.getClipboard());
+		check("support report clipboard contains sanitized report", copiedReport.contains("Control support report") && copiedReport.contains("bobView"));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		context.runOnClient(c -> {
+			c.options.bobView().set(originalBob);
+			c.options.save();
+		});
 	}
 
 	private void captureLayoutVariants(ClientGameTestContext context) {
@@ -488,7 +672,8 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		captureScale(context, "layout-854x480-scale1-", 854, 480, 1, ControlPage.MODULES, ControlPage.QUICK_ACTIONS);
 		captureScale(context, "layout-854x480-scale2-", 854, 480, 2, ControlPage.MODULES, ControlPage.INSPECTOR);
 		captureScale(context, "layout-1280x720-auto-", 1280, 720, 0,
-				ControlPage.MODULES, ControlPage.INSPECTOR, ControlPage.QUICK_ACTIONS, ControlPage.SETTINGS, ControlPage.ABOUT);
+				ControlPage.OVERVIEW, ControlPage.MODULES, ControlPage.INSPECTOR, ControlPage.QUICK_ACTIONS,
+				ControlPage.PACK_XRAY, ControlPage.PERFORMANCE, ControlPage.RECEIPT, ControlPage.SETTINGS, ControlPage.ABOUT);
 		captureScale(context, "layout-1280x720-scale1-", 1280, 720, 1, ControlPage.MODULES);
 		captureScale(context, "layout-640x360-auto-", 640, 360, 0, ControlPage.MODULES, ControlPage.QUICK_ACTIONS);
 
@@ -739,6 +924,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 
 	private void checkResourceReload(ClientGameTestContext context, ControlClient control) {
 		InputScopeService scope = control.inputScope();
+		int xrayGeneration = PackXrayService.cacheGeneration();
 		openHome(context, ControlPage.MODULES);
 		CompletableFuture<Void> reloadWithHome = context.computeOnClient(Minecraft::reloadResourcePacks);
 		context.waitFor(c -> reloadWithHome.isDone(), 400);
@@ -762,8 +948,9 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		reloadInGameplay.join();
 		context.waitFor(c -> c.getOverlay() == null, 400);
 		context.waitTicks(3);
+		check("resource reload invalidates the Pack X-Ray cache", PackXrayService.cacheGeneration() > xrayGeneration);
 		check("Input Scope stays enabled after resource reload", scope.isActive() && control.inputScopeModule().isEnabled());
-		context.getInput().pressKey(KEY_H);
+		context.getInput().pressKey(KEY_F10);
 		context.waitForScreen(ControlHomeScreen.class);
 		check("Control hotkey still works after resource reload", screen(context) instanceof ControlHomeScreen);
 		context.getInput().pressKey(KEY_ESCAPE);
@@ -823,7 +1010,12 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("on-disk module flags match live config",
 				disk.inputScopeEnabled == live.inputScopeEnabled
 						&& disk.inspectorEnabled == live.inspectorEnabled
-						&& disk.quickActionsEnabled == live.quickActionsEnabled);
+						&& disk.quickActionsEnabled == live.quickActionsEnabled
+						&& disk.packXrayEnabled == live.packXrayEnabled
+						&& disk.performanceLabEnabled == live.performanceLabEnabled
+						&& disk.changeReceiptEnabled == live.changeReceiptEnabled);
+		check("on-disk appearance settings match live config",
+				disk.accentColor.equals(live.accentColor) && disk.reducedMotion == live.reducedMotion);
 		check("on-disk hotkeys match live config",
 				disk.controlHotkey.equals(live.controlHotkey) && disk.inputScopeHotkey.equals(live.inputScopeHotkey));
 		if (enabledExpected) {
@@ -858,7 +1050,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				|| FabricLoader.getInstance().isModLoaded("iris")
 				|| FabricLoader.getInstance().isModLoaded("immediatelyfast")
 				|| FabricLoader.getInstance().isModLoaded("modmenu");
-		return root.resolve("artifacts").resolve("phase2").resolve(compatRun ? "compat-screenshots" : "screenshots");
+		return root.resolve("artifacts").resolve("phase4").resolve(compatRun ? "compat-screenshots" : "screenshots");
 	}
 
 	private static void check(String name, boolean condition) {

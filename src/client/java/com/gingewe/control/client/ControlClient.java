@@ -8,16 +8,20 @@ import com.gingewe.control.config.KeyNames;
 import com.gingewe.control.input.InputScopeService;
 import com.gingewe.control.module.ControlModule;
 import com.gingewe.control.module.ModuleRegistry;
+import com.gingewe.control.theme.AccentPalette;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.util.Util;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -31,14 +35,18 @@ import net.minecraft.client.gui.screens.options.SoundOptionsScreen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.client.gui.screens.options.controls.ControlsScreen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
-import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Function;
@@ -60,10 +68,15 @@ public final class ControlClient implements ClientModInitializer {
 
 	private final InputScopeService inputScope = new InputScopeService();
 	private final QuickActionRegistry actions = new QuickActionRegistry();
+	private final PerformanceLabService performanceLab = new PerformanceLabService();
+	private final ChangeReceiptService changeReceipt = new ChangeReceiptService();
 	private ModuleRegistry modules;
 	private ToggleableModule inputScopeModule;
 	private ToggleableModule inspectorModule;
 	private ToggleableModule quickActionsModule;
+	private ToggleableModule packXrayModule;
+	private ToggleableModule performanceLabModule;
+	private ToggleableModule changeReceiptModule;
 	private final Set<Screen> observedScreens = Collections.newSetFromMap(new WeakHashMap<>());
 	private boolean wasScreenOpen;
 	private int syncTickCounter;
@@ -89,34 +102,49 @@ public final class ControlClient implements ClientModInitializer {
 		ConfigStore.LoadResult result = ConfigStore.load(configPath, ConfigStore.GSON);
 		config = result.config();
 		configNotice = result.message();
-		if (result.recovered()) {
-			LOGGER.warn("Control config: {}", result.message());
-		} else if (result.message() != null) {
+		if (result.message() != null) {
 			LOGGER.warn("Control config: {}", result.message());
 		}
+		performanceLab.init(FabricLoader.getInstance().getConfigDir());
+		changeReceipt.init(FabricLoader.getInstance().getConfigDir());
 
 		inputScopeModule = new ToggleableModule("input_scope", "Input Scope",
-				"Experimental input tracer. Arm, then press Space or E; auto-disarms after 5 s; ignores text entry.",
+				"Experimental input tracer. Arm, then press Space, E, F or Q; auto-disarms after 5 s; ignores text entry.",
 				true, config.inputScopeEnabled, inputScope::setActive);
 		inspectorModule = new ToggleableModule("inspector", "Inspector",
-				"Inspects the previous screen, its widgets and source mod, and lists registered keybinds with overlaps.",
+				"Inspects screens, keybind origins and conflicts, and can rebind one key at a time without touching others.",
 				false, config.inspectorEnabled, null);
 		quickActionsModule = new ToggleableModule("quick_actions", "Quick Actions",
-				"Searchable palette for Control pages, vanilla settings screens, keybinds, installed mod metadata and registered local actions.",
+				"Searchable palette for Control pages, vanilla settings screens, keybinds, installed mod metadata and local actions.",
 				false, config.quickActionsEnabled, null);
+		packXrayModule = new ToggleableModule("pack_xray", "Pack X-Ray",
+				"Resource-pack models and textures for the targeted block: winning pack, overridden candidates and previews. Never reads hidden world data.",
+				true, config.packXrayEnabled, null);
+		performanceLabModule = new ToggleableModule("performance_lab", "Performance Lab",
+				"Opt-in local FPS, frame-time, tick and memory measurements with manual benchmark sessions and before/after comparison.",
+				false, config.performanceLabEnabled, null);
+		changeReceiptModule = new ToggleableModule("change_receipt", "Change Receipt",
+				"Saves a local baseline of installed mod versions and supported Minecraft settings, then explains what differs later.",
+				false, config.changeReceiptEnabled, null);
 
 		modules = new ModuleRegistry();
 		modules.register(inputScopeModule);
 		modules.register(inspectorModule);
 		modules.register(quickActionsModule);
+		modules.register(packXrayModule);
+		modules.register(performanceLabModule);
+		modules.register(changeReceiptModule);
 		inputScope.setActive(config.inputScopeEnabled);
+		performanceLab.setActive(config.performanceLabEnabled);
 
 		controlKeyMapping = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-				"key.control.open_menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, KeyMapping.Category.MISC));
+				"key.control.open_menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F10, KeyMapping.Category.MISC));
 		inputScopeKeyMapping = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.control.arm_input_scope", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, KeyMapping.Category.MISC));
 
 		registerActions();
+		registerCommands();
+		registerResourceReloadListener();
 
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "input_scope_overlay"), (guiGraphics, tickCounter) -> {
 			Minecraft client = Minecraft.getInstance();
@@ -128,13 +156,95 @@ public final class ControlClient implements ClientModInitializer {
 			}
 			InputScopeOverlayRenderer.render(guiGraphics, inputScope, Util.getMillis());
 		});
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "performance_sampler"), (guiGraphics, tickCounter) -> {
+			if (!performanceLab.isActive()) {
+				return;
+			}
+			Minecraft client = Minecraft.getInstance();
+			if (client.screen != null || client.player == null || client.level == null) {
+				return;
+			}
+			performanceLab.onFrame(Util.getNanos());
+		});
 
 		ScreenEvents.AFTER_INIT.register(this::onScreenInit);
+		ClientTickEvents.START_CLIENT_TICK.register(client -> {
+			if (performanceLab.isActive()) {
+				performanceLab.onTickStart(Util.getNanos());
+			}
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
-		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> saveConfig());
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+			performanceLab.onClientStopping();
+			PackXrayTextureCache.clear(client);
+			saveConfig();
+		});
+	}
+
+	private void registerResourceReloadListener() {
+		ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(
+				new SimpleSynchronousResourceReloadListener() {
+					@Override
+					public Identifier getFabricId() {
+						return Identifier.fromNamespaceAndPath(MOD_ID, "pack_xray_cache");
+					}
+
+					@Override
+					public void onResourceManagerReload(ResourceManager manager) {
+						PackXrayService.clearCache();
+						PackXrayTextureCache.clear(Minecraft.getInstance());
+						KeybindOriginResolver.clearCache();
+					}
+				});
+	}
+
+	private void registerCommands() {
+		ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> {
+			var root = ClientCommandManager.literal("control")
+					.executes(context -> {
+						openFromCommand(ControlPage.OVERVIEW);
+						return 1;
+					});
+			var open = ClientCommandManager.literal("open")
+					.executes(context -> {
+						openFromCommand(ControlPage.OVERVIEW);
+						return 1;
+					});
+			for (ControlPage candidate : ControlPage.values()) {
+				String key = candidate.name().toLowerCase(Locale.ROOT);
+				final ControlPage page = candidate;
+				open.then(ClientCommandManager.literal(key).executes(context -> {
+					openFromCommand(page);
+					return 1;
+				}));
+			}
+			open.then(ClientCommandManager.literal("actions").executes(context -> {
+				openFromCommand(ControlPage.QUICK_ACTIONS);
+				return 1;
+			}));
+			open.then(ClientCommandManager.literal("xray").executes(context -> {
+				openFromCommand(ControlPage.PACK_XRAY);
+				return 1;
+			}));
+			open.then(ClientCommandManager.literal("perf").executes(context -> {
+				openFromCommand(ControlPage.PERFORMANCE);
+				return 1;
+			}));
+			root.then(open);
+			dispatcher.register(root);
+		});
+	}
+
+	private void openFromCommand(ControlPage page) {
+		Minecraft client = Minecraft.getInstance();
+		client.setScreen(new ControlHomeScreen(null, page));
+		setFeedback("Opened Control: " + page.title() + ".");
 	}
 
 	private void onEndTick(Minecraft client) {
+		if (performanceLab.isActive()) {
+			performanceLab.onTickEnd(Util.getNanos());
+		}
 		if (!hotkeysApplied && client.options != null) {
 			applyConfigHotkeys();
 		}
@@ -151,12 +261,12 @@ public final class ControlClient implements ClientModInitializer {
 		}
 		boolean screenOpen = client.screen != null;
 		if ((wasScreenOpen && !screenOpen) || (syncTickCounter++ % 20 == 0)) {
-			syncExternalHotkeyChanges();
+			syncHotkeysFromMappings();
 		}
 		wasScreenOpen = screenOpen;
 		if (client.screen == null && client.level != null && client.player != null) {
 			while (controlKeyMapping.consumeClick()) {
-				openHomePage(ControlPage.MODULES);
+				openHomePage(ControlPage.OVERVIEW);
 				return;
 			}
 			while (inputScopeKeyMapping.consumeClick()) {
@@ -176,7 +286,7 @@ public final class ControlClient implements ClientModInitializer {
 		}
 	}
 
-	private void syncExternalHotkeyChanges() {
+	public void syncHotkeysFromMappings() {
 		boolean changed = false;
 		String controlKey = controlKeyMapping.saveString();
 		if (!controlKey.equals(config.controlHotkey) && !"key.keyboard.unknown".equals(controlKey)) {
@@ -298,7 +408,7 @@ public final class ControlClient implements ClientModInitializer {
 			return;
 		}
 		if (inputScope.arm(now)) {
-			setFeedback("Input Scope armed for 5 s. Press Space or E.");
+			setFeedback("Input Scope armed for 5 s. Press Space, E, F or Q.");
 		}
 	}
 
@@ -321,6 +431,23 @@ public final class ControlClient implements ClientModInitializer {
 		}
 		saveConfig();
 		setFeedback("Hotkey saved: " + key.getDisplayName().getString());
+	}
+
+	public void setAccentColor(String key) {
+		config.accentColor = AccentPalette.sanitize(key);
+		saveConfig();
+	}
+
+	public void cycleAccentColor() {
+		AccentPalette next = AccentPalette.fromKey(config.accentColor).next();
+		config.accentColor = next.key();
+		saveConfig();
+		setFeedback("Accent color: " + next.label());
+	}
+
+	public void setReducedMotion(boolean reduced) {
+		config.reducedMotion = reduced;
+		saveConfig();
 	}
 
 	public void openHomePage(ControlPage page) {
@@ -360,6 +487,13 @@ public final class ControlClient implements ClientModInitializer {
 			config.inspectorEnabled = enabled;
 		} else if (module == quickActionsModule) {
 			config.quickActionsEnabled = enabled;
+		} else if (module == packXrayModule) {
+			config.packXrayEnabled = enabled;
+		} else if (module == performanceLabModule) {
+			config.performanceLabEnabled = enabled;
+			performanceLab.setActive(enabled);
+		} else if (module == changeReceiptModule) {
+			config.changeReceiptEnabled = enabled;
 		}
 		saveConfig();
 	}
@@ -412,8 +546,28 @@ public final class ControlClient implements ClientModInitializer {
 		return quickActionsModule;
 	}
 
+	public ToggleableModule packXrayModule() {
+		return packXrayModule;
+	}
+
+	public ToggleableModule performanceLabModule() {
+		return performanceLabModule;
+	}
+
+	public ToggleableModule changeReceiptModule() {
+		return changeReceiptModule;
+	}
+
 	public InputScopeService inputScope() {
 		return inputScope;
+	}
+
+	public PerformanceLabService performanceLab() {
+		return performanceLab;
+	}
+
+	public ChangeReceiptService changeReceipt() {
+		return changeReceipt;
 	}
 
 	public QuickActionRegistry actions() {
@@ -449,14 +603,24 @@ public final class ControlClient implements ClientModInitializer {
 	}
 
 	private void registerActions() {
+		actions.register(new ActionSpec("control.open_overview", "Open Control Overview", "Control",
+				"Open the Control overview dashboard."), () -> openHomeForAction(ControlPage.OVERVIEW));
 		actions.register(new ActionSpec("control.open_modules", "Open Control modules", "Control",
 				"Switch to the Control modules page."), () -> openHomeForAction(ControlPage.MODULES));
 		actions.register(new ActionSpec("control.open_inspector", "Open Control Inspector", "Control",
-				"Inspect the previous screen, widgets and registered keybinds."), () -> openHomeForAction(ControlPage.INSPECTOR));
+				"Inspect screens, keybind conflicts, origins and input routes."), () -> openHomeForAction(ControlPage.INSPECTOR));
+		actions.register(new ActionSpec("control.open_quick_actions", "Open Quick Actions", "Control",
+				"Open the searchable action palette."), () -> openHomeForAction(ControlPage.QUICK_ACTIONS));
+		actions.register(new ActionSpec("control.open_pack_xray", "Open Pack X-Ray", "Control",
+				"Inspect resource-pack models and textures for the targeted block."), () -> openHomeForAction(ControlPage.PACK_XRAY));
+		actions.register(new ActionSpec("control.open_performance", "Open Performance Lab", "Control",
+				"View local frame, tick and memory measurements and benchmark sessions."), () -> openHomeForAction(ControlPage.PERFORMANCE));
+		actions.register(new ActionSpec("control.open_receipt", "Open Change Receipt", "Control",
+				"Compare installed mods and settings with a saved baseline."), () -> openHomeForAction(ControlPage.RECEIPT));
 		actions.register(new ActionSpec("control.open_settings", "Open Control Settings", "Control",
-				"Change the Control Home and Input Scope hotkeys."), () -> openHomeForAction(ControlPage.SETTINGS));
+				"Change hotkeys, accent color and reduced motion."), () -> openHomeForAction(ControlPage.SETTINGS));
 		actions.register(new ActionSpec("control.open_about", "Open Control About", "Control",
-				"Show version and compatibility information."), () -> openHomeForAction(ControlPage.ABOUT));
+				"Show version, renderer and optional component information."), () -> openHomeForAction(ControlPage.ABOUT));
 
 		registerScreenAction("vanilla.options", "Open Minecraft Options", "Opens the vanilla Options screen.",
 				parent -> new OptionsScreen(parent, Minecraft.getInstance().options));
@@ -502,6 +666,21 @@ public final class ControlClient implements ClientModInitializer {
 				"Disarms Input Scope and clears the last trace from memory."), () -> {
 			inputScope.clear();
 			setFeedback("Input Scope trace cleared.");
+		});
+		actions.register(new ActionSpec("control.copy_perf_diagnostics", "Copy Performance Lab diagnostics", "Local utility",
+				"Copies local-only aggregate performance diagnostics without player, server, chat or token data."), () -> {
+			Minecraft.getInstance().keyboardHandler.setClipboard(performanceLab.diagnosticsJson());
+			setFeedback("Copied privacy-reviewed diagnostics to clipboard.");
+		});
+		actions.register(new ActionSpec("control.save_baseline", "Save Change Receipt baseline", "Local utility",
+				"Saves the current mod IDs, versions and supported Minecraft settings locally."), () -> {
+			changeReceipt.saveBaseline(Minecraft.getInstance());
+			setFeedback(changeReceipt.notice() == null ? "Baseline updated." : changeReceipt.notice());
+		});
+		actions.register(new ActionSpec("control.copy_support_report", "Copy Change Receipt report", "Local utility",
+				"Copies the sanitized support report with observed changes and no causal claims."), () -> {
+			Minecraft.getInstance().keyboardHandler.setClipboard(changeReceipt.supportReport(Minecraft.getInstance()));
+			setFeedback("Copied sanitized support report to clipboard.");
 		});
 	}
 

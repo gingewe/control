@@ -1,32 +1,76 @@
 # Changelog
 
+## 0.2.0-alpha — UI, Inspector, Pack X-Ray, Performance Lab and Change Receipt (2026-12-15)
+
+### Added
+
+- **UI redesign**: nine-page dashboard (Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings, About), icon sidebar, rounded panels, modern compact typography, scroll indicators, responsive two/one-column layouts, dark theme with five accent palettes and reduced-motion setting. No heavy blur/framebuffer passes or continuous allocations; original code-drawn icons.
+- **Global search and command palette**: Overview search across modules, actions and keybinds; `Ctrl+K` palette with matching actions; keyboard navigation, mouse clicks, wheel scrolling and scroll-to-selection.
+- **Default hotkey and fallback**: new/default Control Home hotkey is `F10`; existing saved bindings are preserved; client command `/control` opens Control Home as a reliable fallback (with optional page argument). Owner feedback showed `H` conflicted with Hotwire and `F10` worked after rebind.
+- **Inspector improvements**: confirmed vs potential vs context-separated keybind classification (`ConflictKind`, `ConflictReport`), mod origin resolution from reliable metadata (`KeybindOriginResolver`), search by origin, filter cycle All / Conflicts / Potential / Context, direct rebind of one selected binding, free-key suggestions that never change other bindings, clearer Input Scope route summary.
+- **Pack X-Ray**: blockstate variant/multipart selection, model parent chain resolution, texture variable resolution (`ModelResolver`), cache with reload invalidation and `cacheGeneration()`, bounded texture preview cache with cleanup on eviction/reload/shutdown (`PackXrayTextureCache`), targeted-block UI with pack candidates, texture tabs/previews and honest notes. Resource-pack inspection only; never hidden world data.
+- **Performance Lab** (opt-in, disabled by default): bounded frame/tick ring buffers, average FPS, 1% low (p99 frame time), 5% low (p95 frame time), median/spike threshold, JVM memory, frame-time graph, manual benchmark sessions, local session store (`config/control-benchmarks.json`), A/B comparison, renderer/hardware info, detected optimization mods, sanitized local diagnostic copy. No automatic graphics changes and no optimizer inside Control.
+- **Change Receipt**: local atomic baseline (`config/control-baseline.json`), mod ID/version comparison, supported Minecraft option changes, added/removed/updated display, previewable and copyable sanitized support report with explicit non-causal wording. No automatic mod install/delete/rollback.
+- **Environment reporting**: launcher and modpack are shown as Unknown (no unreliable assumed `oneclient` mod ID); optional components (Sodium, Iris, ImmediatelyFast, Mod Menu, Hotwire, OneConfig, Polydium) are detected individually and safely; Fabric API is reported as the required dependency; renderer info comes from `RenderSystem.tryGetDevice()` with safe fallback.
+- **Config**: accent color, reduced motion, Pack X-Ray enabled, Performance Lab enabled (default false), Change Receipt enabled; sanitized accent key; F10 default for new configs with legacy hotkeys preserved.
+- **Tests**: new unit tests for conflict classification, model resolution, performance statistics and receipt diff; updated config/input tests (52 unit tests total). GameTest now covers new pages/modules, global search, Inspector classification/rebind/origin/suggestions, Pack X-Ray UI target + preview + cache invalidation, Performance Lab sessions/diagnostics/privacy, Change Receipt baseline/diff/report, `/control` opening via F10/old H behavior, accent/reduced motion, About renderer/components and updated on-disk config. Clean run 285 checks; compatibility run 288 checks.
+
+### Changed
+
+- Control Home rewritten around the new page set and responsive layout; preserved reflection-visible fields used by existing tests.
+- `findOverlaps` now returns only confirmed gameplay overlaps; `analyze()` returns confirmed, potential and context-separated groups.
+- Keybind entries include translation key and origin; Collector supports rebinding one mapping safely and saving options.
+- Input Scope stages add `GAMEPLAY_ACTION` unobserved route step for F/Q; Space/E behavior unchanged.
+- Pack X-Ray service extended from path heuristic to blockstate/model chain/texture role resolution, caching and target-block lookup.
+- Docs, roadmap, compatibility, testing, handoff and agent memory updated for 0.2.0-alpha.
+
+### Fixed
+
+- Pack X-Ray texture resolution built an invalid `.json` texture path and produced no stone textures; fixed by resolving texture identifiers directly and `.png` resources.
+- Vanilla stone/grass Pack X-Ray resolution now reports supported textures instead of missing resources.
+- Narrow-layout clipping and truncation found in 0.2.0-alpha screenshot review: visible scroll indicators on scrollable pages and lists, dynamic card heights on About/Receipt/Performance, compact module rows showing all six modules, readable Inspector routes/previous-screen split, shortened labels/buttons, about card overflow fixes.
+- Overview no longer labels potential context-shared bindings as active confirmed conflicts.
+- About no longer counts Fabric API as an optional component or guesses OneClient installation.
+
+### Verified
+
+- `./gradlew build --console=plain`: success; **52 unit tests, 0 failures, 0 errors, 0 skipped**.
+- Clean Fabric Client GameTest: **285 checks passed**, exit 0, 38 screenshots in local `artifacts/phase4/screenshots/`.
+- Compatibility Client GameTest (Sodium `0.8.15+mc1.21.11`, Iris `1.10.8+mc1.21.11`, ImmediatelyFast `1.14.4+1.21.11`, Mod Menu `17.0.1`): **288 checks passed**, exit 0, 38 screenshots in local `artifacts/phase4/compat-screenshots/`.
+- Isolated production JAR startup with `control-0.2.0-alpha.jar`:
+  - Clean Fabric API: 49 loaded mods, reached `Sound engine started`, STARTUP_OK.
+  - Full OneClient `v2.0.682` 1.21.11 mod set: 408 loaded mods including `control 0.2.0-alpha`, Hotwire `0.9.8.1-beta.2`, OneConfig `1.12.0`, Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`; reached `Sound engine started`, STARTUP_OK, no Control mixin errors.
+- `build/libs` contains only `control-0.2.0-alpha.jar` (removed stale `control-0.1.1-alpha.jar` from local build output).
+
+### Not yet verified / known limitations
+
+- Owner's personal OneClient installation, interactive OneClient gameplay, and actual resource-pack override with a custom pack were not tested.
+- Vulkan environment not available; no Vulkan compatibility claim.
+- Performance Lab was functionally verified in an isolated test world; no real benchmark performance claims are made.
+- Pack X-Ray reports resource-pack files only; it does not show atlas stitching, animated `.mcmeta` frames, shader overrides or complex rendered models.
+- Human visual/interactive pass in a normal client with mouse and voice overlay overlap remains manual.
+
+---
+
 ## 0.1.1-alpha — Startup packaging fix (2026-12-15)
 
 ### Fixed
 
-- Reported startup crash `InvalidMixinException: com.gingewe.control.client.mixin.KeyboardHandlerMixin was not found during PREPARE` when `control-0.1.0-alpha-sources.jar` was installed instead of the production JAR. The sources JAR contained `fabric.mod.json`, `control.client.mixins.json` and `.java` sources, but no compiled `.class` files. Fabric Loader registered it as mod `control` (with literal `${version}`), and Mixin failed during `PREPARE` before Minecraft started. Reproduced exactly in an isolated Fabric Loader 0.20.1 production launch; `control-0.1.0-alpha.jar` started normally in the same environment.
-- Removed `java.withSourcesJar()` from `build.gradle` so `build/libs` contains only the installable remapped production JAR (`control-0.1.1-alpha.jar`) and normal builds cannot produce the loadable-looking sources JAR. Added a comment explaining why.
+- Reported startup crash `InvalidMixinException: com.gingewe.control.client.mixin.KeyboardHandlerMixin was not found during PREPARE` when `control-0.1.0-alpha-sources.jar` was installed instead of the production JAR. The sources JAR contained `fabric.mod.json`, `control.client.mixins.json` and `.java` sources, but no compiled `.class` files. Reproduced in an isolated Fabric Loader 0.20.1 production launch; `control-0.1.0-alpha.jar` started normally.
+- Removed `java.withSourcesJar()` from `build.gradle` so `build/libs` contains only the installable remapped production JAR. Added a comment explaining why.
 
 ### Added
 
-- `ProductionJarPackagingTest` (3 unit tests, run by `./gradlew test` / `build`) inspecting the real remapped production JAR: expanded `fabric.mod.json` version and client entrypoint class, all declared mixin classes present (`KeyboardHandlerMixin`, `KeyboardInputMixin`, `KeyMappingMixin`), no `.java` entries, and no `-sources.jar` or `-dev.jar` in `build/libs`. The Gradle `test` task depends on `remapJar` so tests always inspect the production artifact.
-- Isolated production-launch verification recorded in `TESTING.md` and `COMPATIBILITY.md`: `control-0.1.1-alpha.jar` with Fabric API reached `Sound engine started` (49 mods loaded); the same JAR with the full OneClient `v2.0.682` 1.21.11 mod set reached `Sound engine started` (147 downloaded mods, 408 loaded mods including nested Fabric API modules, Polydium 1.4.43, AsyncLogger 2.2.3, Sodium 0.8.15, Iris 1.10.8, OneConfig 1.12.0, fabric-language-kotlin 1.14.4), with no Control mixin errors. The old `control-0.1.0-alpha-sources.jar` reproduced the exact `KeyboardHandlerMixin` `PREPARE` crash in both clean and full OneClient setups.
-
-### Changed
-
-- Version bumped from `0.1.0-alpha` to `0.1.1-alpha` (`gradle.properties`; `fabric.mod.json` expands to `0.1.1-alpha`).
-- No Control gameplay/client code changed; Phase 2 functionality and Input Scope default (disabled) are unchanged.
+- `ProductionJarPackagingTest` (3 unit tests) inspecting the real remapped production JAR: expanded version/client entrypoint, all declared mixin classes present, no `.java` entries, no `-sources.jar` or `-dev.jar` in `build/libs`. The Gradle `test` task depends on `remapJar`.
+- Isolated production-launch verification: `control-0.1.1-alpha.jar` started clean (49 mods) and with the full OneClient `v2.0.682` 1.21.11 mod set (408 loaded mods).
 
 ### Verified
 
-- `./gradlew build --console=plain`: exit 0; unit tests **33 tests, 0 failures, 0 errors, 0 skipped** (`ProductionJarPackagingTest` adds 3).
-- `build/libs` contains only `control-0.1.1-alpha.jar`; `jar tf` shows all three mixin classes and `control.client.mixins.json`; manifest has `Fabric-Jar-Type: classes`, `Fabric-Mapping-Namespace: intermediary` and `Fabric-Loader-Version: 0.20.1`.
-- Phase 2 Client GameTest results (218 clean / 221 compat checks) were not rerun for 0.1.1-alpha because no client/gameplay code changed.
+- `./gradlew build`: 33 unit tests pass. Phase 2 GameTest results (218 clean / 221 compat) were not rerun for 0.1.1-alpha because no client/gameplay code changed.
 
 ### Not yet verified
 
-- The user's personal OneClient installation, OneClient launcher/account features, and interactive gameplay in OneClient are not tested. Install `build/libs/control-0.1.1-alpha.jar` and remove any `control-*-sources.jar` from the `mods` folder.
-- The reported secondary errors (AsyncLogger, Sodium, LWJGL MemoryStack/WindowsLibrary, Polydium `EarlyVulkanPreLaunch`) did not appear in the isolated production runs; Polydium and AsyncLogger loaded and configured normally there. If those errors persist on the user's machine after replacing the JAR, investigate them separately with that machine's log.
+- The user's personal OneClient installation and interactive gameplay were not tested.
 
 ---
 
@@ -34,62 +78,33 @@
 
 ### Added
 
-- Fabric Client GameTest suite (`src/gametest`, test mod `control-test`, `./gradlew runClientGameTest`): isolated flat test world, 218 automated client checks in clean Fabric 1.21.11 and 221 checks with optional compatibility mods, 28 screenshots per run saved under the local untracked `artifacts/phase2/` directory.
+- Fabric Client GameTest suite (`src/gametest`, test mod `control-test`, `./gradlew runClientGameTest`): isolated flat test world, 218 automated client checks in clean Fabric 1.21.11 and 221 checks with optional compatibility mods, 28 screenshots per run under local `artifacts/phase2/`.
 - Optional compatibility run `./gradlew runClientGameTest -PcontrolCompatMods` using verified Modrinth artifacts (Sodium `0.8.15+mc1.21.11`, Iris `1.10.8+mc1.21.11`, ImmediatelyFast `1.14.4+1.21.11`, Mod Menu `17.0.1`, Text Placeholder API `2.8.2+1.21.10`; Reflect `1.6.2` added to the dev runtime classpath only for ImmediatelyFast's nested jar).
-- Experimental Pack X-Ray backend prototype (`PackXrayService`) for simple vanilla blocks using `ResourceManager.getResource/getResourceStack`, `Resource.sourcePackId()` and `PackRepository` pack names; reads direct model textures; validated by game-test checks; no UI yet. Research in `PACK_XRAY.md`.
+- Experimental Pack X-Ray backend prototype (`PackXrayService`) for simple vanilla blocks using `ResourceManager.getResource/getResourceStack`, `Resource.sourcePackId()` and `PackRepository` pack names; validated by game-test checks; no UI yet.
 - Performance Lab design and benchmarking research notes (`PERFORMANCE_LAB.md`); no module implemented yet.
-- Local `artifacts/phase2/` evidence folder with screenshots (clean and compatibility), logs and an index README (generated during test runs; not tracked in Git).
 
 ### Changed
 
-- Control Home default hotkey changed from `O` to `H` to remove the conflict with Iris's default "Shaderpack Selection Screen" (`O`); Input Scope arm default remains `I`. Existing config files keep their stored hotkey.
-- Control Home UI polish from screenshot review: search placeholder hidden while focused and aligned to EditBox text; Modules two-column threshold lowered and list width tuned for 427x240; detail controls laid out bottom-up, badge can move to its own line, list badge hidden on narrow rows; shorter Input Scope description; compact Settings and About layouts that fit default GUI scale; dynamic compact footer hint; shorter sidebar text and page subtitles; conflicts computed from the filtered visible keybind list; ellipsized conflict/detail text.
-- Keybind overlap detection now excludes vanilla context-only categories (`minecraft:debug` requiring F3, `minecraft:spectator`) and supports a category id on `KeybindEntry`; unit tests updated/added.
-- Input Scope privacy and lifecycle hardening: text-entry screens always disarm and clear the pending trace even after the armed window ends; leaving a world clears armed/trace/overlay state; tracing and overlay are skipped outside a world; recipe-book nested focus counts as text entry; external hotkey sync throttled.
-- Optional Mod Menu bridge now guards resolution and caches configurable mods.
-- Control Client initial KeyMapping defaults match config defaults; isolated game test deletes stale `config/control.json` before each run via `clearGameTestConfig` Gradle task.
-- Build: `build.gradle` adds Fabric Client GameTest configuration and the conditional compat mods block. No new required runtime dependencies.
-
-### Fixed
-
-- Duplicate/overlapping search placeholder text in Control Home.
-- Modules detail panel overflow and missing status/button/Rebind controls at 427x240 (default 854x480 at GUI scale 2 and 1280x720 at automatic scale 3).
-- Truncated Settings/About content, sidebar labels and footer hint at narrow logical resolutions.
-- False-positive keybind overlaps from vanilla debug (F3) and spectator bindings, and stale overlap counts when the Inspector filter is active.
-- Default hotkey conflict with Iris `O`.
-- `InputScopeService` retaining a trace after the armed window closed if a text-entry screen opened afterwards.
+- Control Home default hotkey changed from `O` to `H` to remove the conflict with Iris's default "Shaderpack Selection Screen" (`O`); Input Scope arm default remains `I`. Existing config files keep their stored hotkey. (Later superseded by F10 in 0.2.0-alpha after OneClient Hotwire feedback.)
+- Control Home UI polish from screenshot review; context-only keybind exclusions; Input Scope privacy/lifecycle hardening; optional Mod Menu bridge guards; Gradle GameTest setup.
 
 ### Verified
 
-- Unit tests: 30 tests, 0 failures, 0 errors, 0 skipped.
-- Clean Fabric Client GameTest: exit 0, 218 checks passed (28 screenshots).
-- Compatibility Client GameTest (Sodium, Iris, ImmediatelyFast, Mod Menu): exit 0, 221 checks passed (28 screenshots); default keybind overlaps with installed mods = 0; Mod Menu bridge calls verified at runtime.
-- `./gradlew build` passes; JAR at `build/libs/control-0.1.0-alpha.jar`.
-
-### Not yet verified (manual follow-up)
-
-- Human visual/interactive pass in a normal client; opening Mod Menu's Mods screen and an actual mod config screen from Quick Actions; OneClient compatibility (not installed; mod id unverified); malformed config recovery UI in a live client; mouse-only Control Home interactions; Pack X-Ray with a real resource-pack override (no UI yet).
+- Unit tests: 30 tests, 0 failures; clean GameTest 218 checks; compat GameTest 221 checks; `./gradlew build` passes; JAR `build/libs/control-0.1.0-alpha.jar`.
 
 ---
 
-## 0.1.0-alpha — 2026-12-15
+## 0.1.0-alpha — Initial checkpoint (2026-12-15)
 
 First local alpha checkpoint for Minecraft 1.21.11 (Fabric, Java 21, official Mojang mappings).
 
 ### Added
 
-- Fabric project scaffold with Gradle wrapper 9.8.2 and Loom 1.17.21 (`fabric-loom-remap`), Loader 0.20.1, Fabric API 0.141.7+1.21.11.
+- Fabric project scaffold with Gradle wrapper 9.8.2 and Loom 1.17.21, Loader 0.20.1, Fabric API 0.141.7+1.21.11.
 - Pure-Java module system (`ControlModule`, `ModuleRegistry`) with toggle lifecycle callbacks.
-- Local config persistence (`ConfigStore`, `ControlConfig`): versioning, safe defaults, invalid value repair, `.corrupt` backup recovery, atomic save writes.
-- Input Scope technical prototype: armed 5-second tracing for Space (jump) and E (inventory), bounded last-test memory, gameplay vs screen route correlation, text-entry disarm, bounded overlay renderer, three non-canceling client mixins plus Fabric screen/HUD events. Disabled by default and marked experimental.
-- Control Home native UI: dark gradient layout, sidebar pages (Modules, Inspector, Quick Actions, Settings, About), searchable module list, module details, enable/disable controls, hotkey rebinding, config status.
+- Local config persistence (`ConfigStore`, `ControlConfig`): versioning, defaults, repair, `.corrupt` backup recovery, atomic saves.
+- Input Scope technical prototype: armed 5-second tracing for Space/E, bounded last-test memory, gameplay vs screen route correlation, text-entry disarm, bounded overlay renderer, three non-canceling client mixins plus Fabric screen/HUD events. Disabled by default and marked experimental.
+- Control Home native UI: dark gradient layout, sidebar pages, searchable modules, module details, hotkey rebinding, config status.
 - Inspector: previous-screen title/class/source/widgets, keybind list with overlap detection and filter, Mod Menu optional integration.
-- Quick Actions palette: Control pages, vanilla settings screens, keybind and installed mod metadata search, optional mod config screens, explicit local utility actions (copy version info, clear trace).
-- Unit tests for config, Input Scope logic, keybind inspector, action registry and module registry.
-- Documentation set (`README.md`, `ROADMAP.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `TESTING.md`, `COMPATIBILITY.md`, `SECURITY.md`, `BACKLOG.md`, `THIRD_PARTY_NOTICES.md`, `HANDOFF.md`), updated `AGENTS.md`, and GitHub Actions build workflow.
-
-### Verified
-
-- `./gradlew build` passes; tests pass.
-- Dev client starts to title screen with Control loaded; no mixin or Control errors in `run/logs/latest.log`.
-- Built JAR: `build/libs/control-0.1.0-alpha.jar`; mixin annotations verified remapped to intermediary targets.
+- Quick Actions palette: Control pages, vanilla settings screens, keybind/mod metadata search, local utility actions.
+- Unit tests and documentation set.

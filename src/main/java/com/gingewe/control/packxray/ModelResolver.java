@@ -1,0 +1,227 @@
+package com.gingewe.control.packxray;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
+/**
+ * Pure-Java helpers for reading blockstate and block model JSON.
+ * Only resolves model and texture references; it never touches world data.
+ */
+public final class ModelResolver {
+	private static final int MAX_MODEL_DEPTH = 8;
+
+	public record BlockModelPick(String modelReference, String variantKey, boolean multipart, List<String> notes) {
+		public BlockModelPick {
+			notes = notes == null ? List.of() : List.copyOf(notes);
+		}
+	}
+
+	public record ModelChain(List<String> models, Map<String, String> textures, List<String> notes) {
+		public ModelChain {
+			models = models == null ? List.of() : List.copyOf(models);
+			textures = textures == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(textures));
+			notes = notes == null ? List.of() : List.copyOf(notes);
+		}
+	}
+
+	private ModelResolver() {
+	}
+
+	/**
+	 * Picks one representative model from a blockstate JSON. Variant selection prefers the
+	 * default "" variant, then "normal", then the first entry. Multipart states use the first part.
+	 */
+	public static BlockModelPick pickBlockModel(JsonObject blockstate) {
+		List<String> notes = new ArrayList<>();
+		if (blockstate == null) {
+			notes.add("Blockstate JSON is missing or invalid.");
+			return new BlockModelPick(null, "", false, notes);
+		}
+		JsonElement variantsElement = blockstate.get("variants");
+		if (variantsElement != null && variantsElement.isJsonObject()) {
+			JsonObject variants = variantsElement.getAsJsonObject();
+			String chosenKey = null;
+			if (variants.has("")) {
+				chosenKey = "";
+			} else if (variants.has("normal")) {
+				chosenKey = "normal";
+			} else if (!variants.isEmpty()) {
+				chosenKey = variants.keySet().iterator().next();
+			}
+			if (chosenKey == null) {
+				notes.add("Blockstate has no variants.");
+				return new BlockModelPick(null, "", false, notes);
+			}
+			if (variants.size() > 1) {
+				notes.add("Blockstate has " + variants.size() + " variants; showing '" + chosenKey + "'.");
+			}
+			String model = extractModel(variants.get(chosenKey));
+			if (model == null) {
+				notes.add("Variant '" + chosenKey + "' has no usable model reference.");
+				return new BlockModelPick(null, chosenKey, false, notes);
+			}
+			return new BlockModelPick(model, chosenKey, false, notes);
+		}
+		JsonElement multipartElement = blockstate.get("multipart");
+		if (multipartElement != null && multipartElement.isJsonArray()) {
+			JsonArray parts = multipartElement.getAsJsonArray();
+			for (int i = 0; i < parts.size(); i++) {
+				JsonElement part = parts.get(i);
+				if (!part.isJsonObject()) {
+					continue;
+				}
+				String model = extractModel(part.getAsJsonObject().get("apply"));
+				if (model != null) {
+					notes.add("Multipart blockstate; showing the first model part only.");
+					return new BlockModelPick(model, "multipart[" + i + "]", true, notes);
+				}
+			}
+			notes.add("Multipart blockstate has no applicable model.");
+			return new BlockModelPick(null, "multipart", true, notes);
+		}
+		notes.add("Unsupported blockstate format (no variants or multipart).");
+		return new BlockModelPick(null, "", false, notes);
+	}
+
+	private static String extractModel(JsonElement value) {
+		if (value == null) {
+			return null;
+		}
+		if (value.isJsonArray()) {
+			JsonArray array = value.getAsJsonArray();
+			for (JsonElement item : array) {
+				String model = extractModel(item);
+				if (model != null) {
+					return model;
+				}
+			}
+			return null;
+		}
+		if (!value.isJsonObject()) {
+			return null;
+		}
+		JsonElement model = value.getAsJsonObject().get("model");
+		if (model == null || !model.isJsonPrimitive() || !model.getAsJsonPrimitive().isString()) {
+			return null;
+		}
+		String reference = model.getAsString().trim();
+		return reference.isEmpty() ? null : reference;
+	}
+
+	/**
+	 * Follows parent model links and merges texture variables (child overrides parent).
+	 * The loader receives a qualified model id such as "minecraft:block/stone" and returns its JSON.
+	 */
+	public static ModelChain resolve(Function<String, JsonObject> loader, String modelReference, String defaultNamespace) {
+		List<String> models = new ArrayList<>();
+		Map<String, String> textures = new LinkedHashMap<>();
+		List<String> notes = new ArrayList<>();
+		if (loader == null || modelReference == null || modelReference.isBlank()) {
+			notes.add("No model reference available.");
+			return new ModelChain(models, textures, notes);
+		}
+		String namespace = safeNamespace(defaultNamespace);
+		String current = qualify(namespace, modelReference.trim());
+		java.util.Set<String> visited = new java.util.HashSet<>();
+		for (int depth = 0; depth < MAX_MODEL_DEPTH && current != null; depth++) {
+			if (!visited.add(current)) {
+				notes.add("Model parent cycle stopped at " + current + ".");
+				break;
+			}
+			JsonObject model = loader.apply(current);
+			if (model == null) {
+				notes.add("Missing model resource: " + current + ".");
+				break;
+			}
+			models.add(current);
+			JsonElement texturesElement = model.get("textures");
+			if (texturesElement != null && texturesElement.isJsonObject()) {
+				for (Map.Entry<String, JsonElement> entry : texturesElement.getAsJsonObject().entrySet()) {
+					JsonElement value = entry.getValue();
+					if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+						textures.put(entry.getKey(), value.getAsString());
+					}
+				}
+			}
+			JsonElement parentElement = model.get("parent");
+			if (parentElement != null && parentElement.isJsonPrimitive() && parentElement.getAsJsonPrimitive().isString()) {
+				String parent = parentElement.getAsString().trim();
+				if (parent.startsWith("builtin/")) {
+					notes.add("Model uses built-in parent '" + parent + "' with no texture file.");
+					break;
+				}
+				if (parent.isEmpty()) {
+					break;
+				}
+				String parentNamespace = namespaceOf(current, namespace);
+				current = qualify(parentNamespace, parent);
+			} else {
+				break;
+			}
+		}
+		if (models.size() >= MAX_MODEL_DEPTH && current != null) {
+			notes.add("Model parent chain stopped at the depth limit.");
+		}
+		Map<String, String> resolvedTextures = new LinkedHashMap<>();
+		String textureNamespace = safeNamespace(defaultNamespace);
+		for (Map.Entry<String, String> entry : textures.entrySet()) {
+			String value = resolveVariable(entry.getValue(), textures, 0);
+			if (value == null) {
+				notes.add("Unresolved texture variable for '" + entry.getKey() + "'.");
+				continue;
+			}
+			resolvedTextures.put(entry.getKey(), qualify(textureNamespace, value));
+		}
+		return new ModelChain(models, resolvedTextures, notes);
+	}
+
+	private static String resolveVariable(String value, Map<String, String> textures, int depth) {
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		if (!value.startsWith("#")) {
+			return value;
+		}
+		if (depth >= MAX_MODEL_DEPTH) {
+			return null;
+		}
+		String target = textures.get(value.substring(1));
+		if (target == null) {
+			return null;
+		}
+		return resolveVariable(target, textures, depth + 1);
+	}
+
+	public static String qualify(String defaultNamespace, String reference) {
+		if (reference == null) {
+			return "";
+		}
+		String trimmed = reference.trim();
+		if (trimmed.contains(":")) {
+			return trimmed;
+		}
+		return safeNamespace(defaultNamespace) + ":" + trimmed;
+	}
+
+	private static String namespaceOf(String qualified, String fallback) {
+		int colon = qualified.indexOf(':');
+		return colon > 0 ? qualified.substring(0, colon) : fallback;
+	}
+
+	private static String safeNamespace(String namespace) {
+		if (namespace == null || namespace.isBlank()) {
+			return "minecraft";
+		}
+		String trimmed = namespace.trim();
+		int colon = trimmed.indexOf(':');
+		return colon > 0 ? trimmed.substring(0, colon) : trimmed;
+	}
+}

@@ -1,12 +1,14 @@
 package com.gingewe.control.input;
 
 /**
- * The two vanilla actions traced by the Input Scope prototype.
- * Key codes are standard GLFW key codes (same values Minecraft 1.21.11 uses for key.jump and key.inventory defaults).
+ * Vanilla actions traced by Input Scope. Key codes are standard GLFW key codes
+ * (same values Minecraft 1.21.11 uses for key.jump, key.inventory, key.swapOffhand and key.drop defaults).
  */
 public enum SupportedKey {
 	SPACE("Space", 32, "Jump"),
-	E("E", 69, "Inventory");
+	E("E", 69, "Inventory"),
+	F("F", 70, "Swap Offhand"),
+	Q("Q", 81, "Drop");
 
 	private final String label;
 	private final int keyCode;

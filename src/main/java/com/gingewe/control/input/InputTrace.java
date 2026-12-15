@@ -74,7 +74,12 @@ public final class InputTrace {
 		steps.add(step(InputStage.KEYBOARD_HANDLER));
 		if (gameplayContext()) {
 			steps.add(step(InputStage.GAMEPLAY_KEYMAP));
-			steps.add(step(key == SupportedKey.SPACE ? InputStage.JUMP_INPUT : InputStage.INVENTORY_OPENED));
+			InputStage actionStage = switch (key) {
+				case SPACE -> InputStage.JUMP_INPUT;
+				case E -> InputStage.INVENTORY_OPENED;
+				default -> InputStage.GAMEPLAY_ACTION;
+			};
+			steps.add(step(actionStage));
 		} else {
 			steps.add(step(InputStage.SCREEN_INPUT));
 		}

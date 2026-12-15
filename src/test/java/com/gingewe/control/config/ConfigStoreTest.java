@@ -20,11 +20,16 @@ class ConfigStoreTest {
 		assertNull(result.message());
 		ControlConfig config = result.config();
 		assertEquals(ControlConfig.CURRENT_VERSION, config.configVersion);
-		assertEquals("key.keyboard.h", config.controlHotkey);
+		assertEquals("key.keyboard.f10", config.controlHotkey);
 		assertEquals("key.keyboard.i", config.inputScopeHotkey);
 		assertFalse(config.inputScopeEnabled, "Input Scope must be disabled by default");
 		assertTrue(config.inspectorEnabled);
 		assertTrue(config.quickActionsEnabled);
+		assertTrue(config.packXrayEnabled);
+		assertFalse(config.performanceLabEnabled, "Performance Lab must be opt-in");
+		assertTrue(config.changeReceiptEnabled);
+		assertEquals("blue", config.accentColor);
+		assertFalse(config.reducedMotion);
 	}
 
 	@Test
@@ -56,7 +61,7 @@ class ConfigStoreTest {
 		assertTrue(result.recovered());
 		assertNotNull(result.message());
 		assertTrue(result.message().contains("control.json.corrupt"));
-		assertEquals("key.keyboard.h", result.config().controlHotkey);
+		assertEquals("key.keyboard.f10", result.config().controlHotkey);
 		Path backup = tempDir.resolve("control.json.corrupt");
 		assertTrue(Files.exists(backup));
 		assertEquals("{ not valid json", Files.readString(backup, StandardCharsets.UTF_8));
@@ -79,7 +84,7 @@ class ConfigStoreTest {
 		assertTrue(result.recovered());
 		assertNotNull(result.message());
 		assertTrue(result.message().contains("newer"));
-		assertEquals("key.keyboard.h", result.config().controlHotkey);
+		assertEquals("key.keyboard.f10", result.config().controlHotkey);
 		assertTrue(Files.exists(tempDir.resolve("control.json.corrupt")));
 	}
 
@@ -90,7 +95,7 @@ class ConfigStoreTest {
 		ConfigStore.LoadResult result = ConfigStore.load(file);
 		assertFalse(result.recovered());
 		assertNotNull(result.message());
-		assertEquals("key.keyboard.h", result.config().controlHotkey);
+		assertEquals("key.keyboard.f10", result.config().controlHotkey);
 		assertEquals("key.keyboard.i", result.config().inputScopeHotkey);
 		assertTrue(result.config().inputScopeEnabled == false);
 	}
@@ -105,6 +110,34 @@ class ConfigStoreTest {
 		assertEquals(ControlConfig.CURRENT_VERSION, config.configVersion);
 		assertEquals(ControlConfig.DEFAULT_CONTROL_HOTKEY, config.controlHotkey);
 		assertFalse(config.inputScopeEnabled);
+		assertTrue(config.packXrayEnabled);
+		assertFalse(config.performanceLabEnabled);
+		assertEquals("blue", config.accentColor);
+	}
+
+	@Test
+	void invalidAccentIsReplacedWithDefault() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{\"configVersion\": 1, \"accentColor\": \"not-a-color\", \"controlHotkey\": \"key.keyboard.k\"}", StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertFalse(result.recovered());
+		assertEquals("blue", result.config().accentColor);
+		assertEquals("key.keyboard.k", result.config().controlHotkey, "existing saved user bindings must be preserved");
+		assertEquals("Invalid config values were replaced with defaults.", result.message());
+	}
+
+	@Test
+	void legacyConfigKeepsSavedBindingAndGetsNewDefaults() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{\"configVersion\": 1, \"controlHotkey\": \"key.keyboard.h\", \"inputScopeHotkey\": \"key.keyboard.i\"}", StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertFalse(result.recovered());
+		assertEquals("key.keyboard.h", result.config().controlHotkey);
+		assertTrue(result.config().packXrayEnabled);
+		assertFalse(result.config().performanceLabEnabled);
+		assertTrue(result.config().changeReceiptEnabled);
+		assertEquals("blue", result.config().accentColor);
+		assertFalse(result.config().reducedMotion);
 	}
 
 	private static final class FileWriteHelper {

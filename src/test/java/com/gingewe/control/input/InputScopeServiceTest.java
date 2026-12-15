@@ -121,6 +121,23 @@ class InputScopeServiceTest {
 	}
 
 	@Test
+	void addedGameplayKeysShowActionStageAsUnobserved() {
+		InputScopeService service = activeService();
+		service.arm(0L);
+		assertTrue(service.onKeyPress(10L, 70, null, false)); // F
+		service.onGameplayKeymap(11L, 70);
+		InputTrace trace = service.lastTrace();
+		assertNotNull(trace);
+		assertEquals(SupportedKey.F, trace.key());
+		List<RouteStep> route = trace.route();
+		assertEquals(3, route.size());
+		assertEquals(InputStage.GAMEPLAY_ACTION, route.get(2).stage());
+		assertFalse(route.get(2).observed());
+		assertTrue(service.onKeyPress(20L, 81, null, false)); // Q
+		assertEquals(SupportedKey.Q, service.lastTrace().key());
+	}
+
+	@Test
 	void unsupportedKeysAreIgnored() {
 		InputScopeService service = activeService();
 		service.arm(0L);

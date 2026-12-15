@@ -8,7 +8,7 @@ Input Scope is the only feature that observes input. Its safeguards are enforced
 
 - Tracing only starts after the user explicitly arms it with the hotkey.
 - Arming expires automatically after 5 seconds; later keys are ignored.
-- Only two supported keys are observed: Space (GLFW 32) and E (GLFW 69). Other keys are ignored and not stored.
+- Only two supported keys are observed: Space (GLFW 32) and E (GLFW 69). Other keys are ignored and not stored. `F` and `Q` are listed as action-only route steps, not instrumented.
 - Text-entry screens stop tracing immediately and clear a pending trace, including when a nested text field (inventory recipe-book search) receives focus. Detection is conservative: chat, bed chat, sign edit, book edit, book sign, any screen containing an `EditBox` or `AbstractTextAreaWidget`, or a focused `RecipeBookComponent`.
 - `charTyped` is never hooked. Character strings, chat messages, passwords, clipboard content and OS-wide keyboard input are never read or stored.
 - Stored memory is the last test only, in RAM, capped at 32 events; there is no file persistence of traces.
@@ -17,21 +17,25 @@ Input Scope is the only feature that observes input. Its safeguards are enforced
 
 ## Other data handling
 
-- Configuration is stored locally at `<config dir>/control.json`. It contains only hotkey names, module toggles and a config version.
-- Malformed or unsupported config files are copied to `control.json.corrupt` locally and replaced with safe defaults.
-- Clipboard use is limited to the explicit "Copy Control version info" Quick Action, which copies versions only.
-- Installed mod metadata is read locally through Fabric Loader for display/search only.
-- Pack X-Ray prototype reads local resource files (model JSON candidates, texture stacks, pack ids/titles) on demand in memory only; it performs no network access and never writes resource contents to disk.
+- Configuration is stored locally at `<config dir>/control.json`. It contains only hotkey names, module toggles, accent key, reduced-motion flag and config version. Malformed or unsupported files are copied to `control.json.corrupt` locally and replaced with safe defaults. Saves use a validated atomic temp-file replace.
+- `/control` is a local client command; it does not execute shell or server commands. Quick Actions cannot execute shell commands, server commands or arbitrary code; only explicitly registered local handlers run.
+- Clipboard use is limited to explicit local actions: copy Control version info, copy support report, copy performance diagnostics. No clipboard content is read.
+- Installed mod metadata (mod ids, names, versions) is read locally through Fabric Loader for display/search/comparison only.
+- Pack X-Ray reads local resource-pack JSON/PNG files on demand in memory only. Texture previews are created through `NativeImage`/`DynamicTexture` with size limits (4 MB file / 2048 px dimension) and bounded cache (24 entries), and are released on eviction, resource reload and client shutdown. It never reads world chunks beyond the block under the crosshair, never reveals hidden world information, performs no network access and writes no resource contents to disk.
+- Performance Lab is opt-in and disabled by default. It records only local aggregate timing/memory samples in bounded buffers, local benchmark sessions (`config/control-benchmarks.json`, max 12, atomic), environment labels (renderer/backend/vendor/version, Java/OS/window/scale/graphics preset) and detected optimization mod names/versions. Diagnostic export includes aggregate timing, environment labels, optimization mod names and local sessions; it explicitly excludes player names, server addresses, world names, chat, tokens and filesystem paths. No upload happens.
+- Change Receipt stores a local baseline (`config/control-baseline.json`, atomic) of mod metadata, supported Minecraft client options and environment labels. The support report is sanitized (no paths, player/server/world/chat/token data), makes no causal crash claim and is only copied to the clipboard when the user presses the copy button. Control never installs, deletes or rolls back mods.
+- Launcher and modpack identity are shown as Unknown; Control does not guess a mod id or inspect launcher files.
 
 ## Command execution limits
 
 - Quick Actions cannot execute shell commands, server commands or arbitrary code. Only explicitly registered local handlers run.
 - Mod config screens are opened only through Mod Menu's public methods when Mod Menu is installed. If the call fails, Control shows a message and changes nothing.
+- Control never changes graphics settings automatically.
 
 ## Reflection and dependencies
 
 - One narrow reflective bridge exists in `ModMenuIntegration`, limited to three public Mod Menu methods and only attempted when Mod Menu is loaded. This avoids compile-time coupling to a specific Mod Menu or mapping version.
-- No dependencies beyond Fabric Loader, Fabric API, Gson (already shipped with Minecraft, version matched) and test-only JUnit are required. Mod Menu is optional and not bundled.
+- Fabric API remains the only additional required runtime dependency. Gson ships with Minecraft 1.21.11 (declared explicitly for tests/build) and test-only JUnit is not bundled. Mod Menu, Sodium, Iris, ImmediatelyFast, Hotwire, OneConfig, Polydium and Kotlin are optional; none are bundled or required. No native libraries or downloaded executable extensions are added.
 
 ## Reporting
 

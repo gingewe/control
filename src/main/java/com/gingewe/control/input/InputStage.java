@@ -9,7 +9,8 @@ public enum InputStage {
 	GAMEPLAY_KEYMAP("Gameplay key mapping"),
 	SCREEN_INPUT("Screen input handler"),
 	JUMP_INPUT("Jump binding input observed"),
-	INVENTORY_OPENED("Inventory screen opened");
+	INVENTORY_OPENED("Inventory screen opened"),
+	GAMEPLAY_ACTION("Action result (not instrumented)");
 
 	private final String title;
 

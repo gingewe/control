@@ -3,7 +3,7 @@
 	"id": "control",
 	"version": "${version}",
 	"name": "Control",
-	"description": "A lightweight client-side utility suite for Minecraft: Input Scope, Inspector, Quick Actions and a modular settings home.",
+	"description": "A lightweight client-side utility suite for Minecraft: Overview, modules, keybind Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, settings and About.",
 	"authors": [
 		"gingewe"
 	],

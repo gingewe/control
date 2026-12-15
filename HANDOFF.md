@@ -1,71 +1,86 @@
 # Handoff — Control
 
-Updated: 2026-12-15 by Freebuff (0.1.1-alpha startup packaging fix)
+Updated: 2026-12-15 by Freebuff (0.2.0-alpha feature milestone)
 
 ## Objective
 
-Resolve the reported OneClient 1.21.11 startup crash while preserving the existing Phase 2 checkpoint: verify the packaged production JAR, mixin configuration, remapping, class visibility and early initialization; test the actual remapped production JAR in an isolated client; investigate compatibility with AsyncLogger and Polydium; apply the smallest verified fix, add regression tests, produce Control `0.1.1-alpha`, update the handoff and commit locally. Do not remove required functionality or force-disable other mods.
+Continue Control from checkpoint `739b519` on `dev` into `0.2.0-alpha` for Minecraft 1.21.11 (Fabric, Java 21) in five incremental milestones: UI redesign/compatibility, Inspector/keybind management, Pack X-Ray UI, Performance Lab, Change Receipt. Preserve existing functionality, history and user files; verify in isolated clients and with the remapped production JAR; update docs/handoff/memory; commit and push normally to `dev`.
 
-## Completed work (0.1.1-alpha startup fix)
+## Completed work (0.2.0-alpha)
 
-- **Root cause found and reproduced**: the reported crash occurs when `build/libs/control-0.1.0-alpha-sources.jar` is installed. That sources JAR contained `fabric.mod.json`, `control.client.mixins.json`, assets and `.java` sources, but **no `.class` files**. Fabric Loader registered it as mod `control` with literal `${version}`, and Mixin failed during `PREPARE` with `InvalidMixinException: The specified mixin 'com.gingewe.control.client.mixin.KeyboardHandlerMixin' was not found` / `FAILED during PREPARE`. Reproduced exactly with the old sources JAR in an isolated Fabric Loader 0.20.1 production launch, both clean and with the full OneClient `v2.0.682` 1.21.11 mod set. The old production JAR `control-0.1.0-alpha.jar` started normally in the same environment.
-- **Packaged JAR verified**: the production JAR contains `KeyboardHandlerMixin.class`, `KeyboardInputMixin.class`, `KeyMappingMixin.class`, `control.client.mixins.json` and `fabric.mod.json`; all three mixins are listed in `control.client.mixins.json` (`required: true`, `JAVA_21`); manifest has `Fabric-Jar-Type: classes`, `Fabric-Mapping-Namespace: intermediary`, `Fabric-Loom-Mixin-Remap-Type: static`, `Fabric-Loom-Client-Only-Entries` listing client classes/mixin config, `Fabric-Loom-Version: 1.17.21`, `Fabric-Loader-Version: 0.20.1`. No class-loading, remapping, visibility, or early-init defect was found in the production artifact.
-- **AsyncLogger and Polydium compatibility investigated**: source/load-order review found no Control conflict or need to disable either mod. In the isolated production launch with the full OneClient mod set, AsyncLogger `2.2.3` configured its context (`Successfully configured async logger context`) and Polydium `1.4.43` loaded; the client reached `Sound engine started` with no Control mixin errors. The reported secondary errors (AsyncLogger, Sodium, LWJGL `MemoryStack`/`WindowsLibrary`, Polydium `EarlyVulkanPreLaunch`) did not appear in these isolated runs and are not explained by Control's production JAR; if they persist on the user's machine after replacing the JAR, investigate separately with that machine's log.
-- **Smallest fix**: removed `java.withSourcesJar()` from `build.gradle` and added a comment explaining why. `build/libs` now contains only the installable remapped production JAR; no `-sources.jar` is produced. No client/gameplay code changed, no features removed, no mods force-disabled.
-- **Regression tests**: added `src/test/java/com/gingewe/control/packaging/ProductionJarPackagingTest.java` (3 tests) and made Gradle `test` depend on `remapJar` with `control.productionJar`/`control.expectedVersion` system properties. Tests inspect the real remapped JAR for expanded `fabric.mod.json` version and client entrypoint class, all declared mixin classes present (3 mixins), no `.java` entries, and no `-sources.jar` or `-dev.jar` in `build/libs`. `./gradlew build` runs them.
-- **Version and docs**: bumped `gradle.properties` to `0.1.1-alpha` (`fabric.mod.json` expands to `0.1.1-alpha`); updated `README.md`, `CHANGELOG.md`, `TESTING.md`, `COMPATIBILITY.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `AGENTS.md`, `ROADMAP.md`, this handoff and local `.agents/memory/MEMORY.md`.
+### 1. UI redesign and compatibility
 
-## Build and test results
+- Control Home rewritten with 9 pages: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings, About. Native `GuiGraphics` fills/scissors/text only; original code-drawn icons; no new UI dependencies/images; lightweight 3-step rounded corners; short page-switch underline animation disabled by reduced motion. No blur/framebuffer passes or idle animation.
+- Overview dashboard (modules, keybinds, environment, Performance Lab state), global search over modules/actions/keybinds, quick links, icon sidebar, modern compact typography, rounded panels, footer hints, visible page/list scrollbars, responsive layouts reviewed at 640x360, 854x480 and 1280x720 (scales 1/2/auto) with 38 screenshots per clean/compat run in local `artifacts/phase4/`.
+- Dark theme with accent palettes (blue/violet/teal/amber/rose) and reduced-motion setting persisted in config.
+- Default Control Home hotkey is `F10` for new/default configs; legacy saved bindings are preserved; client command `/control` opens Control Home (optional page argument) as reliable fallback. Owner feedback: H conflicted with Hotwire, F10 worked after rebind.
+- Environment/About: launcher and modpack shown as Unknown (Fabric does not expose reliable metadata); removed assumed `oneclient` mod ID; optional components detected individually (Sodium, Iris, ImmediatelyFast, Mod Menu, Hotwire, OneConfig, Polydium); Fabric API shown as required dependency; renderer info from `RenderSystem.tryGetDevice()` with safe fallback. Overview no longer counts Fabric API as optional.
 
-- **Unit/build**: `./gradlew build --console=plain` → **exit 0, BUILD SUCCESSFUL**; **33 tests, 0 failures, 0 errors, 0 skipped** (`ConfigStoreTest` 7, `InputScopeServiceTest` 15, `KeybindInspectorTest` 4, `QuickActionRegistryTest` 2, `ModuleRegistryTest` 2, new `ProductionJarPackagingTest` 3).
-- **Production JAR**: `build/libs/control-0.1.1-alpha.jar` (97,264 bytes); `build/libs` contains only this JAR. `jar tf` shows all three mixin classes and `control.client.mixins.json`; no `.java` entries (62 entries total). `build/devlibs/control-0.1.1-alpha-dev.jar` exists as a Gradle dev artifact only; do not install it.
-- **Isolated production launch — clean**: real remapped `control-0.1.1-alpha.jar` + Fabric API `0.141.7+1.21.11` in an isolated Fabric Loader 0.20.1 `KnotClient` launch with official Minecraft 1.21.11 client + intermediary mappings → **STARTUP_OK**, 49 loaded mods, `Sound engine started`, no Control mixin errors.
-- **Isolated production launch — full OneClient `v2.0.682` 1.21.11 mod set**: 147 Modrinth mods downloaded (including Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, OneConfig `1.12.0`, fabric-language-kotlin `1.14.4`) + `control-0.1.1-alpha.jar` → **STARTUP_OK**, 408 loaded mods (including nested Fabric API modules), AsyncLogger configured, `Sound engine started`, no `InvalidMixinException`/`Mixin prepare for mod control failed`/`FAILED during PREPARE`/`MixinApplyError`. OneClient's own log reported `External mods (2): ... control 0.1.1-alpha (control-0.1.1-alpha.jar)`, confirming Control loaded through OneClient's external-mod path; the modpack had no overrides.
-- **Old sources JAR reproduction**: `control-0.1.0-alpha-sources.jar` → exact reported crash in both clean (49 mods) and full OneClient (408 mods) setups. Local logs (contain local Windows paths; untracked) are under `artifacts/phase3/logs/`.
-- **Phase 2 Fabric Client GameTest**: clean 218 checks / compat 221 checks (56 screenshots in `artifacts/phase2/`) remain the recorded Phase 2 results. They were **not rerun** for 0.1.1-alpha because no client/gameplay code changed; production JAR startup was verified directly instead.
+### 2. Inspector and keybind management
 
-## Changed files (main areas)
+- `ConflictKind`, `ConflictReport`, `KeybindInspector.analyze`: confirmed overlaps, potential (mixed context-only + normal keys, e.g. vanilla debug/spectator sharing a normal key), context-separated (all context-only). `findOverlaps` preserves old confirmed-only contract; clean/compat default 0 confirmed, 14 potential (vanilla debug/spectator combinations), 1 context-separated (F3 debug pair).
+- Keybind origin resolution (`KeybindOriginResolver`) from reliable metadata (`key.<modid>.` prefix or loaded mod category namespace), Unknown otherwise; translation key stored on `KeybindEntry`; search includes origin.
+- Inspector UI: filter cycle All / Conflicts (confirmed only) / Potential / Context; direct rebind of one selected binding via `KeybindCollector.rebind` (uses `KeyMapping.resetMapping` + `options.save()`), Control hotkey sync when Control binding changes; free-key suggestion chips exclude all bound keys and never alter other bindings; previous-screen panel + concise Input Scope route text; side panel readability fixed at narrow widths.
 
-- Build/version: `build.gradle` (sources JAR disabled; test depends on `remapJar` and passes production JAR properties), `gradle.properties` (`version=0.1.1-alpha`).
-- Tests: new `src/test/java/com/gingewe/control/packaging/ProductionJarPackagingTest.java`.
-- Docs: `HANDOFF.md`, `CHANGELOG.md`, `TESTING.md`, `COMPATIBILITY.md`, `README.md`, `DEVELOPMENT.md`, `ARCHITECTURE.md`, `AGENTS.md`, `ROADMAP.md`; local `.agents/memory/MEMORY.md`.
-- Pre-existing unrelated local files preserved and not committed: unstaged `.gitignore` modification and untracked `tools/`.
+### 3. Pack X-Ray
+
+- Extended existing backend: `ModelResolver` (pure Java) handles blockstate variant/multipart selection, model parent chains, texture variables and honest notes for missing/cycle/complex cases.
+- `PackXrayService.targetBlock` + `inspectBlock` return `BlockReport` with blockstate/model/texture candidates (winning/overridden, pack id/name, stack index), model chain, texture roles, notes, supported flag; bounded cache (64) keyed to resource manager; `clearCache()` increments `cacheGeneration()` on resource reload.
+- `PackXrayTextureCache`: bounded 24 previews via `NativeImage` + `DynamicTexture` + `TextureManager.register/release`, limits 4 MB / 2048 px, cleanup on eviction/clear/reload/shutdown.
+- UI: target toolbar + Inspect target, notes, model/resource packs card, texture tabs with role labels, preview box, selected path/pack/PNG size, candidate list. Resource-pack inspection only; never hidden world data.
+- Verified in GameTest: stone backend supported; aiming down targets grass block, UI resolves 4 textures/2 models and loads a preview. Fixed texture path bug (`.json.png`) found by GameTest.
+
+### 4. Performance Lab
+
+- Pure Java `perf` package: bounded `SampleBuffer`, `FrameStats` (avg FPS, nearest-rank 1% low = p99, 5% low = p95, median/spike threshold `max(2×median, 33.34 ms)`), `TickStats`, `BenchmarkSession`, `BenchmarkComparison`, `SessionStore` (max 12, atomic `config/control-benchmarks.json`), `PerformanceExport` (sanitized local JSON with privacy note).
+- `PerformanceLabService` opt-in module (default disabled): active sampling only when enabled; Fabric HUD element frame sampling, client tick sampling, JVM memory, live snapshot throttled 500 ms; no per-sample collections/allocations beyond fixed arrays; disabling stops sampling/clears live window.
+- UI: metric cards, frame-time graph with spikes, tick/memory, manual session start/stop/reset/clear, A/B saved sessions and before/after comparison (non-causal), environment/optimization mods, Copy diagnostics action. No automatic graphics changes; no optimizer inside Control.
+
+### 5. Change Receipt
+
+- Pure Java `receipt` package: `ModEntry`, `ClientBaseline`, `BaselineStore` (atomic `config/control-baseline.json`), `ReceiptDiff` (added/removed/updated mods, supported Minecraft option changes, sanitized non-causal support report).
+- `ChangeReceiptService` captures current mods/settings/environment; UI saves/refreshes baseline, shows summary and mod/settings diffs, previews/copies sanitized report. No automatic install/delete/rollback.
+
+### Config, security, tests, docs
+
+- `ControlConfig`: new flags `packXrayEnabled=true`, `performanceLabEnabled=false`, `changeReceiptEnabled=true`, `accentColor="blue"`, `reducedMotion=false`; F10 default; sanitized accent; legacy hotkeys preserved.
+- Security: no accounts/analytics/relay/paid APIs/network/upload; no token access; no typed input capture; no shell execution; no new runtime dependencies (Fabric API remains only additional required dependency); atomic validated config/baseline/session stores; bounded caches and release paths; sanitized exports/report.
+- Unit tests: **52 tests, 0 failures, 0 errors, 0 skipped** (`./gradlew build` passes): ConfigStoreTest 9, InputScopeServiceTest 16, KeybindInspectorTest 4, ConflictClassificationTest 3, ModelResolverTest 4, PerformanceStatsTest 5, ReceiptDiffTest 4, QuickActionRegistryTest 2, ModuleRegistryTest 2, ProductionJarPackagingTest 3.
+- GameTest updated: clean Fabric **285 checks passed**, compatibility (+ Sodium 0.8.15, Iris 1.10.8, ImmediatelyFast 1.14.4, Mod Menu 17.0.1) **288 checks passed**; 38 screenshots per run in local `artifacts/phase4/` (excluded from Git via `.git/info/exclude`). Covers all new pages/modules, global search, Inspector classification/origin/rebind/suggestions, Pack X-Ray target/preview/cache reload invalidation, Performance Lab sessions/diagnostics/privacy, Change Receipt baseline/setting diff/report copy, `/control` opening via F10/old H not opening, accent/reduced motion, About renderer/components/Unknown labels, on-disk config.
+- Production JAR isolated startup (`control-0.2.0-alpha.jar`, official 1.21.11 client + Fabric Loader 0.20.1 + Fabric API 0.141.7+1.21.11, dev classes removed): clean 49 loaded mods STARTUP_OK; full OneClient `v2.0.682` 1.21.11 mod set 408 loaded mods including `control 0.2.0-alpha`, Hotwire `0.9.8.1-beta.2`, OneConfig `1.12.0`, Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, Kotlin `1.14.4`; reached `Sound engine started`, no Control mixin errors. `build/libs` contains only `control-0.2.0-alpha.jar` (old local 0.1.1 JAR removed). Logs in local `artifacts/phase4/prod-clean.log` and `prod-oneclient-full.log`.
+- Docs updated: `README.md`, `CHANGELOG.md`, `TESTING.md`, `COMPATIBILITY.md`, `SECURITY.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `AGENTS.md`, `ROADMAP.md`, `BACKLOG.md`, `PACK_XRAY.md`, `PERFORMANCE_LAB.md`, this handoff, local `.agents/memory/MEMORY.md`. `fabric.mod.json` description updated.
 
 ## Decisions
 
-- Only `build/libs/control-0.1.1-alpha.jar` is installable. `withSourcesJar()` stays disabled to prevent accidentally loading a sources JAR as a broken mod; `ProductionJarPackagingTest` guards the packaging contract.
-- Do not disable AsyncLogger, Polydium, Sodium, Iris or any OneClient mod to hide errors; the production JAR already starts with the full OneClient mod set.
-- Phase 2 functionality, Input Scope experimental/disabled-by-default status and hotkeys (`H` Control Home, `I` Input Scope arm) are unchanged.
+- Target Minecraft 1.21.11, Loom 1.17.21, Java 21; Fabric API only additional required dependency; OneConfig/PolyCompose/Kotlin/Polydium/Hotwire/Mod Menu optional and guarded.
+- F10 default + `/control` fallback; existing stored hotkeys preserved.
+- Pure Java logic in `src/main/java`; client integration in `src/client/java`; in-game checks in `src/gametest`.
+- UI draws with basic `GuiGraphics` primitives only; texture previews via `NativeImage`/`DynamicTexture`; no new UI/rendering dependency, no blur/framebuffer passes.
+- Inspector potential vs context distinction kept honest: vanilla debug/spectator keys sharing normal keys show as potential, not confirmed. Filter cycle All / Conflicts / Potential / Context.
+- About displays Unknown for launcher/modpack and per-component detection; no assumed OneClient mod ID.
+- Performance Lab opt-in and disabled by default; no optimizer or automatic graphics changes in Control. Change Receipt never modifies mods/settings.
+- Only remapped production JAR is installable; `withSourcesJar()` stays disabled.
+- Lens and Velocity optimizer remain separate projects/repos; not developed inside Control.
 
-## Git state
+## Known limitations / remaining manual checks
 
-- Branch: `dev`; remote `origin` = `https://github.com/gingewe/control.git`. Rewritten clean history: the two original development commits (`b07e30f`, `6ac6024`), one consolidated documentation commit (`fc79a2c`), and the rewritten `0.1.1-alpha` fix commit (current `dev` tip). An approved force-with-lease push replaces old `origin/dev` (`e20f374`) with this clean history.
-- Repository-local Git identity: `gingewe <298371868+gingewe@users.noreply.github.com>`; global Git settings unchanged.
-- The private email disclosure was removed from reachable `dev` history by consolidating the three documentation commits after `6ac6024` into `fc79a2c`; verified all commits reachable from `dev` contain no unexpected email addresses. Old `996d2c2` is not reachable from the rewritten branch; never print the private address.
-- Generated `artifacts/phase2/` and `artifacts/phase3/` evidence is local only (excluded via `.git/info/exclude`); logs contain local Windows paths and are not committed.
-- Pre-existing `.gitignore` modification and untracked `tools/` files were not staged.
-
-## Remaining limitations / open problems
-
-- User must install `build/libs/control-0.1.1-alpha.jar` in OneClient and remove any `control-*-sources.jar` from the `mods` folder. The personal OneClient installation, OneClient launcher/account features and interactive gameplay in OneClient were not tested.
-- Reported secondary errors (AsyncLogger/Sodium/LWJGL WindowsLibrary/Polydium EarlyVulkanPreLaunch) were not reproduced in isolated runs; if they persist after replacing the JAR, collect that machine's log and investigate separately.
-- Manual/human follow-up checks listed in `TESTING.md` (normal-client visual/interactive pass, opening Mod Menu Mods screen / Iris config screen from Quick Actions, malformed config recovery UI in a live client, mouse interactions, About `oneclient` mod-id detection).
-- Input Scope supports only Space and E; expanded keys remain future work.
-- Inspector only inspects the screen open before Control Home; widget list bounded (64, depth 4); Mod source matching can report unmatched for dev/classpath classes.
-- Pack X-Ray prototype handles only simple block path convention and direct model textures; no UI yet. Performance Lab not implemented; no performance claims made.
-- No localization beyond `en_us.json`.
+- Owner's personal OneClient installation, interactive OneClient gameplay, Hotwire in-game keybind interaction: not tested (isolated full-mod-set startup verified only).
+- External voice overlay/sidebar overlap and real mouse/resize review in a normal client: manual follow-up (layout screenshots reviewed at 640x360, 854x480, 1280x720 scales 1/2/auto).
+- Pack X-Ray custom resource-pack override test and complex/multipart visual checks: manual follow-up (vanilla stone/grass verified).
+- Performance Lab real benchmarks/noise floor: manual follow-up; no FPS claims.
+- Change Receipt real mod add/remove/update across restart: manual follow-up (unit tests + setting change in game).
+- Vulkan environment: not available; no claim.
+- Human Input Scope manual pass and product decision: still experimental, disabled by default.
+- Launcher/modpack identity cannot be detected reliably through Fabric; shown as Unknown by design.
 
 ## Next steps
 
-1. User: replace old `-sources.jar` with `build/libs/control-0.1.1-alpha.jar` in OneClient; confirm startup. If secondary non-Control errors persist, inspect the OneClient log separately.
-2. Human review of `artifacts/phase2/` screenshots and the manual checklist in `TESTING.md`; try the built JAR in a separate normal test instance.
-3. Manually open Mod Menu's Mods screen and Iris config screen from Quick Actions; test real OneClient interactive gameplay and confirm About mod-id detection.
-4. Decide whether Input Scope stays disabled by default after human confirmation.
-5. After Pack X-Ray research follow-up: resolve models through the client model loader, add resource-pack override test and caching, then design UI. Start Performance Lab only after finalizing the design in `PERFORMANCE_LAB.md`.
+1. Owner: install only `build/libs/control-0.2.0-alpha.jar` (remove old Control JARs including any sources JARs) in the OneClient mods folder; test `/control` and F10, all pages, Inspector alongside Hotwire, and review the voice overlay overlap.
+2. Human manual pass in a normal client: mouse wheel/click/hover, voice overlay, Mod Menu Mods/Iris config opening, Pack X-Ray with a real custom resource pack.
+3. Follow-ups: richer Pack X-Ray multipart variants, real Performance Lab benchmark runs, Change Receipt across real mod changes, Vulkan testing.
+4. Future separate project: Velocity optimizer (not in Control); Lens remains separate.
 
-## Notes and memory pointers
+## Working tree / Git notes
 
-- Project memory: `.agents/memory/MEMORY.md` (local, untracked).
-- Artifacts/evidence index: `artifacts/phase2/README.md`; 0.1.1-alpha production launch logs in `artifacts/phase3/logs/`.
-- Build/test commands: `./gradlew build`, `./gradlew test`, `./gradlew runClientGameTest`, `./gradlew runClientGameTest -PcontrolCompatMods`, `./gradlew runClient`, `./gradlew genSources`.
-- Relevant skills: `minecraft-fabric-mod`, `minecraft-perf`, `rtk-token-efficiency`.
+- Branch `dev`, authorized remote `origin` = `https://github.com/gingewe/control.git`; repo-local identity preserved. Commit this checkpoint on `dev` and push normally (no force-push, no main/releases/deploy).
+- Pre-existing local working-tree changes `.gitignore` (local tools exception) and untracked `tools/` are intentionally not part of the 0.2.0-alpha change; do not stage them. Generated `artifacts/phase4/` and `build/` remain local/ignored. No secrets or local paths should be committed; scan staged files before commit.

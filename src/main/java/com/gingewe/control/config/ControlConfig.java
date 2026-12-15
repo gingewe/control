@@ -1,12 +1,15 @@
 package com.gingewe.control.config;
 
+import com.gingewe.control.theme.AccentPalette;
+
 /**
  * Plain data model for the local Control configuration file (control.json).
  * Pure Java so it can be tested without Minecraft.
  */
 public final class ControlConfig {
 	public static final int CURRENT_VERSION = 1;
-	public static final String DEFAULT_CONTROL_HOTKEY = "key.keyboard.h";
+	/** F10 is the candidate default; existing configs keep their saved binding. */
+	public static final String DEFAULT_CONTROL_HOTKEY = "key.keyboard.f10";
 	public static final String DEFAULT_INPUT_SCOPE_HOTKEY = "key.keyboard.i";
 
 	public int configVersion = CURRENT_VERSION;
@@ -16,6 +19,12 @@ public final class ControlConfig {
 	public boolean inputScopeEnabled = false;
 	public boolean inspectorEnabled = true;
 	public boolean quickActionsEnabled = true;
+	public boolean packXrayEnabled = true;
+	/** Performance Lab is opt-in: sampling stays off until enabled. */
+	public boolean performanceLabEnabled = false;
+	public boolean changeReceiptEnabled = true;
+	public String accentColor = AccentPalette.DEFAULT_KEY;
+	public boolean reducedMotion = false;
 
 	/**
 	 * Replaces missing or invalid values with safe defaults.
@@ -36,6 +45,11 @@ public final class ControlConfig {
 		String scope = KeyNames.sanitize(inputScopeHotkey, DEFAULT_INPUT_SCOPE_HOTKEY);
 		if (!scope.equals(inputScopeHotkey)) {
 			inputScopeHotkey = scope;
+			changed = true;
+		}
+		String accent = AccentPalette.sanitize(accentColor);
+		if (!accent.equals(accentColor)) {
+			accentColor = accent;
 			changed = true;
 		}
 		return changed;
