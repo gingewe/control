@@ -1,0 +1,115 @@
+package com.gingewe.control.config;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ConfigStoreTest {
+	@TempDir
+	Path tempDir;
+
+	@Test
+	void missingFileGivesSafeDefaults() {
+		ConfigStore.LoadResult result = ConfigStore.load(tempDir.resolve("control.json"));
+		assertFalse(result.recovered());
+		assertNull(result.message());
+		ControlConfig config = result.config();
+		assertEquals(ControlConfig.CURRENT_VERSION, config.configVersion);
+		assertEquals("key.keyboard.o", config.controlHotkey);
+		assertEquals("key.keyboard.i", config.inputScopeHotkey);
+		assertFalse(config.inputScopeEnabled, "Input Scope must be disabled by default");
+		assertTrue(config.inspectorEnabled);
+		assertTrue(config.quickActionsEnabled);
+	}
+
+	@Test
+	void saveAndLoadRoundTrip() {
+		Path file = tempDir.resolve("nested").resolve("control.json");
+		ControlConfig config = new ControlConfig();
+		config.controlHotkey = "key.keyboard.k";
+		config.inputScopeHotkey = "key.mouse.left";
+		config.inputScopeEnabled = true;
+		config.inspectorEnabled = false;
+		assertTrue(ConfigStore.save(file, config));
+
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertFalse(result.recovered());
+		assertNull(result.message());
+		assertEquals("key.keyboard.k", result.config().controlHotkey);
+		assertEquals("key.mouse.left", result.config().inputScopeHotkey);
+		assertTrue(result.config().inputScopeEnabled);
+		assertFalse(result.config().inspectorEnabled);
+		assertFalse(Files.exists(tempDir.resolve("nested").resolve("control.json.tmp")), "temporary file must be moved into place");
+	}
+
+	@Test
+	void malformedFileRecoversAndBacksUp() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{ not valid json", StandardCharsets.UTF_8);
+
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertTrue(result.recovered());
+		assertNotNull(result.message());
+		assertTrue(result.message().contains("control.json.corrupt"));
+		assertEquals("key.keyboard.o", result.config().controlHotkey);
+		Path backup = tempDir.resolve("control.json.corrupt");
+		assertTrue(Files.exists(backup));
+		assertEquals("{ not valid json", Files.readString(backup, StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void emptyFileRecovers() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "   ", StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertTrue(result.recovered());
+		assertFalse(result.config().inputScopeEnabled);
+	}
+
+	@Test
+	void futureConfigVersionRecoversToDefaults() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{\"configVersion\": 99, \"controlHotkey\": \"key.keyboard.k\"}", StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertTrue(result.recovered());
+		assertNotNull(result.message());
+		assertTrue(result.message().contains("newer"));
+		assertEquals("key.keyboard.o", result.config().controlHotkey);
+		assertTrue(Files.exists(tempDir.resolve("control.json.corrupt")));
+	}
+
+	@Test
+	void invalidHotkeysAreReplacedWithDefaults() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		FileWriteHelper.write(file, "{\"configVersion\": 1, \"controlHotkey\": \"not a key\", \"inputScopeHotkey\": \"key.keyboard.unknown\"}");
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertFalse(result.recovered());
+		assertNotNull(result.message());
+		assertEquals("key.keyboard.o", result.config().controlHotkey);
+		assertEquals("key.keyboard.i", result.config().inputScopeHotkey);
+		assertTrue(result.config().inputScopeEnabled == false);
+	}
+
+	@Test
+	void missingFieldsGetDefaults() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{}", StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertFalse(result.recovered());
+		ControlConfig config = result.config();
+		assertEquals(ControlConfig.CURRENT_VERSION, config.configVersion);
+		assertEquals(ControlConfig.DEFAULT_CONTROL_HOTKEY, config.controlHotkey);
+		assertFalse(config.inputScopeEnabled);
+	}
+
+	private static final class FileWriteHelper {
+		static void write(Path path, String text) throws Exception {
+			Files.writeString(path, text, StandardCharsets.UTF_8);
+		}
+	}
+}

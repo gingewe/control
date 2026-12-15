@@ -1,0 +1,33 @@
+{
+	"schemaVersion": 1,
+	"id": "control",
+	"version": "${version}",
+	"name": "Control",
+	"description": "A lightweight client-side utility suite for Minecraft: Input Scope, Inspector, Quick Actions and a modular settings home.",
+	"authors": [
+		"gingewe"
+	],
+	"contact": {
+		"homepage": "https://github.com/gingewe/control",
+		"sources": "https://github.com/gingewe/control"
+	},
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.gingewe.control.client.ControlClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "control.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}

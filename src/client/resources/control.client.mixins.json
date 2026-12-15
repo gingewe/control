@@ -1,0 +1,16 @@
+{
+	"required": true,
+	"package": "com.gingewe.control.client.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": [
+		"KeyboardHandlerMixin",
+		"KeyboardInputMixin",
+		"KeyMappingMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
