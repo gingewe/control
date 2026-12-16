@@ -1,6 +1,6 @@
 # Control documentation
 
-This folder contains the development, verification, branding and research documentation for Control `0.3.1-alpha`. User-facing setup and an overview live in the root [README](../README.md).
+This folder contains the development, verification, branding and research documentation for Control `0.3.2-alpha`. User-facing setup and an overview live in the root [README](../README.md).
 
 ## Project and design
 
@@ -21,6 +21,7 @@ This folder contains the development, verification, branding and research docume
 - [Compatibility](COMPATIBILITY.md) — verified versions, mixin list and optional integrations
 - [Pack X-Ray](PACK_XRAY.md) — implementation, verification and limits
 - [Performance Lab](PERFORMANCE_LAB.md) — sampling architecture, verification and benchmark protocol
+- [Mod folder health](MOD_HEALTH.md) — read-only mods/ metadata scan, checks, bounds and privacy
 - [Handoff](HANDOFF.md) — current checkpoint state for the next development session
 
 ## Research

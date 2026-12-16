@@ -129,6 +129,18 @@ class ReceiptDiffTest {
 	}
 
 	@Test
+	void veryLargeBaselineSkipsUnboundedBackupCopy() throws Exception {
+		Path file = tempDir.resolve("baseline.json");
+		Files.writeString(file, "x".repeat(1024 * 1024 + 16));
+		BaselineStore.LoadResult result = BaselineStore.loadResult(file);
+		assertTrue(result.baseline().isEmpty());
+		assertNotNull(result.notice());
+		assertTrue(result.notice().contains("Backup skipped"));
+		assertFalse(Files.exists(tempDir.resolve("baseline.json.corrupt")));
+		assertEquals(1024 * 1024 + 16, Files.size(file), "oversized file must not be modified");
+	}
+
+	@Test
 	void fullListsAreNotReportedAsChangedWithoutDroppingEntries() {
 		ClientBaseline baseline = new ClientBaseline();
 		for (int i = 0; i < 2048; i++) {

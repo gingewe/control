@@ -1,10 +1,10 @@
 # Pack X-Ray — implementation and limits
 
-Status: implemented and verified in `0.3.1-alpha` (0.3.0 preview fix retained). Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
+Status: implemented and verified in `0.3.2-alpha` (0.3.0 preview fix and 0.3.1 hardening retained; 0.3.2 caps JSON reads at 1 MB). Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
 
 `0.3.0-alpha` fix: the preview was rendered as a solid color because `GuiGraphics.blit` takes `(u0, u1, v0, v1)` on 1.21.11, and the old call passed `0, 0, 1, 1` (zero-width U range). `UiDraw.preview` now passes `(0.0F, 1.0F, 0.0F, 1.0F)`; the fix is verified by rendered screenshot pixel checks, not only texture registration.
 
-`0.3.1-alpha` hardening: `PackXrayTextureCache` requires a valid PNG signature/IHDR before decode (`Texture preview requires a PNG file.`) and caches only successful previews, so malformed non-PNG files cannot allocate before rejection and failed previews cannot evict usable ones.
+`0.3.1-alpha` hardening: `PackXrayTextureCache` requires a valid PNG signature/IHDR before decode (`Texture preview requires a PNG file.`) and caches only successful previews, so malformed non-PNG files cannot allocate before rejection and failed previews cannot evict usable ones. `0.3.2-alpha` caps `PackXrayService.readJson` at 1 MB.
 
 ## Verified Minecraft 1.21.11 APIs
 

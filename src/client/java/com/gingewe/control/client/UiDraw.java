@@ -174,20 +174,29 @@ public final class UiDraw {
 		}
 		String[] words = text.split(" ");
 		StringBuilder current = new StringBuilder();
+		int currentWidth = 0;
+		int spaceWidth = font.width(" ");
 		for (String word : words) {
-			String candidate = current.length() == 0 ? word : current + " " + word;
-			if (font.width(candidate) <= maxWidth) {
-				current.setLength(0);
-				current.append(candidate);
-			} else {
-				if (current.length() > 0) {
-					lines.add(current.toString());
-					current.setLength(0);
+			int wordWidth = font.width(word);
+			if (current.length() == 0) {
+				if (wordWidth <= maxWidth) {
+					current.append(word);
+					currentWidth = wordWidth;
+				} else {
+					lines.add(ellipsize(font, word, maxWidth));
 				}
-				if (font.width(word) > maxWidth) {
+			} else if (currentWidth + spaceWidth + wordWidth <= maxWidth) {
+				current.append(' ').append(word);
+				currentWidth += spaceWidth + wordWidth;
+			} else {
+				lines.add(current.toString());
+				current.setLength(0);
+				currentWidth = 0;
+				if (wordWidth > maxWidth) {
 					lines.add(ellipsize(font, word, maxWidth));
 				} else {
 					current.append(word);
+					currentWidth = wordWidth;
 				}
 			}
 		}
@@ -300,8 +309,10 @@ public final class UiDraw {
 				px(g, x, y, u, 3, 8, 3, 1, color);
 				px(g, x, y, u, 0, 3, 1, 3, color);
 				px(g, x, y, u, 8, 3, 1, 3, color);
-				px(g, x, y, u, 2, 2, 5, 5, color);
-				px(g, x, y, u, 3, 3, 3, 3, 0x00000000);
+				px(g, x, y, u, 2, 2, 5, 1, color);
+				px(g, x, y, u, 2, 6, 5, 1, color);
+				px(g, x, y, u, 2, 2, 1, 5, color);
+				px(g, x, y, u, 6, 2, 1, 5, color);
 				px(g, x, y, u, 4, 4, 1, 1, color);
 			}
 			case INFO -> {

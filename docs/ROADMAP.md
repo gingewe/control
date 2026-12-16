@@ -1,11 +1,11 @@
 # Roadmap
 
-## Alpha 0.3.1 (current candidate — 2026-12-16)
+## Alpha 0.3.2 (current candidate — 2026-12-16)
 
 | Item | Status |
 | --- | --- |
 | Fabric 1.21.11 scaffold, Java 21, Mojang mappings, Gradle wrapper | Done |
-| Baseline build and unit tests | Done (**76 unit tests**, including 4 production JAR packaging/mixin checks and 4 `SampleAccumulatorTest` tests) |
+| Baseline build and unit tests | Done (**83 unit tests**, including 4 production JAR packaging/mixin checks, 4 `SampleAccumulatorTest` tests and 6 `ModHealthScannerTest` tests) |
 | Original branding (Core Cube logo, three concepts, mod icon, in-game brand mark) | Done: `docs/branding/` assets, `assets/control/icon.png`, `UiDraw.brand` in sidebar/About, Overview icon three-panel layout; `docs/BRANDING.md`; Freebuff design board created (Figma not connected) |
 | Focused correctness/performance/security/privacy audit | Done: Pack X-Ray PNG-only precheck + no error-preview caching, ConfigStore 1 MB backup cap, Performance Lab duplicate start guard, Control Home render allocation reductions, corrected VulkanMod/Polydium notes; `docs/AUDIT_2026-12-16.md` |
 | CI supply chain and repository hygiene | Done: SHA-pinned actions, `persist-credentials: false`, wrapper validation, icon packaging check, tracked-file local-path/credential scan, Dependabot for Actions and Gradle |
@@ -17,12 +17,13 @@
 | Pack X-Ray (blockstate/model-chain/texture resolution, cache invalidation, LRU previews, UI, notes) | Implemented; verified with vanilla stone/grass, multipart `oak_fence`, multi-variant `oak_log`, real custom resource-pack override (wins then restores vanilla); 0.3.0 fixed 1.21.11 `blit` UV order and verifies rendered four-color preview pixels; 0.3.1 requires PNG IHDR before decode and caches only successful previews |
 | Performance Lab (opt-in bounded live 600-frame/200-tick rings + bounded full-session `SampleAccumulator`, `GameRendererMixin` per-frame hook, active/elapsed time, frame count and pause state, FPS/percentiles/spikes/memory/ticks, graph, sessions, duration-normalized A/B comparison, sanitized diagnostics) | Implemented; functionally verified in game (sampling, pause skip/no samples during pause, full-session stats over >600 frames with bounded live ring, 2 sessions, comparison, diagnostics privacy, compat notes); 0.3.1 rejects duplicate `startSession`; real benchmark claims remain manual |
 | Change Receipt (local baseline, mod/settings diff, sanitized non-causal report, recovery) | Implemented; verified with exact `bobView` transition, reload persistence, synthetic added/removed/updated mod diff, malformed `.corrupt` recovery UI; real mod changes across restart remain manual |
+| Mod folder health (read-only local `mods/` metadata scan inside Change Receipt) | Implemented in 0.3.2: bounded `ZipFile` scan for duplicate IDs, missing dependencies, declared conflicts, malformed metadata, missing mixin/access-widener files, server-only mods and resource overlaps; sanitized report and copy button; unit-tested and verified in GameTest with synthetic JARs; version ranges/nested jars intentionally not scanned |
 | About/environment reporting (Unknown launcher/modpack, per-component detection incl. Hotwire, renderer fallback, compatibility notes) | Implemented; verified in clean and compatibility runs; 0.3.1 notes separate verified VulkanMod startup from unverified interactive UI and report the Polydium conflict |
 | Configuration persistence, recovery, rebindable hotkeys, accent/reduced motion | Implemented; unit-tested; on-disk persistence across disconnect/reconnect verified in game; 256 KB cap recovery tested; 0.3.1 skips `.corrupt` backup copies above 1 MB |
 | Mod Menu optional integration | Implemented through public API; real Mods screen and Iris `ShaderPackScreen` opened and returned in compat GameTest |
-| Fabric Client GameTest suite (isolated world, clean + compatibility runs) | Done — **368 clean checks / 380 compat checks**; **49 / 51 screenshots** in local `artifacts/phase4/` |
-| Local alpha JAR | Candidate built at `build/libs/control-0.3.1-alpha.jar`; only this production JAR is in `build/libs`; verified `0.3.0-alpha` preserved at `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` |
-| Production JAR startup in isolated environments | Verified for 0.3.1-alpha: clean Fabric API (49 mods), VulkanMod `0.6.8+1.21.11` (63 mods), full OneClient 1.21.11 mod set (408 mods); no Control mixin errors. VulkanMod + Polydium failed (Polydium declares conflict; VulkanMod device enumeration error). Interactive VulkanMod UI remains manual |
+| Fabric Client GameTest suite (isolated world, clean + compatibility runs) | Done — **377 clean checks / 389 compat checks**; **50 / 52 screenshots** in local `artifacts/phase4/` |
+| Local alpha JAR | Candidate built at `build/libs/control-0.3.2-alpha.jar`; only this production JAR is in `build/libs`; verified `0.3.1-alpha` preserved at `artifacts/phase5-0.3.1/control-0.3.1-alpha.jar` and `0.3.0-alpha` at `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` |
+| Production JAR startup in isolated environments | Verified for 0.3.2-alpha: clean Fabric API (49 mods), VulkanMod `0.6.8+1.21.11` (63 mods), full OneClient 1.21.11 mod set (408 mods); no Control mixin errors. VulkanMod + Polydium failed (Polydium declares conflict; VulkanMod device enumeration error). Interactive VulkanMod UI remains manual |
 | Research: competitors, Fabric APIs, renderer/optimizer compatibility, Lens, Swift | Done: `docs/research/2026-12-15-*.md` and `docs/research/2026-12-16-competitive-and-vulkan.md`; Lens and Swift are separate future projects, not in Control |
 | Tooling review (skills, RTK, Serena/MCP, Freebuff) | Done: `docs/TOOLING.md`; Serena Java LSP inactive; Figma not connected |
 | Human manual pass (normal client visual/interactive, voice overlay, real OneClient interaction, real benchmark runs, interactive VulkanMod UI) | Remaining manual follow-up (see `TESTING.md`) |
@@ -39,11 +40,11 @@ The original runtime gate was checked inside the isolated Minecraft client by `.
 
 Input Scope still stays labelled experimental and disabled by default until a human manual pass and explicit product decision.
 
-## Future work (not in 0.3.1-alpha)
+## Future work (not in 0.3.2-alpha)
 
 - Pack X-Ray follow-up: optional displayed enumeration of all blockstate variants/parts, transparent-layer fixtures, hidden mod pack descriptions where metadata is reliable, non-PNG fixture GameTest.
 - Performance Lab follow-up: real benchmark protocol runs in representative scenes, noise-floor documentation, optional JFR/Spark guidance; optional integration API for the separate Swift optimizer; pure-Java extraction/unit test for duplicate `startSession`.
-- Local mod-folder health audit (research candidate, deferred pending owner feedback): read-only scan of local `mods/` JAR metadata for missing dependencies, version ranges, duplicate mod IDs, declared incompatibilities and resource/mixin overlaps; no downloads, no auto-fixes.
+- Mod folder health follow-ups (implemented in 0.3.2): optional version-range evaluation and nested-jar scanning only if owner feedback shows a need; no downloads, no auto-fixes.
 - Placement Spotlight: show the locally observable requirement preventing placement of supported vanilla blocks (doors, torches, lanterns first); never invent server reasons.
 - String Lens: inspect translatable UI components, keys and fallbacks.
 - Sound Lab: compare local sound variants without full resource pack reload.

@@ -14,6 +14,7 @@ import java.util.Optional;
 /** Atomic local storage for the baseline snapshot. Malformed, oversized or future files are rejected. */
 public final class BaselineStore {
 	private static final long MAX_FILE_BYTES = 1024 * 1024L;
+	private static final long MAX_BACKUP_BYTES = 1024 * 1024L;
 
 	public record LoadResult(Optional<ClientBaseline> baseline, String notice) {
 		public LoadResult {
@@ -62,19 +63,26 @@ public final class BaselineStore {
 
 	private static LoadResult reject(Path file, String message, String originalText) {
 		String backupName = null;
+		boolean tooLargeToBackUp = false;
 		try {
-			Path backup = file.resolveSibling(file.getFileName() + ".corrupt");
-			if (originalText != null) {
-				Files.writeString(backup, originalText, StandardCharsets.UTF_8,
-						StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+			if (originalText == null && Files.size(file) > MAX_BACKUP_BYTES) {
+				tooLargeToBackUp = true;
 			} else {
-				Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+				Path backup = file.resolveSibling(file.getFileName() + ".corrupt");
+				if (originalText != null) {
+					Files.writeString(backup, originalText, StandardCharsets.UTF_8,
+							StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+				} else {
+					Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+				}
+				backupName = backup.getFileName().toString();
 			}
-			backupName = backup.getFileName().toString();
 		} catch (IOException | RuntimeException ignored) {
 			// Backup is best effort; the original file is never modified here.
 		}
-		String full = backupName == null ? message : message + " Backup saved as " + backupName + ".";
+		String full = backupName != null
+				? message + " Backup saved as " + backupName + "."
+				: (tooLargeToBackUp ? message + " Backup skipped because the file exceeds 1 MB." : message);
 		return new LoadResult(Optional.empty(), full);
 	}
 

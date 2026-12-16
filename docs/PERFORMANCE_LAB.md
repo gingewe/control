@@ -1,6 +1,6 @@
 # Performance Lab — implementation and measurement notes
 
-Status: implemented and functionally verified in `0.3.1-alpha` (0.3.0 fixes retained). Opt-in module, disabled by default. It records local observations only; it does not optimize the game, lower graphics settings, or claim FPS improvements without measurements.
+Status: implemented and functionally verified in `0.3.2-alpha` (0.3.0 fixes and 0.3.1 guard retained). Opt-in module, disabled by default. It records local observations only; it does not optimize the game, lower graphics settings, or claim FPS improvements without measurements.
 
 `0.3.0-alpha` fixes: frame sampling moved from the throttled Fabric HUD callback to a narrow non-canceling `GameRendererMixin` at `GameRenderer.render(DeltaTracker, boolean)` HEAD; full benchmark session statistics now use a bounded histogram accumulator instead of only the last 600 live samples; benchmark duration, sample count, pause state and measurement limits are shown in the UI.
 

@@ -1,6 +1,6 @@
 # Control branding and logo concepts
 
-Updated: 2026-12-16 (`0.3.1-alpha`). All assets are original Control work created from code and geometry. No Windows, PowerToys, Minecraft or other proprietary logo or texture was copied.
+Updated: 2026-12-16 (`0.3.2-alpha`; branding unchanged from 0.3.1). All assets are original Control work created from code and geometry. No Windows, PowerToys, Minecraft or other proprietary logo or texture was copied.
 
 ## Selected mark: Core Cube
 

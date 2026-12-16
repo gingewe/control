@@ -125,7 +125,7 @@ public final class ControlClient implements ClientModInitializer {
 				"Opt-in local FPS, frame-time, tick and memory measurements with manual benchmark sessions and before/after comparison.",
 				false, config.performanceLabEnabled, null);
 		changeReceiptModule = new ToggleableModule("change_receipt", "Change Receipt",
-				"Saves a local baseline of installed mod versions and supported Minecraft settings, then explains what differs later.",
+				"Saves a local baseline of installed mod versions and supported Minecraft settings, explains what differs later, and scans local mod folder metadata read-only.",
 				false, config.changeReceiptEnabled, null);
 
 		modules = new ModuleRegistry();
@@ -662,7 +662,7 @@ public final class ControlClient implements ClientModInitializer {
 		actions.register(new ActionSpec("control.open_performance", "Open Performance Lab", "Control",
 				"View local frame, tick and memory measurements and benchmark sessions."), () -> openHomeForAction(ControlPage.PERFORMANCE));
 		actions.register(new ActionSpec("control.open_receipt", "Open Change Receipt", "Control",
-				"Compare installed mods and settings with a saved baseline."), () -> openHomeForAction(ControlPage.RECEIPT));
+				"Compare installed mods and settings with a saved baseline and scan mod folder health."), () -> openHomeForAction(ControlPage.RECEIPT));
 		actions.register(new ActionSpec("control.open_settings", "Open Control Settings", "Control",
 				"Change hotkeys, accent color and reduced motion."), () -> openHomeForAction(ControlPage.SETTINGS));
 		actions.register(new ActionSpec("control.open_about", "Open Control About", "Control",

@@ -1,18 +1,18 @@
 # Competitive utilities and VulkanMod research (2026-12-16)
 
-This is a focused follow-up to the 2026-12-15 research. Facts come from the linked public sources; recommendations are proposals and are not implemented in Control `0.3.1-alpha` unless stated.
+This is a focused follow-up to the 2026-12-15 research. Facts come from the linked public sources; recommendations are proposals. The local mod-folder health audit was implemented in Control `0.3.2-alpha` as a bounded read-only card inside Change Receipt; other items remain proposals unless stated.
 
 ## Competing Minecraft utilities — genuinely useful gaps
 
 | Capability | Comparable projects | Value for Control | Recommendation |
 | --- | --- | --- | --- |
-| **Local mod-folder health / conflict audit** (read JARs only, no execution): missing dependencies, version ranges, wrong loader, duplicate mod IDs, declared incompatibilities, resource overrides, clashing jar-in-jar libraries, access wideners, mixin overlap | [ModLint](https://github.com/Basinity/ModLint) (MIT local CLI); Mod Scanner reports JARs that failed to load | Strongest complement to Change Receipt: Change Receipt explains what changed; a static audit explains whether the folder is structurally broken before launch. Fits Control's local-only, read-only model | **Recommended later** as a bounded, local-only "Pack Health" diagnostic, scanning only local `mods/` JAR metadata; no `.mrpack` downloads; label mixin overlaps as heuristic. Do not add before owner feedback |
+| **Local mod-folder health / conflict audit** (read JARs only, no execution): missing dependencies, duplicate mod IDs, declared incompatibilities, resource overrides, access wideners, mixin files | [ModLint](https://github.com/Basinity/ModLint) (MIT local CLI); Mod Scanner reports JARs that failed to load | Strongest complement to Change Receipt: Change Receipt explains what changed; a static audit explains whether the folder is structurally broken before launch. Fits Control's local-only, read-only model | **Implemented in 0.3.2** as a bounded, on-demand "Mod folder health" card inside Change Receipt: duplicate IDs, missing required dependencies (built-ins ignored, `provides` satisfies), declared `breaks`/`conflicts`, malformed metadata, missing mixin/access-widener files, server-only mods and resource-path overlaps; no downloads, no auto-fixes, no version-range evaluation or nested-jar scanning; findings labeled structural hints |
 | **Local crash / launch-failure triage** (`hs_err`, MixinApply, OOM, duplicate mods, wrong Java, driver crash) without upload | [Crash Assistant](https://modrinth.com/mod/crash-assistant?loader=fabric&version=1.21) | High user value, but crowded/mature and log parsing can expose local paths; must exclude upload and modlist tracking (Change Receipt overlaps) | Keep on backlog as a careful read-only report, no upload; do not replace Crash Assistant |
 | **Per-mod frame/tick attribution** | [FPS Inspector](https://modrinth.com/mod/fps-inspector) for Fabric 1.21.11 | Would extend Performance Lab beyond whole-client measurements, but sampled attribution is approximate and optimization mods appear as large contributors because they do the rendering work | Research only; do not add without a measured need and clear non-misleading labels. Performance Lab already avoids overclaiming |
 | **Resource-pack validation** (`pack.mcmeta`, JSON/model/texture errors, effective precedence) | Packscope (NeoForge 1.21.1 only); ResourcePackValidator (older local CLI) | Pack X-Ray already shows effective precedence for a targeted block; validation is a small adjacent delta | Optional Pack X-Ray follow-up: validate the inspected block chain and report missing/malformed files (already partly shown as notes); avoid a full pack linter |
 | **Config snapshots / rollback / generic FPS HUD / recipe auditing / packet profiling** | ConfigGuard, LagLens/Inspection/FPS Inspector, Pack Doctor, PacketProfiler | Duplicates established mods or expands scope/networking | Do not add |
 
-Bottom line: Control already differentiates on honest resource-pack explanation (Pack X-Ray), read-only keybind/conflict inspection, scoped Change Receipt and opt-in local Performance Lab. The best missing capability is a **local pre-launch mod health audit** that shares Change Receipt's metadata layer; keep it deferred until the owner decides direction.
+Bottom line: Control already differentiates on honest resource-pack explanation (Pack X-Ray), read-only keybind/conflict inspection, scoped Change Receipt and opt-in local Performance Lab. The best missing capability was a **local pre-launch mod health audit** sharing Change Receipt's metadata layer; it is now implemented in 0.3.2 as a lightweight read-only card, with version-range evaluation and nested-jar scanning deliberately left out.
 
 ## VulkanMod status (1.21.11)
 
@@ -36,7 +36,7 @@ Run on 2026-12-16 in the isolated production harness (`build/tmp/prodtest/run-cl
 
 ## Recommended next steps
 
-1. Owner manual pass of `0.3.0-alpha` (preserved) or the `0.3.1-alpha` candidate in OneClient with VulkanMod alone or Polydium without VulkanMod; report visual/interactive results. Do not combine VulkanMod + Polydium.
+1. Owner manual pass of the `0.3.2-alpha` candidate in OneClient with VulkanMod alone or Polydium without VulkanMod; report visual/interactive results. Do not combine VulkanMod + Polydium.
 2. If interactive VulkanMod testing is needed, run the isolated client with VulkanMod using a scripted in-game screenshot path or let the owner test on a Vulkan-capable machine; avoid claiming interactive Vulkan UI from startup logs alone.
-3. Decide whether a local mod-folder health audit belongs in Control after user feedback; keep it read-only, local, bounded and free of downloads.
+3. Owner feedback on the 0.3.2 Mod folder health card; keep it read-only, local, bounded and free of downloads. Add version-range evaluation or nested-jar scanning only if feedback shows a real need.
 4. Do not add per-mod attribution to Performance Lab unless a clear, honest design is possible.

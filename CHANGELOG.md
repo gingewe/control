@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.3.2-alpha — Read-only mod folder health and final audit fixes (2026-12-16)
+
+Candidate build for owner testing from `0.3.1-alpha` (commit `2d539b0`). The verified `0.3.1-alpha` JAR is preserved locally at `artifacts/phase5-0.3.1/control-0.3.1-alpha.jar` (SHA-256 `0f217b6f017427c5f2115f9b217d62b8e32d8fc6d408dd475ad884dd02e417b2`); `0.3.0-alpha` remains at `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` (SHA-256 `575391b10bd22e50d0d41f3e78b0c5b5b2f2513fc2689a9bf7f47d3cd2c0d476`). No public release.
+
+### Added (read-only mod folder health)
+
+- **Mod folder health** card inside the existing **Change Receipt** page (no new sidebar page or module): on-demand, read-only scan of local `mods/` JAR metadata. Checks unreadable/non-ZIP JARs, missing/malformed/oversized/id-less `fabric.mod.json`, missing version, duplicate mod IDs, missing required dependencies (built-ins `minecraft`/`java`/`fabricloader` ignored; `provides` satisfies), declared `breaks`/`conflicts` against present mods, server-only mods in the client folder, missing declared mixin configs/access wideners, duplicate `assets/`/`data/` resource paths between JARs, and notes nested jars without scanning them. Version ranges are not evaluated; findings are structural hints, not crash diagnoses.
+- Pure Java `com.gingewe.control.health` (`ModHealthIssue`, `ModHealthReport`, `ModHealthScanner`) and client `ModHealthService`; bounded scan (512 JARs, 256 KB metadata, 20,000 entries/JAR, 50,000 resource paths, 200 issues, 40 resource-overlap issues). Sanitized plain-text report contains no absolute paths or private data; **Scan mods folder** and **Copy health report** buttons; summary plus up to six issue lines in the UI.
+- `docs/MOD_HEALTH.md` documents checks, limits, bounds, privacy and verification.
+
+### Fixed (final audit)
+
+- **Baseline recovery bound**: `BaselineStore.reject` now skips the `.corrupt` copy when the original file exceeds 1 MB (same defect already fixed in `ConfigStore`), with regression `ReceiptDiffTest.veryLargeBaselineSkipsUnboundedBackupCopy`.
+- **Pack X-Ray JSON read bound**: `PackXrayService.readJson` now caps reads at 1 MB instead of unbounded `JsonParser.parseReader`.
+- **Gear icon mask**: `UiDraw.Icon.GEAR` now draws a proper ring with a transparent center instead of a no-op transparent fill over a solid square.
+- **Wrapped text allocation**: `UiDraw.wrapParagraph` measures words incrementally instead of building a candidate string per word.
+- **Control page lookup**: `ControlPage.fromKey` no longer checks aliases inside the enum loop and removes a stray space; Change Receipt subtitle now mentions folder health.
+- **Control Home cleanup**: `drawHeader` reads reduced motion once; removed a redundant ternary in Overview search results; health summary uses singular/plural wording.
+
+### Verified
+
+- `./gradlew build --console=plain`: success; **83 unit tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/test/TEST-*.xml`); only `build/libs/control-0.3.2-alpha.jar` in `build/libs` (SHA-256 `b913bb1ceb65e120c501ed137089a79271b1b7af14214c20c405fb0263cc8a7f`).
+- Clean Fabric Client GameTest: **377 checks passed**, exit 0, **50 screenshots** in local `artifacts/phase4/screenshots/`; reviewed `12d-home-receipt-health.png` (health card, summary and issue lines visible after partial scroll).
+- Compatibility Client GameTest (Sodium `0.8.15+mc1.21.11`, Iris `1.10.8+mc1.21.11`, ImmediatelyFast `1.14.4+1.21.11`, Mod Menu `17.0.1`): **389 checks passed**, exit 0, **52 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- Isolated production startup with `control-0.3.2-alpha.jar`: clean Fabric API 49 mods `STARTUP_OK`; VulkanMod `0.6.8+1.21.11` 63 mods `STARTUP_OK`; full OneClient `v2.0.682` set 408 mods `STARTUP_OK`; no Control mixin errors. Interactive VulkanMod UI remains unverified.
+- GitHub Actions `build` workflow on `2d539b0` (`dev`): run `49804001006`, success. Dependabot PRs #1–#4 remain open for owner decision; Dependabot alerts are disabled for the repository (owner must enable in GitHub settings). The Dependabot Gradle update job failed with a generic annotation after opening PRs #2–#4; the exact failing dependency is not visible in the available logs.
+
+### Not yet verified
+
+- Owner manual pass with `control-0.3.2-alpha.jar` in personal OneClient; interactive VulkanMod UI/gameplay rendering; real gameplay benchmark sessions/noise floor; live Hotwire rebind; external voice overlay; manual Input Scope decision. No FPS improvement is claimed.
+
 ## 0.3.1-alpha — Branding, focused audit, VulkanMod startup and tooling (2026-12-16)
 
 Candidate build for owner testing from `0.3.0-alpha` (commit `ada72eb`). The verified `0.3.0-alpha` JAR is preserved locally at `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` (SHA-256 `575391b10bd22e50d0d41f3e78b0c5b5b2f2513fc2689a9bf7f47d3cd2c0d476`). No public release.

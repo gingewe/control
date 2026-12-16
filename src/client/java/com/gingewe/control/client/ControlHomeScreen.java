@@ -3,6 +3,8 @@ package com.gingewe.control.client;
 import com.gingewe.control.actions.ActionSpec;
 import com.gingewe.control.actions.QuickActionRegistry;
 import com.gingewe.control.config.ControlConfig;
+import com.gingewe.control.health.ModHealthIssue;
+import com.gingewe.control.health.ModHealthReport;
 import com.gingewe.control.inspector.ConflictKind;
 import com.gingewe.control.inspector.ConflictReport;
 import com.gingewe.control.inspector.KeybindConflict;
@@ -215,6 +217,15 @@ public final class ControlHomeScreen extends Screen {
 	private String receiptBaselineTime = "";
 	private String receiptCurrentVersions = "";
 	private String receiptDiffSummary = "";
+	private ModHealthReport modHealthReport;
+	private int healthScanButtonX;
+	private int healthScanButtonY;
+	private int healthScanButtonW;
+	private int healthScanButtonH;
+	private int healthCopyButtonX;
+	private int healthCopyButtonY;
+	private int healthCopyButtonW;
+	private int healthCopyButtonH;
 
 	public ControlHomeScreen(Screen previousScreen, ControlPage page) {
 		super(Component.literal("Control"));
@@ -737,7 +748,7 @@ public final class ControlHomeScreen extends Screen {
 			case "quick_actions" -> "Action palette";
 			case "pack_xray" -> "Pack files";
 			case "performance_lab" -> "FPS and ticks";
-			case "change_receipt" -> "Local diff";
+			case "change_receipt" -> "Diff and health";
 			default -> module.description();
 		};
 	}
@@ -834,11 +845,12 @@ public final class ControlHomeScreen extends Screen {
 						placeholderX, textY, focused ? theme.muted : theme.faint, false);
 			}
 		}
-		float progress = reducedMotion() ? 1.0F : Math.min(1.0F, (Util.getMillis() - pageSwitchMillis) / 200.0F);
+		boolean reduced = reducedMotion();
+		float progress = reduced ? 1.0F : Math.min(1.0F, (Util.getMillis() - pageSwitchMillis) / 200.0F);
 		float eased = 1.0F - (float) Math.pow(1.0F - progress, 3);
 		int underline = Math.max(10, (int) (52 * eased));
 		g.fill(x, y + 46, x + Math.min(w, underline), y + 48, theme.accent);
-		if (!reducedMotion() && progress < 1.0F) {
+		if (!reduced && progress < 1.0F) {
 			int soft = ((int) ((1.0F - eased) * 90.0F) << 24) | (theme.accent & 0x00FFFFFF);
 			g.fill(x + underline, y + 47, Math.min(x + w, x + underline + 28), y + 48, soft);
 		}
@@ -1746,7 +1758,7 @@ public final class ControlHomeScreen extends Screen {
 					int catW = this.font.width(category);
 					g.drawString(this.font, UiDraw.ellipsize(this.font, result.title(), Math.max(20, tw - catW - 18)),
 							tx + 11, rowY + 3, selected ? theme.accentText : theme.text, false);
-					g.drawString(this.font, category, tx + tw - catW - 7, rowY + 3, selected ? theme.accentText : theme.accentText, false);
+					g.drawString(this.font, category, tx + tw - catW - 7, rowY + 3, theme.accentText, false);
 					g.drawString(this.font, UiDraw.ellipsize(this.font, result.description(), tw - 20), tx + 11, rowY + 13, theme.muted, false);
 					final int index = i;
 					final PaletteResult captured = result;
@@ -2715,7 +2727,7 @@ public final class ControlHomeScreen extends Screen {
 		int tw = w - 18;
 		if (!control.changeReceiptModule().isEnabled()) {
 			drawDisabledPage(g, x, cy, w, h, control.changeReceiptModule(),
-					"Save a local baseline and compare mods and supported settings over time. Control never installs, deletes or rolls back mods.",
+					"Save a local baseline, compare mods and supported settings over time, and scan local mod folder metadata read-only. Control never installs, deletes or rolls back mods.",
 					UiDraw.Icon.RECEIPT, mouseX, mouseY);
 			endScroll(g, x, y, w, h, cy + Math.min(h, 126) - y0);
 			return;
@@ -2771,6 +2783,8 @@ public final class ControlHomeScreen extends Screen {
 			drawWrapped(g, recovery, tx, cy + 5, tw, theme.warn, cy + recoveryH - 3, 5);
 			cy += recoveryH + 6;
 		}
+
+		cy = drawModHealthCard(g, x, cy, w, mouseX, mouseY, tx, tw);
 
 		if (receiptBaseline == null || receiptDiff == null) {
 			int infoH = 48;
@@ -2864,6 +2878,80 @@ public final class ControlHomeScreen extends Screen {
 				tx, cy + 8, tw, theme.muted, cy + noteH - 4, 3);
 		cy += noteH;
 		endScroll(g, x, y, w, h, cy - y0);
+	}
+
+	private int drawModHealthCard(GuiGraphics g, int x, int cy, int w, int mouseX, int mouseY, int tx, int tw) {
+		String description = "Read-only scan of local mods/ JAR metadata: duplicate IDs, missing dependencies, declared conflicts, missing mixin or access-widener files, server-only mods and duplicate resource paths. No files are changed.";
+		int descH = Math.min(50, wrappedHeight(description, tw));
+		int buttonsY = cy + 23 + descH + 4;
+		int scanW = Math.min(130, Math.max(90, this.font.width("Scan mods folder") + 18));
+		int copyW = Math.min(120, Math.max(84, this.font.width("Copy health report") + 18));
+		int shown = 0;
+		int more = 0;
+		if (modHealthReport != null) {
+			shown = Math.min(modHealthReport.issues().size(), 6);
+			more = modHealthReport.issues().size() > shown ? 1 : 0;
+		}
+		int resultH = modHealthReport == null ? 0 : 6 + 10 + Math.max(1, shown) * 10 + more * 10 + 4;
+		int cardH = 23 + descH + 4 + 18 + resultH + 6;
+		UiDraw.card(g, x, cy, w, cardH, theme.panel, theme.border);
+		UiDraw.cardTitle(g, this.font, "Mod folder health", tx, cy + 9, theme.accent);
+		drawWrapped(g, description, tx, cy + 23, tw, theme.muted, cy + 23 + descH, 5);
+		boolean hasReport = modHealthReport != null;
+		int bx = tx;
+		healthScanButtonX = bx;
+		healthScanButtonY = buttonsY;
+		healthScanButtonW = scanW;
+		healthScanButtonH = 18;
+		drawButton(g, "Scan mods folder", bx, buttonsY, scanW, 18, mouseX, mouseY, !hasReport);
+		hit(bx, buttonsY, scanW, 18, () -> {
+			ControlClient c = ControlClient.get();
+			modHealthReport = ModHealthService.scanDefault();
+			c.setFeedback("Scanned " + modHealthReport.summary() + ".");
+		});
+		bx += scanW + 6;
+		healthCopyButtonX = bx;
+		healthCopyButtonY = buttonsY;
+		healthCopyButtonW = copyW;
+		healthCopyButtonH = 18;
+		if (bx + copyW <= tx + tw) {
+			drawButton(g, "Copy health report", bx, buttonsY, copyW, 18, mouseX, mouseY, false, hasReport);
+			if (hasReport) {
+				hit(bx, buttonsY, copyW, 18, () -> {
+					ControlClient c = ControlClient.get();
+					if (this.minecraft != null && modHealthReport != null) {
+						this.minecraft.keyboardHandler.setClipboard(modHealthReport.toText());
+						c.setFeedback("Copied sanitized mod health report.");
+					}
+				});
+			}
+		}
+		if (hasReport) {
+			int ry = buttonsY + 18 + 6;
+			int summaryColor = modHealthReport.errors() > 0 ? UiDraw.DANGER
+					: (modHealthReport.warnings() > 0 ? theme.warn : theme.success);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, modHealthReport.summary(), tw), tx, ry, summaryColor, false);
+			ry += 10;
+			if (modHealthReport.issues().isEmpty()) {
+				g.drawString(this.font, "No structural issues found.", tx + 2, ry, theme.muted, false);
+			} else {
+				for (int i = 0; i < shown; i++) {
+					ModHealthIssue issue = modHealthReport.issues().get(i);
+					int color = switch (issue.severity()) {
+						case ERROR -> UiDraw.DANGER;
+						case WARNING -> theme.warn;
+						case INFO -> theme.muted;
+					};
+					g.drawString(this.font, UiDraw.ellipsize(this.font, issue.line(), tw - 4), tx + 2, ry, color, false);
+					ry += 10;
+				}
+				if (more > 0) {
+					g.drawString(this.font, "... " + (modHealthReport.issues().size() - shown)
+							+ " more in health report", tx + 2, ry, theme.faint, false);
+				}
+			}
+		}
+		return cy + cardH + 6;
 	}
 
 	private int drawReceiptModSection(GuiGraphics g, String title, List<ReceiptDiff.ModChange> changes, boolean added,

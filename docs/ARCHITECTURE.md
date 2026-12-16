@@ -14,6 +14,7 @@ src/main/java/com/gingewe/control/     Pure Java logic (no Minecraft classes)
   packxray/  ModelResolver (blockstate/model-chain/texture resolution)
   perf/      SampleBuffer, SampleAccumulator, FrameStats, TickStats, BenchmarkSession, BenchmarkComparison, SessionStore, PerformanceExport, EnvironmentCompatibility
   receipt/   ModEntry, ClientBaseline, BaselineStore, ReceiptDiff
+  health/    ModHealthIssue, ModHealthReport, ModHealthScanner (read-only mods/ metadata scan)
   actions/   ActionSpec, QuickActionRegistry
 
 src/client/java/com/gingewe/control/client/   Minecraft/Fabric client integration
@@ -32,7 +33,8 @@ src/client/java/com/gingewe/control/client/   Minecraft/Fabric client integratio
   PackXrayService        targeted block -> blockstate/model/texture candidates; cache + cacheGeneration()
   PackXrayTextureCache   bounded 24-entry LRU NativeImage/DynamicTexture preview cache (512 px max, PNG signature/IHDR precheck, caches only successful previews) with cleanup
   PerformanceLabService  opt-in bounded live sampling + bounded full-session accumulator, sessions, snapshots, sanitized diagnostics; rejects duplicate startSession while recording
-  	ChangeReceiptService   baseline load/save and current capture
+  ChangeReceiptService   baseline load/save and current capture
+  ModHealthService       on-demand local mods/ health scan wrapper
   ToggleableModule       ControlModule implementation backed by a listener
 
 src/gametest/java/com/gingewe/control/gametest/
@@ -56,7 +58,7 @@ src/test/java/com/gingewe/control/...              JUnit 6 tests for pure logic
 
 - Input Scope: listener calls `InputScopeService.setActive(enabled)`; disabling clears armed state and the last trace.
 - Performance Lab: opt-in (default disabled); enabling calls `PerformanceLabService.setActive(true)` which starts bounded sampling; disabling stops sampling and clears live buffers while keeping saved local sessions on disk. `GameRendererMixin` calls `ControlClient.onRenderFrame()` at the start of each rendered frame; tick hooks are still used for tick timing. While a screen is open or not in gameplay, `onFrameSkipped()` / `onTickSkipped()` drop stale timestamps and mark the recording paused so paused time is not recorded as a long frame/tick.
-- Change Receipt: passive; baseline/diff work runs only when its page or actions request it.
+- Change Receipt: passive; baseline/diff work and the read-only mod folder health scan run only when its page or actions request them.
 - Inspector, Pack X-Ray, Quick Actions: passive flags checked by the UI.
 
 Disabled modules do no background work. The only always-on hooks are cheap volatile/boolean checks at the top of event handlers and mixins. The `GameRendererMixin` frame hook checks the Performance Lab active flag in `ControlClient.onRenderFrame()` before sampling; Input Scope's overlay renderer returns immediately when Input Scope is inactive.
@@ -142,7 +144,9 @@ Client (`PerformanceLabService`): active only when enabled; `GameRendererMixin` 
 
 ## Change Receipt
 
-Pure Java (`src/main/java/com/gingewe/control/receipt`): `ModEntry`, `ClientBaseline` (mod metadata, selected supported Minecraft client options such as render distance, graphics preset, max FPS, vsync, bobView, GUI scale, particles, mipmap levels, clouds, entity shadows, etc., and environment labels), `BaselineStore` (1 MB cap, atomic JSON at `config/control-baseline.json`, rejects malformed/empty/oversized/future-schema files, backs up rejected files to `.corrupt` without rewriting future files), `ReceiptDiff` (added/removed/updated mods, setting changes, sanitized non-causal support report with exact transitions). `ChangeReceiptService` captures current client state, rolls back in-memory baseline if save fails, exposes a recovery notice shown in the UI until a successful save; no mod installation, deletion or rollback.
+Pure Java (`src/main/java/com/gingewe/control/receipt`): `ModEntry`, `ClientBaseline` (mod metadata, selected supported Minecraft client options such as render distance, graphics preset, max FPS, vsync, bobView, GUI scale, particles, mipmap levels, clouds, entity shadows, etc., and environment labels), `BaselineStore` (1 MB cap, atomic JSON at `config/control-baseline.json`, rejects malformed/empty/oversized/future-schema files, backs up rejected files to `.corrupt` without rewriting future files, skips `.corrupt` copies above 1 MB), `ReceiptDiff` (added/removed/updated mods, setting changes, sanitized non-causal support report with exact transitions). `ChangeReceiptService` captures current client state, rolls back in-memory baseline if save fails, exposes a recovery notice shown in the UI until a successful save; no mod installation, deletion or rollback.
+
+Read-only mod folder health (`src/main/java/com/gingewe/control/health`): `ModHealthScanner.scan(Path modsDir)` opens top-level `.jar` files with `ZipFile`, reads only `fabric.mod.json` and ZIP entry names, and returns a bounded `ModHealthReport` (512 JARs, 256 KB metadata, 20,000 entries/JAR, 50,000 resource paths, 200 issues, 40 resource-overlap issues). Checks duplicate IDs, missing required dependencies (built-ins ignored, `provides` satisfies), declared `breaks`/`conflicts` against present mods, malformed/oversized metadata, missing mixin/access-widener files, server-only mods, resource-path overlaps and notes nested jars. Version ranges are not evaluated; findings are structural hints. `ModHealthService.scanDefault()` resolves `<game dir>/mods`; `ControlHomeScreen.drawModHealthCard` shows the summary and up to six issue lines with Scan/Copy buttons. The report is sanitized and contains no absolute paths. Details: `MOD_HEALTH.md`.
 
 ## Fabric Client GameTest
 
@@ -174,5 +178,5 @@ This keeps Control independent of any specific Mod Menu or mapping version and a
 - Loom plugin `net.fabricmc.fabric-loom-remap` 1.17.21 (1.21.11 is obfuscated). Loom 1.18+ requires a Java 25 Gradle JVM, so 1.17.21 is the newest line that runs on Java 21.
 - Gradle wrapper 9.8.2, Fabric Loader 0.20.1, Fabric API 0.141.7+1.21.11, official Mojang mappings via `loom.officialMojangMappings()`.
 - `splitEnvironmentSourceSets()` is used: only the client entrypoint exists; `fabric.mod.json` declares `environment: client`.
-- Loom 1.17 remaps mixin annotations directly in the production JAR. Verified in `control-0.1.1-alpha.jar`, `control-0.2.0-alpha.jar`, `control-0.2.1-alpha.jar`, `control-0.3.0-alpha.jar` and `control-0.3.1-alpha.jar`: `KeyboardHandlerMixin` targets `net/minecraft/class_309` / `method_1466`, `KeyMappingMixin` targets `net/minecraft/class_3675$class_306` / `method_1416`.
+- Loom 1.17 remaps mixin annotations directly in the production JAR. Verified in `control-0.1.1-alpha.jar`, `control-0.2.0-alpha.jar`, `control-0.2.1-alpha.jar`, `control-0.3.0-alpha.jar`, `control-0.3.1-alpha.jar` and `control-0.3.2-alpha.jar`: `KeyboardHandlerMixin` targets `net/minecraft/class_309` / `method_1466`, `KeyMappingMixin` targets `net/minecraft/class_3675$class_306` / `method_1416`.
 - `withSourcesJar()` is intentionally disabled. A sources JAR contains `fabric.mod.json` and mixin configs but no compiled classes, so Fabric Loader registers it as a broken mod and crashes during Mixin `PREPARE`. Only `build/libs/control-<version>.jar` (the remapped production JAR) is installable. `ProductionJarPackagingTest` (4 unit tests, run after `remapJar`) verifies the JAR contains all declared mixin classes, has an expanded version and client entrypoint, contains the mod icon entry, contains no `.java` files, and that `build/libs` contains exactly one production JAR (no `-sources.jar` or `-dev.jar`).

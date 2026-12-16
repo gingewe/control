@@ -1,6 +1,6 @@
 # Research overview and recommendations
 
-Date: 2026-12-15 (updated 2026-12-16). This summary covers the research documents in this folder. Facts come from their linked sources; opportunities, architecture choices and milestones are proposals unless marked as already verified in Control `0.3.1-alpha`. Lens and Swift are **separate future projects** and are not implemented in Control.
+Date: 2026-12-15 (updated 2026-12-16). This summary covers the research documents in this folder. Facts come from their linked sources; opportunities, architecture choices and milestones are proposals unless marked as already verified in Control `0.3.2-alpha`. Lens and Swift are **separate future projects** and are not implemented in Control.
 
 - [Competitive landscape and integration research](2026-12-15-competitive-landscape.md)
 - [Lens smart-glasses research](2026-12-15-lens-research.md)
@@ -83,6 +83,6 @@ Date: 2026-12-15 (updated 2026-12-16). This summary covers the research document
 
 ## Shared next steps for Control
 
-- Preserve `0.3.0-alpha` for owner manual testing; `0.3.1-alpha` is the current candidate. Complete the human checklist in [TESTING.md](../TESTING.md).
-- Do not add another major feature to Control from this research. Keep optional integration points documented and implement them only when a separate project exists and a verified API is available. The best non-overlap candidate from the 2026-12-16 follow-up is a local, read-only mod-folder health audit; it is deferred until owner feedback.
+- Preserve `0.3.1-alpha` and `0.3.0-alpha` for owner manual testing; `0.3.2-alpha` is the current candidate. Complete the human checklist in [TESTING.md](../TESTING.md).
+- Do not add another major feature to Control from this research. Keep optional integration points documented and implement them only when a separate project exists and a verified API is available. The best non-overlap candidate from the 2026-12-16 follow-up, a local read-only mod-folder health audit, is implemented in 0.3.2 as a bounded card inside Change Receipt; version-range evaluation and nested-jar scanning remain deferred.
 - Revisit these proposals only with new evidence: a real benchmark profile for Swift, explicit license/permission for any NoxPhone+ reuse, or a concrete user need for Pack X-Ray depth.

@@ -18,6 +18,7 @@ import com.google.gson.JsonParser;
 import com.gingewe.control.client.TextEntryGuard;
 import com.gingewe.control.config.ConfigStore;
 import com.gingewe.control.config.ControlConfig;
+import com.gingewe.control.health.ModHealthReport;
 import com.gingewe.control.input.InputScopeService;
 import com.gingewe.control.input.InputStage;
 import com.gingewe.control.input.InputTrace;
@@ -78,6 +79,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * Automated in-game integration test for Control, run by Fabric Client GameTest
@@ -1179,6 +1182,60 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		boolean resaved = context.computeOnClient(c -> control.changeReceipt().saveBaseline(c));
 		check("baseline can be saved again after malformed-file recovery", resaved && control.changeReceipt().hasBaseline()
 				&& control.changeReceipt().recoveryNotice() == null);
+
+		// Read-only mod folder health scan on the Change Receipt page.
+		Path modsDir = FabricLoader.getInstance().getGameDir().resolve("mods");
+		Path healthJarA = modsDir.resolve("control-health-a.jar");
+		Path healthJarB = modsDir.resolve("control-health-b.jar");
+		try {
+			try {
+				Files.createDirectories(modsDir);
+			} catch (IOException e) {
+				throw new AssertionError("Could not create test mods folder " + modsDir, e);
+			}
+			writeSyntheticModJar(healthJarA, "{\"schemaVersion\":1,\"id\":\"health-a\",\"name\":\"Health A\",\"version\":\"1.0.0\",\"environment\":\"server\",\"depends\":{\"health-missing\":\"*\"},\"mixins\":[\"health-a.mixins.json\"]}",
+					"assets/control_health/shared.txt");
+			writeSyntheticModJar(healthJarB, "{\"schemaVersion\":1,\"id\":\"health-a\",\"name\":\"Health A Duplicate\",\"version\":\"1.0.0\"}",
+					"assets/control_health/shared.txt");
+			ControlHomeScreen healthHome = openHome(context, ControlPage.RECEIPT);
+			context.waitTicks(2);
+			int scanX = intField(healthHome, "healthScanButtonX");
+			int scanY = intField(healthHome, "healthScanButtonY");
+			int scanW = intField(healthHome, "healthScanButtonW");
+			int scanH = intField(healthHome, "healthScanButtonH");
+			check("receipt page exposes a mod health scan button", scanW > 50 && scanH >= 16);
+			clickAt(context, scanX + scanW / 2.0, scanY + scanH / 2.0);
+			context.waitTicks(2);
+			ModHealthReport healthReport = (ModHealthReport) field(healthHome, "modHealthReport");
+			check("mod health scan produces a report", healthReport != null);
+			String healthText = healthReport == null ? "" : healthReport.toText();
+			check("mod health scan finds duplicate ids, missing dependencies and missing mixin files",
+					healthText.contains("Duplicate mod id") && healthText.contains("health-missing")
+							&& healthText.contains("health-a.mixins.json"));
+			check("mod health scan flags server-only mods and duplicate resources",
+					healthText.contains("Server-only mod") && healthText.contains("assets/control_health/shared.txt"));
+			check("mod health report is sanitized and contains no local paths",
+					healthText.contains("Control mod folder health report") && !healthText.contains(modsDir.toString())
+							&& !healthText.contains("Player0"));
+			int copyX = intField(healthHome, "healthCopyButtonX");
+			int copyY = intField(healthHome, "healthCopyButtonY");
+			int copyW = intField(healthHome, "healthCopyButtonW");
+			int copyH = intField(healthHome, "healthCopyButtonH");
+			check("receipt page exposes a health report copy button", copyW > 50 && copyH >= 16);
+			clickAt(context, copyX + copyW / 2.0, copyY + copyH / 2.0);
+			context.waitTicks(2);
+			String copiedHealth = context.computeOnClient(c -> c.keyboardHandler.getClipboard());
+			check("health report copy puts the sanitized report on the clipboard",
+					copiedHealth.contains("Control mod folder health report") && copiedHealth.contains("health-a")
+							&& !copiedHealth.contains(modsDir.toString()));
+			scrollHomeToBottom(context, 5);
+			screenshot(context, "12d-home-receipt-health");
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitFor(c -> c.screen == null);
+		} finally {
+			deleteQuietly(healthJarA);
+			deleteQuietly(healthJarB);
+		}
 	}
 
 	private void captureLayoutVariants(ClientGameTestContext context) {
@@ -1882,6 +1939,27 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			Files.writeString(path, text, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			throw new AssertionError("Could not write " + path, e);
+		}
+	}
+
+	private static void deleteQuietly(Path path) {
+		try {
+			Files.deleteIfExists(path);
+		} catch (IOException ignored) {
+			// Best-effort cleanup of synthetic test jars.
+		}
+	}
+
+	private static void writeSyntheticModJar(Path path, String fabricJson, String resourcePath) {
+		try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(path))) {
+			out.putNextEntry(new ZipEntry("fabric.mod.json"));
+			out.write(fabricJson.getBytes(StandardCharsets.UTF_8));
+			out.closeEntry();
+			out.putNextEntry(new ZipEntry(resourcePath));
+			out.write(new byte[] {1, 2, 3});
+			out.closeEntry();
+		} catch (IOException e) {
+			throw new AssertionError("Could not write synthetic mod jar " + path, e);
 		}
 	}
 

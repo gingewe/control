@@ -9,7 +9,7 @@ public enum ControlPage {
 	QUICK_ACTIONS("Quick Actions", "Search actions and settings"),
 	PACK_XRAY("Pack X-Ray", "Targeted block resources"),
 	PERFORMANCE("Performance Lab", "Frame, tick and memory stats"),
-	RECEIPT("Change Receipt", "Mods and settings vs baseline"),
+	RECEIPT("Change Receipt", "Mods, folder health and baseline"),
 	SETTINGS("Settings", "Hotkeys, accent and config"),
 	ABOUT("About", "Version, renderer and components");
 
@@ -34,21 +34,18 @@ public enum ControlPage {
 			return OVERVIEW;
 		}
 		String normalized = key.trim().toLowerCase(Locale.ROOT).replace('-', '_');
+		if (normalized.equals("actions")) {
+			return QUICK_ACTIONS;
+		}
+		if (normalized.equals("xray") || normalized.equals("packxray")) {
+			return PACK_XRAY;
+		}
+		if (normalized.equals("perf")) {
+			return PERFORMANCE;
+		}
 		for (ControlPage page : values()) {
 			if (page.name().toLowerCase(Locale.ROOT).equals(normalized)) {
 				return page;
-			}
-			 if (normalized.equals("actions")) {
-				return QUICK_ACTIONS;
-			}
-			if (normalized.equals("xray")) {
-				return PACK_XRAY;
-			}
-			if (normalized.equals("packxray")) {
-				return PACK_XRAY;
-			}
-			if (normalized.equals("perf")) {
-				return PERFORMANCE;
 			}
 		}
 		return OVERVIEW;

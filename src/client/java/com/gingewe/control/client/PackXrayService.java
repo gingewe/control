@@ -35,6 +35,7 @@ import java.util.Optional;
 public final class PackXrayService {
 	private static final int MAX_TEXTURES = 4;
 	private static final int MAX_CACHE = 64;
+	private static final int MAX_JSON_CHARS = 1024 * 1024;
 	private static ResourceManager cachedManager;
 	private static final Map<Identifier, BlockReport> BLOCK_CACHE = new HashMap<>();
 	private static int cacheGeneration;
@@ -241,7 +242,16 @@ public final class PackXrayService {
 			return null;
 		}
 		try (BufferedReader reader = winning.get().openAsReader()) {
-			JsonElement root = JsonParser.parseReader(reader);
+			StringBuilder text = new StringBuilder();
+			char[] buffer = new char[4096];
+			int read;
+			while ((read = reader.read(buffer)) != -1) {
+				if (text.length() + read > MAX_JSON_CHARS) {
+					return null;
+				}
+				text.append(buffer, 0, read);
+			}
+			JsonElement root = JsonParser.parseString(text.toString());
 			return root != null && root.isJsonObject() ? root.getAsJsonObject() : null;
 		} catch (IOException | RuntimeException e) {
 			return null;
