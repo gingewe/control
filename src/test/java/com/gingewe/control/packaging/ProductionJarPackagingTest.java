@@ -99,8 +99,8 @@ class ProductionJarPackagingTest {
 					}
 				}
 			}
-			assertTrue(mixinClassCount >= 3,
-					"expected at least the 3 Control mixin classes, found " + mixinClassCount);
+			assertTrue(mixinClassCount >= 4,
+					"expected at least the 4 Control mixin classes, found " + mixinClassCount);
 			assertTrue(entries.contains("control.client.mixins.json"), "client mixin config missing from production JAR");
 		}
 	}
@@ -112,6 +112,7 @@ class ProductionJarPackagingTest {
 			Set<String> entries = entryNames(zip);
 			List<String> sources = entries.stream().filter(name -> name.endsWith(".java")).toList();
 			assertTrue(sources.isEmpty(), "production JAR must not contain source files: " + sources);
+			assertTrue(entries.contains("com/gingewe/control/client/mixin/GameRendererMixin.class"));
 			assertTrue(entries.contains("com/gingewe/control/client/mixin/KeyboardHandlerMixin.class"));
 			assertTrue(entries.contains("com/gingewe/control/client/mixin/KeyboardInputMixin.class"));
 			assertTrue(entries.contains("com/gingewe/control/client/mixin/KeyMappingMixin.class"));

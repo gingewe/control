@@ -1,8 +1,8 @@
 # Backlog
 
-## Current status (0.2.1-alpha)
+## Current status (0.3.0-alpha)
 
-Automated verification is in place: **71 unit tests**, **333 clean Fabric Client GameTest checks** and **345 compatibility checks** (Sodium, Iris, ImmediatelyFast, Mod Menu) pass; 46/48 screenshots are in local `artifacts/phase4/` (reviewed at 640x360, 854x480 and 1280x720 with scales 1/2/auto, plus scrolled pages). Isolated production startup verified `control-0.2.1-alpha.jar` clean (49 mods) and with the full OneClient 1.21.11 mod set (408 loaded mods, including Hotwire and OneConfig). Input Scope stays experimental and disabled by default; Performance Lab is opt-in and disabled by default.
+Automated verification is in place: **75 unit tests**, **368 clean Fabric Client GameTest checks** and **380 compatibility checks** (Sodium, Iris, ImmediatelyFast, Mod Menu) pass; 49/51 screenshots are in local `artifacts/phase4/` (reviewed at 640x360, 854x480 and 1280x720 with scales 1/2/auto, plus scrolled pages). Isolated production startup verified `control-0.3.0-alpha.jar` in the isolated clean and full OneClient 1.21.11 mod sets (see `TESTING.md`). Input Scope stays experimental and disabled by default; Performance Lab is opt-in and disabled by default. Owner OneClient Vulkan/Polydium visual check with the new JAR remains open.
 
 ## Manual follow-ups remaining
 
@@ -27,7 +27,7 @@ Automated verification is in place: **71 unit tests**, **333 clean Fabric Client
 - Hotkey rebinding now captures mouse buttons in Settings and Inspector; `/control` remains the fallback if a key conflicts.
 - Existing `config/control.json` files keep stored hotkeys (including legacy H/O); new/default configs use F10; a custom binding in vanilla `options.txt` wins at startup.
 - Pack X-Ray resolves blockstate variants, model parent chains and texture variables conservatively; multipart/weighted selection shows one representative part/model with notes. It does not show atlas stitching, animated `.mcmeta` frames, shader overrides or rendered output. Previews are bounded to 4 MB / 512 px with a PNG header check.
-- Performance Lab stats are local observations only; no benchmarks or speedups are claimed. Sampling runs only while the module is enabled; frame samples come from the HUD render callback and paused/menu time is skipped.
+- Performance Lab stats are local observations only; no benchmarks or speedups are claimed. Sampling runs only while the module is enabled; frame samples come from `GameRendererMixin` at `GameRenderer.render` HEAD and paused/menu time is skipped (wall-clock elapsed time is reported separately). Live cards/graph intentionally show only the bounded 600-frame/200-tick window; benchmark sessions hold whole-recording stats via a bounded accumulator. No GPU/server-tick/per-mod timing.
 - Change Receipt compares supported client options and installed mod metadata only; it does not diagnose crash causes or modify mods/settings.
 - About shows Launcher and Modpack as Unknown because Fabric does not expose reliable metadata; no assumed `oneclient` mod id.
 - Compatibility caution notes are research-based and version-dependent; VulkanMod/Polydium were not runtime-tested.

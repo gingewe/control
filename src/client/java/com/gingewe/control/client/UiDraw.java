@@ -2,6 +2,7 @@ package com.gingewe.control.client;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,26 +12,27 @@ import java.util.List;
  * Draws only simple fills and text so shader packs and render mods stay compatible.
  */
 public final class UiDraw {
-	public static final int BG_TOP = 0xFF090D14;
-	public static final int BG_BOTTOM = 0xFF101826;
-	public static final int SIDEBAR = 0xFF0C121C;
-	public static final int PANEL = 0xFF121B29;
-	public static final int PANEL_ALT = 0xFF1A2638;
-	public static final int BORDER = 0xFF223149;
-	public static final int ACCENT = 0xFF5B8CFF;
-	public static final int ACCENT_DIM = 0xFF243A63;
-	public static final int ACCENT_TEXT = 0xFFA9C4FF;
-	public static final int TEXT = 0xFFE8EEF8;
-	public static final int MUTED = 0xFF8E9BB1;
-	public static final int FAINT = 0xFF5E6B80;
-	public static final int SUCCESS = 0xFF4CC38A;
-	public static final int WARN = 0xFFE6B450;
-	public static final int DANGER = 0xFFE06C75;
-	public static final int BUTTON = 0xFF223149;
-	public static final int BUTTON_HOVER = 0xFF2D3F5C;
+	public static final int BG_TOP = 0xFF0D0E10;
+	public static final int BG_BOTTOM = 0xFF15171A;
+	public static final int SIDEBAR = 0xFF121316;
+	public static final int PANEL = 0xFF181A1D;
+	public static final int PANEL_ALT = 0xFF202226;
+	public static final int INPUT = 0xFF121316;
+	public static final int BORDER = 0xFF292C31;
+	public static final int ACCENT = 0xFF6C8CFF;
+	public static final int ACCENT_DIM = 0xFF252B3B;
+	public static final int ACCENT_TEXT = 0xFFB5C5FF;
+	public static final int TEXT = 0xFFF2F3F5;
+	public static final int MUTED = 0xFFA5A9B3;
+	public static final int FAINT = 0xFF70747E;
+	public static final int SUCCESS = 0xFF56C596;
+	public static final int WARN = 0xFFE7B45C;
+	public static final int DANGER = 0xFFE07078;
+	public static final int BUTTON = 0xFF23262B;
+	public static final int BUTTON_HOVER = 0xFF2F333A;
 
 	public enum Icon {
-		OVERVIEW, MODULES, INSPECTOR, COMMAND, CUBE, PULSE, RECEIPT, GEAR, INFO
+		OVERVIEW, MODULES, INSPECTOR, COMMAND, CUBE, PULSE, RECEIPT, GEAR, INFO, SEARCH, POWER, PLAY, STOP
 	}
 
 	private UiDraw() {
@@ -58,6 +60,12 @@ public final class UiDraw {
 		}
 		rounded(g, x, y, w, h, border);
 		rounded(g, x + 1, y + 1, w - 2, h - 2, fill);
+	}
+
+	/** Card header with a small accent marker for hierarchy without extra text. */
+	public static void cardTitle(GuiGraphics g, Font font, String text, int x, int y, int accent) {
+		g.fill(x, y + 1, x + 2, y + 8, accent);
+		g.drawString(font, text, x + 6, y, accent, false);
 	}
 
 	public static String ellipsize(Font font, String text, int maxWidth) {
@@ -119,7 +127,7 @@ public final class UiDraw {
 	}
 
 	public static int badgeWidth(Font font, String text) {
-		return font.width(text) + 7;
+		return font.width(text) + 8;
 	}
 
 	public static void badge(GuiGraphics g, Font font, String text, int x, int y, int textColor, int background) {
@@ -128,7 +136,7 @@ public final class UiDraw {
 		}
 		int w = badgeWidth(font, text);
 		rounded(g, x, y, w, 11, background);
-		g.drawString(font, text, x + 3, y + 2, textColor, false);
+		g.drawString(font, text, x + 4, y + 2, textColor, false);
 	}
 
 	public static void bar(GuiGraphics g, int x, int y, int w, int h, double fraction, int track, int fill) {
@@ -140,6 +148,20 @@ public final class UiDraw {
 		if (filled > 0) {
 			rounded(g, x, y, Math.max(Math.min(filled, w), Math.min(w, 3)), h, fill);
 		}
+	}
+
+	/**
+	 * Draws a full texture preview into the given rectangle.
+	 *
+	 * GuiGraphics.blit(Identifier, int, int, int, int, float, float, float, float)
+	 * takes (u0, u1, v0, v1) on 1.21.11, not (u0, v0, u1, v1). Passing
+	 * 0, 0, 1, 1 sampled a zero-width UV column and showed a solid color.
+	 */
+	public static void preview(GuiGraphics g, Identifier textureId, int x, int y, int w, int h) {
+		if (textureId == null || w <= 0 || h <= 0) {
+			return;
+		}
+		g.blit(textureId, x, y, x + w, y + h, 0.0F, 1.0F, 0.0F, 1.0F);
 	}
 
 	/** Original code-drawn 9x9 icon masks. */
@@ -223,6 +245,37 @@ public final class UiDraw {
 				px(g, x, y, u, 3, 8, 3, 1, color);
 				px(g, x, y, u, 4, 2, 1, 1, color);
 				px(g, x, y, u, 4, 4, 1, 4, color);
+			}
+			case SEARCH -> {
+				px(g, x, y, u, 2, 0, 4, 1, color);
+				px(g, x, y, u, 1, 1, 1, 1, color);
+				px(g, x, y, u, 6, 1, 1, 1, color);
+				px(g, x, y, u, 0, 2, 1, 3, color);
+				px(g, x, y, u, 7, 2, 1, 3, color);
+				px(g, x, y, u, 1, 5, 1, 1, color);
+				px(g, x, y, u, 6, 5, 1, 1, color);
+				px(g, x, y, u, 2, 6, 3, 1, color);
+				px(g, x, y, u, 6, 6, 2, 1, color);
+				px(g, x, y, u, 7, 7, 2, 2, color);
+			}
+			case POWER -> {
+				px(g, x, y, u, 4, 0, 1, 4, color);
+				px(g, x, y, u, 1, 2, 1, 2, color);
+				px(g, x, y, u, 7, 2, 1, 2, color);
+				px(g, x, y, u, 1, 4, 2, 3, color);
+				px(g, x, y, u, 6, 4, 2, 3, color);
+				px(g, x, y, u, 2, 7, 5, 1, color);
+				px(g, x, y, u, 3, 2, 1, 1, color);
+				px(g, x, y, u, 5, 2, 1, 1, color);
+			}
+			case PLAY -> {
+				px(g, x, y, u, 2, 1, 1, 7, color);
+				px(g, x, y, u, 3, 2, 1, 5, color);
+				px(g, x, y, u, 4, 3, 1, 3, color);
+				px(g, x, y, u, 5, 4, 1, 1, color);
+			}
+			case STOP -> {
+				px(g, x, y, u, 2, 2, 5, 5, color);
 			}
 		}
 	}

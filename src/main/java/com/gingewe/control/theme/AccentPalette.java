@@ -4,13 +4,14 @@ import java.util.Locale;
 
 /**
  * Selectable accent colors for Control's own interface. Pure Java so it is testable.
+ * Accent dim colors are graphite-tinted so selected rows stay calm on the dark theme.
  */
 public enum AccentPalette {
-	BLUE("blue", "Blue", 0xFF5B8CFF, 0xFF243A63, 0xFFA9C4FF),
-	VIOLET("violet", "Violet", 0xFF9A7BFF, 0xFF352A63, 0xFFD0C2FF),
-	TEAL("teal", "Teal", 0xFF3EC7B4, 0xFF1E4A46, 0xFFA8EFE6),
-	AMBER("amber", "Amber", 0xFFE5AE4B, 0xFF4D3B1C, 0xFFF4D9A4),
-	ROSE("rose", "Rose", 0xFFE67AA2, 0xFF4F2939, 0xFFF5BFD3);
+	BLUE("blue", "Blue", 0xFF6C8CFF, 0xFF252B3B, 0xFFB5C5FF),
+	VIOLET("violet", "Violet", 0xFFA48CFF, 0xFF2C283D, 0xFFD5CAFF),
+	TEAL("teal", "Teal", 0xFF45CBB8, 0xFF1E3130, 0xFFA9EFE6),
+	AMBER("amber", "Amber", 0xFFE8B45A, 0xFF362F21, 0xFFF4D9A4),
+	ROSE("rose", "Rose", 0xFFEA86AB, 0xFF382731, 0xFFF5BFD3);
 
 	public static final String DEFAULT_KEY = "blue";
 

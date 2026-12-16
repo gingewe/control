@@ -6,11 +6,11 @@ import com.gingewe.control.client.ControlPage;
 import com.gingewe.control.client.EnvironmentInfo;
 import com.gingewe.control.client.PackXrayService;
 import com.gingewe.control.client.PackXrayTextureCache;
+import com.gingewe.control.client.PerformanceLabService;
 import com.gingewe.control.client.HotkeyKind;
 import com.gingewe.control.client.KeybindCollector;
 import com.gingewe.control.client.KeybindOriginResolver;
 import com.gingewe.control.client.ModMenuIntegration;
-import com.gingewe.control.client.PackXrayService;
 import com.gingewe.control.client.ScreenInspector;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -54,6 +54,8 @@ import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.client.gui.screens.options.controls.ControlsScreen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.PackRepository;
@@ -62,8 +64,11 @@ import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import javax.imageio.ImageIO;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -369,16 +374,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 
 	private String enableCustomOverridePack(ClientGameTestContext context) {
 		Path packDir = context.computeOnClient(c -> c.getResourcePackDirectory()).resolve(OVERRIDE_PACK_DIR);
-		byte[] stonePng = context.computeOnClient(c -> {
-			Resource resource = c.getResourceManager()
-					.getResource(Identifier.fromNamespaceAndPath("minecraft", "textures/block/stone.png"))
-					.orElseThrow();
-			try (InputStream in = resource.open()) {
-				return in.readAllBytes();
-			} catch (IOException e) {
-				throw new RuntimeException(e);
-			}
-		});
+		byte[] overridePng = fourColorPng();
 		try {
 			Files.createDirectories(packDir.resolve("assets/minecraft/blockstates"));
 			Files.createDirectories(packDir.resolve("assets/minecraft/models/block"));
@@ -395,7 +391,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			String model = "{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"minecraft:block/control_override\"}}";
 			Files.writeString(packDir.resolve("assets/minecraft/models/block/stone.json"), model, StandardCharsets.UTF_8);
 			Files.writeString(packDir.resolve("assets/minecraft/models/block/grass_block.json"), model, StandardCharsets.UTF_8);
-			Files.write(packDir.resolve("assets/minecraft/textures/block/control_override.png"), stonePng);
+			Files.write(packDir.resolve("assets/minecraft/textures/block/control_override.png"), overridePng);
 		} catch (IOException e) {
 			throw new AssertionError("Could not write the isolated test resource pack", e);
 		}
@@ -554,9 +550,13 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("Pack X-Ray page selects a default texture tab", field(xray, "xraySelectedTexture") != null);
 		Object preview = field(xray, "xrayPreview");
 		check("Pack X-Ray page loads a texture preview", preview instanceof PackXrayTextureCache.Preview image && image.ok());
+		check("Pack X-Ray preview decodes the override texture dimensions", preview instanceof PackXrayTextureCache.Preview image
+				&& image.width() == 16 && image.height() == 16
+				&& "control".equals(image.textureId().getNamespace()));
 		screenshot(context, "05b-home-pack-xray-target");
 		scrollHomeToBottom(context, 90);
-		screenshot(context, "05c-home-pack-xray-override-details");
+		Path detailsShot = screenshot(context, "05c-home-pack-xray-override-details");
+		checkPreviewRenderedPixels(context, xray, detailsShot);
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
 		context.runOnClient(c -> {
@@ -576,13 +576,24 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("Control hotkey opens Control Home in gameplay", open instanceof ControlHomeScreen);
 		ControlHomeScreen home = (ControlHomeScreen) open;
 		checkEquals("Control Home opens on Overview", ControlPage.OVERVIEW, pageOf(home));
-		check("Overview search box is focused by default", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
+		check("Overview search box is not focused on open", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == null));
+		check("Overview search field has a clickable region", intField(home, "searchFieldW") > 40 && intField(home, "searchFieldH") >= 18);
 		check("Input Scope does not arm while Control Home is open", !scope.isArmed());
 		screenshot(context, "01-home-overview-default");
+
+		int sfx = intField(home, "searchFieldX");
+		int sfy = intField(home, "searchFieldY");
+		int sfw = intField(home, "searchFieldW");
+		int sfh = intField(home, "searchFieldH");
+		clickAt(context, sfx + sfw / 2.0, sfy + sfh / 2.0);
+		check("clicking the search field focuses the search box", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
+		clickAt(context, sfx + 2, sfy + 60);
+		check("clicking an unrelated area blurs the search box", context.computeOnClient(c -> c.screen.getFocused() == null));
 
 		context.getInput().typeChars("insp");
 		context.waitTicks(2);
 		checkEquals("typed global search text appears in the search box", "insp", searchBoxValue(context));
+		check("typing auto-focuses the search box for keyboard input", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
 		check("global search shows Inspector results", !listField(screen(context), "overviewResults").isEmpty());
 		for (int i = 0; i < 4; i++) {
 			context.getInput().pressKey(KEY_BACKSPACE);
@@ -599,8 +610,15 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(KEY_RIGHT);
 		context.waitTicks(2);
 		checkEquals("Right arrow switches from Overview to Modules", ControlPage.MODULES, pageOf((ControlHomeScreen) screen(context)));
-		check("Modules search box is focused on page switch", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
+		check("Modules search box is not focused on page switch", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == null));
 		screenshot(context, "02-home-modules-default");
+
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		check("Tab focuses the search box on Modules", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		check("Tab toggles focus off the search box again", context.computeOnClient(c -> c.screen.getFocused() == null));
 
 		context.getInput().typeChars("insp");
 		context.waitTicks(2);
@@ -615,6 +633,14 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		checkEquals("backspace clears the search text", "", searchBoxValue(context));
 		check("clearing search restores all six modules", listField(screen(context), "visibleModules").size() == 6);
 
+		ControlHomeScreen modulesHome = (ControlHomeScreen) screen(context);
+		clickAt(context, intField(modulesHome, "moduleRow0X") + 24, intField(modulesHome, "moduleRow0Y") + intField(modulesHome, "moduleRow0H") / 2.0);
+		check("clicking a module row blurs search instead of keeping it focused", context.computeOnClient(c -> c.screen.getFocused() == null));
+		checkEquals("clicking the module row selects it", 0, field(screen(context), "selectedIndex"));
+
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		check("Tab focuses the search box after a row click", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
 		context.getInput().pressKey(KEY_TAB);
 		context.waitTicks(1);
 		check("Tab moves focus off the search box on Modules", context.computeOnClient(c -> c.screen.getFocused() == null));
@@ -640,8 +666,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(KEY_RIGHT);
 		context.waitTicks(2);
 		checkEquals("Right arrow switches to Inspector page", ControlPage.INSPECTOR, pageOf((ControlHomeScreen) screen(context)));
-		context.getInput().pressKey(KEY_TAB);
-		context.waitTicks(1);
+		check("Inspector search box is not focused on page switch", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == null));
 		context.getInput().pressKey(KEY_LEFT);
 		context.waitTicks(2);
 		checkEquals("Left arrow switches back to Modules when search is not focused", ControlPage.MODULES, pageOf((ControlHomeScreen) screen(context)));
@@ -823,10 +848,18 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				!control.config().quickActionsEnabled && !ConfigStore.load(control.configPath()).config().quickActionsEnabled);
 		ControlHomeScreen disabledHome = openHome(context, ControlPage.QUICK_ACTIONS);
 		check("disabled Quick Actions palette is empty", listField(disabledHome, "paletteResults").isEmpty());
+		check("disabled Quick Actions page exposes a direct enable control",
+				intField(disabledHome, "disabledButtonW") > 50 && intField(disabledHome, "disabledButtonH") >= 16);
 		screenshot(context, "08-home-quick-actions-disabled");
-		context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().quickActionsModule(), true));
-		check("Quick Actions re-enable is saved",
-				control.config().quickActionsEnabled && ConfigStore.load(control.configPath()).config().quickActionsEnabled);
+		int enableX = intField(disabledHome, "disabledButtonX");
+		int enableY = intField(disabledHome, "disabledButtonY");
+		int enableW = intField(disabledHome, "disabledButtonW");
+		int enableH = intField(disabledHome, "disabledButtonH");
+		clickAt(context, enableX + enableW / 2.0, enableY + enableH / 2.0);
+		context.waitTicks(2);
+		check("Quick Actions direct enable control re-enables the module",
+				control.quickActionsModule().isEnabled() && control.config().quickActionsEnabled
+						&& ConfigStore.load(control.configPath()).config().quickActionsEnabled);
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
 
@@ -919,10 +952,21 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 	}
 
 	private void checkPerformanceAndReceipt(ClientGameTestContext context, ControlClient control) {
-		context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().performanceLabModule(), true));
-		check("Performance Lab enable activates opt-in sampling",
+		ControlHomeScreen disabledPerf = openHome(context, ControlPage.PERFORMANCE);
+		check("disabled Performance Lab page exposes a direct enable control",
+				intField(disabledPerf, "disabledButtonW") > 50 && intField(disabledPerf, "disabledButtonH") >= 16);
+		screenshot(context, "11d-home-performance-disabled");
+		int enableX = intField(disabledPerf, "disabledButtonX");
+		int enableY = intField(disabledPerf, "disabledButtonY");
+		int enableW = intField(disabledPerf, "disabledButtonW");
+		int enableH = intField(disabledPerf, "disabledButtonH");
+		clickAt(context, enableX + enableW / 2.0, enableY + enableH / 2.0);
+		context.waitTicks(2);
+		check("Performance Lab direct enable control activates opt-in sampling",
 				control.performanceLabModule().isEnabled() && control.config().performanceLabEnabled && control.performanceLab().isActive());
 		check("Performance Lab enable is saved", ConfigStore.load(control.configPath()).config().performanceLabEnabled);
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
 		context.waitTicks(25);
 		check("Performance Lab samples frames while enabled", control.performanceLab().frameSampleCount() > 0);
 		check("Performance Lab samples client ticks", control.performanceLab().tickStats().samples() > 0);
@@ -943,11 +987,43 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitTicks(15);
 		context.runOnClient(c -> control.performanceLab().stopSession());
 		context.runOnClient(c -> control.performanceLab().startSession("GameTest B"));
-		context.waitTicks(15);
+		context.waitTicks(8);
+		long samplesBeforePause = control.performanceLab().recordingSampleCount();
+		check("recording tracks full-session samples", samplesBeforePause > 0);
+		ControlHomeScreen perfRecording = openHome(context, ControlPage.PERFORMANCE);
+		context.waitTicks(6);
+		check("recording is marked paused while a screen is open", control.performanceLab().isPaused());
+		check("paused recording does not add frame samples", control.performanceLab().recordingSampleCount() == samplesBeforePause);
+		check("recording elapsed time continues while active time pauses",
+				control.performanceLab().recordingElapsedSeconds() > control.performanceLab().recordingActiveSeconds());
+		check("Performance page reports live recording and pause state",
+				Boolean.TRUE.equals(field(perfRecording, "perfRecording")) && Boolean.TRUE.equals(field(perfRecording, "perfRecordingPaused")));
+		String recordingStatus = String.valueOf(field(perfRecording, "perfRecordingStatus"));
+		check("Performance page reports recorded frames and duration",
+				recordingStatus.contains("frames") && recordingStatus.contains("s")
+						&& String.valueOf(field(perfRecording, "perfRecordingPausedNote")).contains("Paused"));
+		scrollHomeToBottom(context, 20);
+		screenshot(context, "11c-home-performance-recording-paused");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		context.waitTicks(8);
+		check("recording resumes after closing Control", !control.performanceLab().isPaused()
+				&& control.performanceLab().recordingSampleCount() > samplesBeforePause);
+		context.waitFor(c -> ControlClient.get().performanceLab().recordingSampleCount() > PerformanceLabService.FRAME_CAPACITY, 500);
+		long samplesBeforeStop = control.performanceLab().recordingSampleCount();
+		check("full recording exceeds the bounded live frame window", samplesBeforeStop > PerformanceLabService.FRAME_CAPACITY);
+		check("live frame window stays bounded during a long recording",
+				control.performanceLab().frameSampleCount() <= PerformanceLabService.FRAME_CAPACITY);
 		context.runOnClient(c -> control.performanceLab().stopSession());
 		check("manual benchmark sessions are saved in memory", control.performanceLab().sessions().size() == 2);
 		check("benchmark sessions record window seconds and spike rate fields",
 				control.performanceLab().sessions().stream().allMatch(session -> session.windowSeconds > 0.0));
+		var fullSession = control.performanceLab().sessions().get(1);
+		check("saved session statistics cover the entire recording, not just the live window",
+				fullSession.samples > PerformanceLabService.FRAME_CAPACITY && fullSession.samples <= samplesBeforeStop
+						&& fullSession.samples >= samplesBeforeStop - 2);
+		check("saved session reports accurate elapsed and active duration",
+				fullSession.elapsedSeconds > fullSession.windowSeconds && fullSession.windowSeconds > 0.5);
 		check("benchmark sessions are saved locally", Files.exists(FabricLoader.getInstance().getConfigDir().resolve("control-benchmarks.json")));
 		ControlHomeScreen perf = openHome(context, ControlPage.PERFORMANCE);
 		check("Performance page lists saved sessions", listField(perf, "perfSessionRows").size() == 2);
@@ -956,10 +1032,12 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("Performance environment notes match installed renderer mods",
 				!listField(perf, "environmentNotes").isEmpty() == expectedCompatNotes);
 		screenshot(context, "11-home-performance");
-		scrollHomeToBottom(context, 18);
+		scrollHomeToBottom(context, 38);
 		screenshot(context, "11a-home-performance-comparison");
-		scrollHomeToBottom(context, 90);
+		scrollHomeToBottom(context, 6);
 		screenshot(context, "11b-home-performance-sessions");
+		scrollHomeToBottom(context, 90);
+		screenshot(context, "11e-home-performance-environment");
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
 		boolean diagnosticsRan = context.computeOnClient(c -> ControlClient.get().actions().run("control.copy_perf_diagnostics"));
@@ -1491,11 +1569,12 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		return home;
 	}
 
-	private static void screenshot(ClientGameTestContext context, String name) {
+	private static Path screenshot(ClientGameTestContext context, String name) {
 		Path saved = context.takeScreenshot(TestScreenshotOptions.of(name)
 				.disableCounterPrefix()
 				.withDestinationDir(screenshotDirectory()));
 		LOGGER.info("SCREENSHOT {}", saved.toAbsolutePath());
+		return saved;
 	}
 
 	private static Path screenshotDirectory() {
@@ -1509,6 +1588,90 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				|| FabricLoader.getInstance().isModLoaded("immediatelyfast")
 				|| FabricLoader.getInstance().isModLoaded("modmenu");
 		return root.resolve("artifacts").resolve("phase4").resolve(compatRun ? "compat-screenshots" : "screenshots");
+	}
+
+	private static void clickAt(ClientGameTestContext context, double x, double y) {
+		context.runOnClient(c -> {
+			if (c.screen != null) {
+				c.screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(0, 0)), false);
+			}
+		});
+		context.waitTicks(1);
+	}
+
+	private static int intField(Object target, String name) {
+		return ((Number) field(target, name)).intValue();
+	}
+
+	private static byte[] fourColorPng() {
+		BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		int[] colors = {0xFFFF3B30, 0xFF34C759, 0xFF0A84FF, 0xFFFFD60A};
+		for (int y = 0; y < 16; y++) {
+			for (int x = 0; x < 16; x++) {
+				int index = (y >= 8 ? 2 : 0) + (x >= 8 ? 1 : 0);
+				image.setRGB(x, y, colors[index]);
+			}
+		}
+		try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+			ImageIO.write(image, "png", out);
+			return out.toByteArray();
+		} catch (IOException e) {
+			throw new AssertionError("Could not create the four-color test texture", e);
+		}
+	}
+
+	private static void checkPreviewRenderedPixels(ClientGameTestContext context, ControlHomeScreen home, Path screenshotPath) {
+		int boxX = intField(home, "xrayPreviewBoxX");
+		int boxY = intField(home, "xrayPreviewBoxY");
+		int boxW = intField(home, "xrayPreviewBoxW");
+		int boxH = intField(home, "xrayPreviewBoxH");
+		int clipTop = intField(home, "bodyClipTop");
+		int clipBottom = intField(home, "bodyClipBottom");
+		check("Pack X-Ray preview box is visible in the content area",
+				boxW >= 30 && boxH >= 30 && boxX >= 0 && boxY >= clipTop && boxY + boxH <= clipBottom);
+		int guiW = context.computeOnClient(c -> c.screen.width);
+		int guiH = context.computeOnClient(c -> c.screen.height);
+		BufferedImage shot;
+		try {
+			shot = ImageIO.read(screenshotPath.toFile());
+		} catch (IOException e) {
+			throw new AssertionError("Could not read Pack X-Ray screenshot " + screenshotPath, e);
+		}
+		check("Pack X-Ray screenshot is readable", shot != null && shot.getWidth() > 0 && shot.getHeight() > 0);
+		double scaleX = shot.getWidth() / (double) guiW;
+		double scaleY = shot.getHeight() / (double) guiH;
+		int[][] centers = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
+		int[][] expected = {{255, 59, 48}, {52, 199, 89}, {10, 132, 255}, {255, 214, 10}};
+		String[] labels = {"top-left red", "top-right green", "bottom-left blue", "bottom-right yellow"};
+		java.util.Set<Integer> quantized = new java.util.HashSet<>();
+		for (int i = 0; i < centers.length; i++) {
+			double fx = centers[i][0] == 0 ? 0.25 : 0.75;
+			double fy = centers[i][1] == 0 ? 0.25 : 0.75;
+			int px = (int) Math.round((boxX + boxW * fx) * scaleX);
+			int py = (int) Math.round((boxY + boxH * fy) * scaleY);
+			int r = 0;
+			int g = 0;
+			int b = 0;
+			int samples = 0;
+			for (int dy = -1; dy <= 1; dy++) {
+				for (int dx = -1; dx <= 1; dx++) {
+					int sx = Math.max(0, Math.min(shot.getWidth() - 1, px + dx));
+					int sy = Math.max(0, Math.min(shot.getHeight() - 1, py + dy));
+					int rgb = shot.getRGB(sx, sy);
+					r += (rgb >> 16) & 0xFF;
+					g += (rgb >> 8) & 0xFF;
+					b += rgb & 0xFF;
+					samples++;
+				}
+			}
+			r /= samples;
+			g /= samples;
+			b /= samples;
+			check("Pack X-Ray preview renders " + labels[i] + " pixels at " + px + "," + py + " (rgb " + r + "," + g + "," + b + ")",
+					Math.abs(r - expected[i][0]) <= 30 && Math.abs(g - expected[i][1]) <= 30 && Math.abs(b - expected[i][2]) <= 30);
+			quantized.add(((r / 32) << 16) | ((g / 32) << 8) | (b / 32));
+		}
+		check("Pack X-Ray preview screenshot has four distinct rendered colors", quantized.size() == 4);
 	}
 
 	private static void check(String name, boolean condition) {

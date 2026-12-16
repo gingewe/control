@@ -12,7 +12,7 @@ src/main/java/com/gingewe/control/     Pure Java logic (no Minecraft classes)
   input/     SupportedKey, InputStage, InputTrace, RouteStep, InputScopeService
   inspector/ KeybindEntry, KeybindConflict, ConflictKind, ConflictReport, KeybindInspector, KeybindOriginRules
   packxray/  ModelResolver (blockstate/model-chain/texture resolution)
-  perf/      SampleBuffer, FrameStats, TickStats, BenchmarkSession, BenchmarkComparison, SessionStore, PerformanceExport, EnvironmentCompatibility
+  perf/      SampleBuffer, SampleAccumulator, FrameStats, TickStats, BenchmarkSession, BenchmarkComparison, SessionStore, PerformanceExport, EnvironmentCompatibility
   receipt/   ModEntry, ClientBaseline, BaselineStore, ReceiptDiff
   actions/   ActionSpec, QuickActionRegistry
 
@@ -31,7 +31,7 @@ src/client/java/com/gingewe/control/client/   Minecraft/Fabric client integratio
   EnvironmentInfo        safe renderer/component/optimization-mod reporting, compatibility notes (launcher/modpack Unknown)
   PackXrayService        targeted block -> blockstate/model/texture candidates; cache + cacheGeneration()
   PackXrayTextureCache   bounded 24-entry LRU NativeImage/DynamicTexture preview cache (512 px max, PNG header check) with cleanup
-  PerformanceLabService  opt-in bounded sampling, sessions, snapshots, sanitized diagnostics
+  PerformanceLabService  opt-in bounded live sampling + bounded full-session accumulator, sessions, snapshots, sanitized diagnostics
   	ChangeReceiptService   baseline load/save and current capture
   ToggleableModule       ControlModule implementation backed by a listener
 
@@ -40,6 +40,7 @@ src/gametest/java/com/gingewe/control/gametest/
 src/gametest/resources/fabric.mod.json              test mod id control-test
 
 src/client/java/com/gingewe/control/client/mixin/
+  GameRendererMixin      observes GameRenderer.render(DeltaTracker, boolean) at HEAD for per-frame Performance Lab sampling
   KeyboardHandlerMixin   observes keyPress(long, int, KeyEvent) at HEAD
   KeyMappingMixin        observes KeyMapping.set(Key, boolean) at HEAD when down == true
   KeyboardInputMixin     observes KeyboardInput.tick() at HEAD (reads key.jump state)
@@ -54,11 +55,11 @@ src/test/java/com/gingewe/control/...              JUnit 6 tests for pure logic
 `ControlModule` holds id, name, description, experimental flag and enabled state. `setEnabled` calls `onEnabledChanged` only when the state actually changes. `ToggleableModule` forwards that callback to a listener.
 
 - Input Scope: listener calls `InputScopeService.setActive(enabled)`; disabling clears armed state and the last trace.
-- Performance Lab: opt-in (default disabled); enabling calls `PerformanceLabService.setActive(true)` which starts bounded sampling; disabling stops sampling and clears live buffers while keeping saved local sessions on disk. HUD/tick hooks call `onFrameSkipped()` / `onTickSkipped()` while a screen is open or not in gameplay so paused time is not recorded as a long frame/tick.
+- Performance Lab: opt-in (default disabled); enabling calls `PerformanceLabService.setActive(true)` which starts bounded sampling; disabling stops sampling and clears live buffers while keeping saved local sessions on disk. `GameRendererMixin` calls `ControlClient.onRenderFrame()` at the start of each rendered frame; tick hooks are still used for tick timing. While a screen is open or not in gameplay, `onFrameSkipped()` / `onTickSkipped()` drop stale timestamps and mark the recording paused so paused time is not recorded as a long frame/tick.
 - Change Receipt: passive; baseline/diff work runs only when its page or actions request it.
 - Inspector, Pack X-Ray, Quick Actions: passive flags checked by the UI.
 
-Disabled modules do no background work. The only always-on hooks are cheap volatile/boolean checks at the top of event handlers and mixins, plus the HUD element registration that returns immediately when Input Scope is inactive. The frame HUD sampler used by Performance Lab checks the module/service active flag before sampling.
+Disabled modules do no background work. The only always-on hooks are cheap volatile/boolean checks at the top of event handlers and mixins. The `GameRendererMixin` frame hook checks the Performance Lab active flag in `ControlClient.onRenderFrame()` before sampling; Input Scope's overlay renderer returns immediately when Input Scope is inactive.
 
 ## Input Scope
 
@@ -100,10 +101,11 @@ Bounds and privacy:
 
 Native `GuiGraphics` rendering only: no browser, Electron, PolyCompose or extra UI library.
 
-- Background: flat dark gradient; panels use a 3-step rounded corner helper (`UiDraw.rounded/card`); original code-drawn 9x9 icon masks and simple bars. No framebuffer passes, blur effects or continuous idle animations.
-- Sidebar: 9 pages with icons, version, `MC <version>` label and `F10 or /control` hint; nav item height fits all pages at small heights. Page switch underline uses a short 180 ms ease-out unless reduced motion is on.
-- Content header: title/subtitle, page index when search is hidden, and a native `EditBox` search field on searchable pages. Control draws its own placeholder whenever the search box is empty so it never leaves a blank field (muted color while focused).
-- Responsive layout at logical sizes down to 427x240 (854x480 scale 2 / 1280x720 auto scale 3) and 640x360 auto: two/one-column thresholds, compact module rows showing all six modules with short subtitles, dynamic card heights, bottom-up controls, ellipsized labels, visible page scrollbar and list scrollbars, footer hint scaling, compact Inspector route text at narrow widths.
+- Theme: original premium graphite/charcoal palette (`UiDraw`/`UiTheme`, `AccentPalette` keys `blue`/`violet`/`teal`/`amber`/`rose` and default `blue` preserved with graphite-compatible tints). Flat dark gradient background; panels use a 3-step rounded corner helper (`UiDraw.rounded/card/cardTitle`); original code-drawn 9x9 icon masks (including search, power, play, stop) and simple bars. No framebuffer passes, blur effects or continuous idle animations. The bottom shortcut strip, cramped sidebar footer and page counters were removed in 0.3.0.
+- Sidebar: 9 pages with icons, brand mark and version; nav item height fits all pages at small heights and labels shorten gracefully (`Receipt`, `Performance`, `Actions`) when narrow. Page switch underline uses a short 200 ms ease-out unless reduced motion is on.
+- Content header: title/subtitle and a native `EditBox` search field on searchable pages. Search never receives automatic focus on page open, page switch or unrelated/row clicks. Tab toggles focus; typing or backspace auto-focuses search for intentional keyboard input; clicking the field focuses it and clicking elsewhere blurs it. Control draws its own placeholder whenever the search box is empty with spacing for the icon and caret (muted while focused).
+- Disabled module pages (Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt) show an explanation card and a direct primary `Enable <Module>` button that enables and persists the module, refreshes its data and shows feedback.
+- Responsive layout at logical sizes down to 427x240 (854x480 scale 2 / 1280x720 auto scale 3) and 640x360 auto: two/one-column thresholds, compact module rows showing all six modules with short labels/subtitles where needed, dynamic card heights, bottom-up controls, ellipsized labels, visible page scrollbar and list scrollbars, compact Inspector route/title text at narrow widths.
 - Scrollable pages (Overview, Pack X-Ray, Performance Lab, Change Receipt, Settings, About) use `beginScroll`/`endScroll` with scissor and scrollbar; lists support mouse click, wheel, Up/Down, Enter activation and scroll-to-selection.
 - `ControlHomeScreen` rebuilds caches only on open, page switch, search change, toggle or rebind, not every frame; wrapped text/key-value heights use a bounded 160-entry access-order `wrapCache`, Pack X-Ray derived note/chain lines are cached per report/width, and renderer summary comes from the cached `RendererInfo`.
 - Rebinding captures the next key press in `keyPressed` or mouse button in `mouseClicked`, applies it to the matching `KeyMapping` (`key.mouse.*` supported), calls `KeyMapping.resetMapping()` so vanilla click dispatch uses the new key, and saves `options.txt` and config. Inspector rebinds one selected entry through `KeybindCollector.rebind` and syncs Control hotkeys if the changed binding is Control's.
@@ -125,18 +127,18 @@ The screen captures `previousScreen` (the screen open before Control Home) for I
 
 `PackXrayService` is on-demand only: `targetBlock(client)` reads the current `BlockHitResult`; `inspectBlock(client, blockId)` resolves blockstate/model/texture resource stacks through `ResourceManager.getResource/getResourceStack`, identifies the winner by matching `getResource` source pack id (stack order is lowest priority first), maps pack ids to labels (`PackRepository` titles, or `pack.mcmeta` description for `file/` folder/zip packs), builds a `BlockReport` with blockstate candidates, model chain, texture roles/candidates and notes, and caches reports (max 64) keyed to the current resource manager. `clearCache()` increments `cacheGeneration()` on resource reload.
 
-`PackXrayTextureCache` loads PNG bytes from the candidate stack resource (max 4 MB file, PNG IHDR check before decode, 512 px display max), decodes with `NativeImage`, registers a `DynamicTexture` through `TextureManager`, keeps a max 24-entry access-order LRU cache, and releases textures on eviction, clear/reload and shutdown (only closing an image/texture on failed decode or registration). UI draws previews with `GuiGraphics.blit`; no render/tick calls. Details and limitations: `PACK_XRAY.md`.
+`PackXrayTextureCache` loads PNG bytes from the candidate stack resource (max 4 MB file, PNG IHDR check before decode, 512 px display max), decodes with `NativeImage`, registers a `DynamicTexture` through `TextureManager`, keeps a max 24-entry access-order LRU cache, and releases textures on eviction, clear/reload and shutdown (only closing an image/texture on failed decode or registration). UI draws previews through `UiDraw.preview` → `GuiGraphics.blit(Identifier, x, y, x + w, y + h, 0.0F, 1.0F, 0.0F, 1.0F)`; on 1.21.11 the four floats are `(u0, u1, v0, v1)`, so the old `0, 0, 1, 1` call sampled a zero-width U column and rendered a solid color. No render/tick calls. Details and limitations: `PACK_XRAY.md`.
 
 ## Performance Lab
 
 Pure Java (`src/main/java/com/gingewe/control/perf`):
 
-- `SampleBuffer` bounded ring; `FrameStats` computes average FPS and nearest-rank lows: 1% low = p99 frame time, 5% low = p95; spike threshold `max(2 × median, 33.34 ms)`.
+- `SampleBuffer` bounded ring (live window: 600 frames / 200 ticks); `SampleAccumulator` bounded fixed histogram (about 872 KB for both accumulators, allocated only while a manual session records) tracks whole-recording count, active duration, mean, percentiles and spikes; `FrameStats` computes average FPS and nearest-rank lows: 1% low = p99 frame time, 5% low = p95; spike threshold `max(2 × median, 33.34 ms)`.
 - `TickStats` computes average/p95 tick ms.
-- `BenchmarkSession`, `BenchmarkComparison` (observed differences only; spike comparison is duration-normalized spike rate per minute), `SessionStore` (max 12, atomic JSON at `config/control-benchmarks.json`), `PerformanceExport` (sanitized local JSON with privacy note and optional compatibility notes; no player/server/world/chat/token/path fields).
+- `BenchmarkSession` (includes `windowSeconds` active time, `elapsedSeconds` wall-clock duration and `samples`), `BenchmarkComparison` (observed differences only; spike comparison is duration-normalized spike rate per minute), `SessionStore` (max 12, atomic JSON at `config/control-benchmarks.json`), `PerformanceExport` (sanitized local JSON with privacy note and optional compatibility notes; no player/server/world/chat/token/path fields).
 - `EnvironmentCompatibility` derives local caution notes from loaded mod IDs/versions (VulkanMod conflicts, Sodium/Iris pairing, old ImmediatelyFast on VulkanMod) without runtime claims.
 
-Client (`PerformanceLabService`): active only when enabled; Fabric HUD element samples frame intervals into a bounded ring (no per-sample allocations beyond fixed arrays), client tick events sample tick duration; `PerformanceLabService.usedMemoryMb()/maxMemoryMb()` read runtime memory; snapshots computed only on UI refresh (throttled 500 ms). Page shows cards, frame-time graph (spikes highlighted), tick/memory, manual benchmark start/stop/reset/clear, A/B saved sessions with comparison, environment/optimization mods from `EnvironmentInfo`, and copy diagnostics. It never changes graphics settings and contains no optimizer.
+Client (`PerformanceLabService`): active only when enabled; `GameRendererMixin` calls `ControlClient.onRenderFrame()` once per rendered frame and feeds frame intervals into the bounded live ring plus the bounded session accumulator while recording; client tick events sample tick duration; `PerformanceLabService.usedMemoryMb()/maxMemoryMb()` read runtime memory; snapshots computed only on UI refresh (throttled 500 ms, immediate on recording/pause state change). Page shows cards, live frame-time graph (spikes highlighted), tick/memory, manual benchmark start/stop/reset/clear with recording label, active/elapsed duration, frame count and pause state, measurement notes, A/B saved sessions with comparison, environment/optimization mods from `EnvironmentInfo`, and copy diagnostics. It never changes graphics settings and contains no optimizer.
 
 ## Change Receipt
 

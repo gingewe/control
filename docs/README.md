@@ -1,6 +1,6 @@
 # Control documentation
 
-This folder contains the development, verification and research documentation for Control `0.2.1-alpha`. User-facing setup and an overview live in the root [README](../README.md).
+This folder contains the development, verification and research documentation for Control `0.3.0-alpha`. User-facing setup and an overview live in the root [README](../README.md).
 
 ## Project and design
 

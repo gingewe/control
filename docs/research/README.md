@@ -82,6 +82,6 @@ Date: 2026-12-15. This summary covers the three research documents in this folde
 
 ## Shared next steps for Control
 
-- Preserve `0.2.1-alpha` for owner manual testing and complete the human checklist in [TESTING.md](../TESTING.md).
+- Preserve `0.3.0-alpha` for owner manual testing and complete the human checklist in [TESTING.md](../TESTING.md).
 - Do not add another major feature to Control from this research. Keep optional integration points documented and implement them only when a separate project exists and a verified API is available.
 - Revisit these proposals only with new evidence: a real benchmark profile for Swift, explicit license/permission for any NoxPhone+ reuse, or a concrete user need for Pack X-Ray depth.

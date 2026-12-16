@@ -2,11 +2,31 @@
 
 A successful build is not proof that a feature works in game. Results below separate what actually ran from what is still manual.
 
-## Repository documentation cleanup (2026-12-16)
+## 0.3.0-alpha automated checks (run 2026-12-16)
 
-No mod code, mixins, resources or game-test assertions changed after these results. The documentation/CI cleanup commit moved development docs under `docs/`, added the README and research overview, and updated `.github/workflows/build.yml`. CI packaging checks were verified locally against the existing `build/libs/control-0.2.1-alpha.jar` (single JAR, required metadata/mixin/license/entrypoint entries, no `.java` entries, SHA-256 printed). GitHub Actions will run the same build and packaging verification on the pushed `dev` commit; successful 0.2.1 unit/game-test runs were not repeated for a documentation-only change.
+Source, mixins, resources, tests, docs and version changed for owner feedback fixes and the graphite redesign. Commands (Git Bash, Windows 11):
 
-## Automated checks (run 2026-12-15)
+```bash
+./gradlew build --console=plain
+./gradlew runClientGameTest --console=plain
+./gradlew runClientGameTest --console=plain -PcontrolCompatMods
+```
+
+- `./gradlew build --console=plain` succeeded; **75 unit tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/test/TEST-*.xml`), packaging guard includes 4 mixins (incl. `GameRendererMixin`). Production JAR: `build/libs/control-0.3.0-alpha.jar` only.
+- Clean Fabric Client GameTest: **368 checks passed**, exit 0, **49 screenshots** in local `artifacts/phase4/screenshots/`.
+- Compatibility Client GameTest (Sodium 0.8.15, Iris 1.10.8, ImmediatelyFast 1.14.4, Mod Menu 17.0.1): **380 checks passed**, exit 0, **51 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- Isolated production startup with `control-0.3.0-alpha.jar`: clean Fabric API 49 loaded mods and full OneClient `v2.0.682` 1.21.11 mod set 408 loaded mods, both `STARTUP_OK` at `Sound engine started`; no Control mixin errors. No VulkanMod jar is in the isolated mod set; interactive OneClient Vulkan/Polydium testing remains manual.
+- Screenshot review (0.3.0): reviewed Overview, Modules (default/large text/small), Quick Actions (enabled/disabled), Inspector, Pack X-Ray target + four-color override preview, Performance Lab disabled/paused/comparison/sessions/environment, Receipt/report/recovery, Settings/reduced-motion/bottom, About/components, layouts at 640x360 / 854x480 / 1280x720. Final fixes: disabled page enable controls, compact module subtitle fit, Performance recording active/elapsed/frame lines and session rows showing full metrics + frame count + UTC time, search icon/placeholder/caret spacing, Pack X-Ray preview pixel regression.
+
+### 0.3.0 confirmed-bug regressions
+
+- **Pack X-Ray rendered pixels**: `05c-home-pack-xray-override-details.png` is captured after scrolling to the preview card; the test maps recorded preview GUI bounds to screenshot pixels, samples quadrant centers of the generated 16×16 red/green/blue/yellow override PNG and asserts red, green, blue and yellow pixels plus four distinct quantized colors. This covers real rendering, not just texture registration.
+- **Performance Lab frame hook / full session**: recording "GameTest B" reaches >600 frame samples while the live ring stays <=600; the saved session reports input sample count, active `windowSeconds`, wall-clock `elapsedSeconds` > `windowSeconds`, and comparison/session rows show them. Paused-screen recording adds no samples and exposes paused state while elapsed time advances (`recordingElapsedSeconds() > recordingActiveSeconds()`). Sampling hook is `GameRendererMixin` at `GameRenderer.render(DeltaTracker, boolean)` HEAD; the unit `SampleAccumulatorTest` also verifies whole-session stats over 2,200 synthetic frame samples.
+- **Search focus/spacing**: search is not focused on page open, page switch or unrelated row click; Tab toggles focus; clicking the field focuses and clicking elsewhere blurs; typing/backspace auto-focuses search; placeholder/caret/icon geometry verified.
+- **Disabled pages**: Quick Actions and Performance Lab show direct enable buttons that enable and persist without navigating to Modules.
+- **0.2.1 checks retained**: custom resource-pack override wins/restores, complex `oak_fence`/`oak_log`, real Mod Menu/Iris navigation, synthetic Hotwire conflicts, Change Receipt recovery/synthetic diff, Input Scope nested focus clearing, paused-time skip.
+
+## Earlier automated checks (0.2.1-alpha, run 2026-12-15)
 
 Commands (Git Bash, Windows 11):
 
@@ -17,7 +37,7 @@ Commands (Git Bash, Windows 11):
 ./gradlew runClientGameTest --console=plain -PcontrolCompatMods
 ```
 
-### Unit tests — 71 tests, 0 failures, 0 errors, 0 skipped
+### Unit tests — 75 tests, 0 failures, 0 errors, 0 skipped (0.2.1 baseline had 71)
 
 Run by `./gradlew test`. Pure Java only; no Minecraft classes are loaded. `test` depends on `remapJar`, and `ProductionJarPackagingTest` inspects the real remapped production JAR.
 
@@ -32,12 +52,13 @@ Run by `./gradlew test`. Pure Java only; no Minecraft classes are loaded. `test`
 | `EnvironmentCompatibilityTest` | Sodium+Iris/VulkanMod/Old ImmediatelyFast warnings and clean stacks produce no false notes |
 | `ModelResolverTest` | blockstate variant/multipart selection, multipart apply arrays/weights, child texture override, model parent chain and texture variable resolution, missing parent/cycle/depth-limit notes, unsupported/missing model notes |
 | `PerformanceStatsTest` | bounded ring buffer, average FPS, nearest-rank 1%/5% lows (p99/p95), median/spike threshold, duration-normalized spike rate comparison, session store and sanitized export |
+| `SampleAccumulatorTest` (0.3.0) | whole-session stats over 2,200 synthetic frames (1,200 fast + 1,000 slow), bucket resolution, tick stats/bounds and memory release, legacy session `elapsedSeconds` loading |
 | `ReceiptDiffTest` | added/removed/updated mod diff, exact setting transition, sanitized non-causal report, newline/privacy, malformed baseline backup, future schema rejection without rewrite, cap no-op flags |
 | `QuickActionRegistryTest` | register/filter/run, duplicate id rejection |
 | `ModuleRegistryTest` | toggle callback only on change, duplicate rejection and filtering |
 | `ProductionJarPackagingTest` | remapped JAR has expanded `fabric.mod.json` version and client entrypoint; every declared mixin class exists; no `.java` entries; `build/libs` has no `-sources.jar` or `-dev.jar` |
 
-### Fabric Client GameTest — clean Fabric 1.21.11 instance
+### Fabric Client GameTest — clean Fabric 1.21.11 instance (0.2.1 baseline; 0.3.0 results above)
 
 Command: `./gradlew runClientGameTest --console=plain` → exit code 0, **333 checks passed**, **46 screenshots** in local `artifacts/phase4/screenshots/`.
 
@@ -61,7 +82,7 @@ Covered checks (0.2.1-alpha additions in bold):
 - Input Scope: enabled through UI, rebound hotkey, gameplay Space/E routes, inventory screen routes, text-entry privacy incl. **focus change to recipe book disarms and clears trace without another key event**, auto-disarm, clear action, disable/re-enable, resource reload, disconnect/reconnect.
 - Resource reload invalidates Pack X-Ray cache, keeps Control loaded, hotkey works; on-disk config verified.
 
-### Fabric Client GameTest — isolated compatibility run
+### Fabric Client GameTest — isolated compatibility run (0.2.1 baseline; 0.3.0 results above)
 
 Command: `./gradlew runClientGameTest --console=plain -PcontrolCompatMods` → exit code 0, **345 checks passed**, **48 screenshots** in local `artifacts/phase4/compat-screenshots/`.
 
@@ -76,7 +97,7 @@ Verified mod versions (Modrinth, Minecraft 1.21.11 Fabric):
 
 Additional compat checks beyond clean: all four optional mods detected; default confirmed overlaps with installed mods = 0; Mod Menu configurable list includes `iris`; real `ModsScreen` and Iris `ShaderPackScreen` open/return checks; About/Performance/diagnostics compatibility notes for Sodium+Iris.
 
-### Production JAR isolated launch — `control-0.2.1-alpha.jar` (run 2026-12-15)
+### Production JAR isolated launch — `control-0.2.1-alpha.jar` (earlier run 2026-12-15; 0.3.0 results above)
 
 Method: launched the real remapped JAR with `KnotClient` (Fabric Loader 0.20.1) in isolated run directories under `build/run/productionTest/`, using the official Minecraft 1.21.11 client JAR, intermediary mappings, Fabric API `0.141.7+1.21.11` and downloaded Modrinth production mods. The dev classes/resources were removed from the Loom run classpath. The personal OneClient installation and normal `run/` client were not touched. Local logs (with local Windows paths, not tracked) are in `artifacts/phase4/prod-clean.log` and `artifacts/phase4/prod-oneclient-full.log`.
 
@@ -93,11 +114,12 @@ These were not performed by a human in a normal client and are not claimed as pa
 
 | Item | Status |
 | --- | --- |
+| Owner visual/interactive pass with `control-0.3.0-alpha.jar` in OneClient with Vulkan and Polydium (Pack X-Ray previews, Performance Lab FPS parity/duration/frame count/pause, search focus, graphite UI) | Manual follow-up; isolated GameTests and production startup verified, owner personal instance untouched |
 | Human visual/interactive pass in a normal client (mouse resizing/hover/click, external voice overlay overlap, real fullscreen) | Manual follow-up (layout screenshots reviewed at 640x360, 854x480 and 1280x720 with scales 1/2/auto) |
 | Real OneClient interactive gameplay, Hotwire keybind rebind interaction in-game, owner's personal installation | Manual follow-up (isolated production startup verified with full mod set including Hotwire; H default confirmed in log; owner's actual instance untouched) |
-| Performance Lab real benchmarking in representative gameplay, FPS claims, A/B noise floor | Manual follow-up (functional sampling/sessions/comparison/export/pause checks tested in isolated world; no performance claim made) |
+| Performance Lab real benchmarking in representative gameplay, FPS claims, A/B noise floor | Manual follow-up (functional sampling/sessions/comparison/export/pause and >600-frame full-session checks tested in isolated world; no performance claim made) |
 | Change Receipt with real added/removed/updated mods across a real restart | Manual follow-up (setting change, synthetic mod diff, malformed recovery and reload persistence tested) |
-| VulkanMod / Polydium runtime environment | Not available; research notes and caution text only, no runtime claim |
+| VulkanMod / Polydium runtime environment | Not available as an isolated Vulkan runtime: full OneClient mod set has Polydium but no VulkanMod jar; startup verified only. Research notes and caution text only, no Vulkan runtime claim |
 | Human Input Scope manual pass and explicit product decision before changing default enablement | Remaining; Input Scope stays experimental and disabled by default |
 
 ## Input Scope status

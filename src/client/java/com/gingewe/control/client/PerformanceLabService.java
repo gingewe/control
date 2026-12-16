@@ -3,6 +3,7 @@ package com.gingewe.control.client;
 import com.gingewe.control.perf.BenchmarkSession;
 import com.gingewe.control.perf.FrameStats;
 import com.gingewe.control.perf.PerformanceExport;
+import com.gingewe.control.perf.SampleAccumulator;
 import com.gingewe.control.perf.SampleBuffer;
 import com.gingewe.control.perf.SessionStore;
 import com.gingewe.control.perf.TickStats;
@@ -16,8 +17,12 @@ import java.util.List;
 
 /**
  * Bounded, opt-in client measurement service. Disabled state does one boolean
- * check per hook and stores nothing. Frame samples come from the HUD callback;
- * tick samples come from client tick start/end events.
+ * check per hook and stores nothing.
+ *
+ * The live graph and cards use a bounded ring buffer of recent samples. A
+ * manual benchmark session additionally feeds a fixed-size histogram
+ * accumulator so the saved session describes the entire recording without
+ * growing memory.
  */
 public final class PerformanceLabService {
 	private static final Logger LOGGER = LoggerFactory.getLogger("Control");
@@ -30,10 +35,15 @@ public final class PerformanceLabService {
 	private Path storePath;
 	private boolean active;
 	private boolean recordingSession;
+	private boolean paused;
 	private String sessionLabel = "";
 	private long lastFrameNanos;
 	private long tickStartNanos;
 	private int ignoredFrameGaps;
+
+	private SampleAccumulator sessionFrames;
+	private SampleAccumulator sessionTicks;
+	private long sessionStartMillis;
 
 	public void init(Path configDir) {
 		storePath = configDir == null ? null : configDir.resolve("control-benchmarks.json");
@@ -67,17 +77,22 @@ public final class PerformanceLabService {
 		lastFrameNanos = 0L;
 		tickStartNanos = 0L;
 		ignoredFrameGaps = 0;
+		paused = false;
 	}
 
-	/** Called from the HUD callback once per rendered game frame. */
+	/** Called from the render-frame hook once per rendered game frame. */
 	public void onFrame(long nowNanos) {
 		if (!active) {
 			return;
 		}
+		paused = false;
 		if (lastFrameNanos != 0L) {
 			long delta = nowNanos - lastFrameNanos;
-			if (delta > 0L && delta <= 1_000_000_000L) {
+			if (delta > 0L && delta <= SampleAccumulator.MAX_SAMPLE_NANOS) {
 				frameSamples.add(delta);
+				if (recordingSession && sessionFrames != null) {
+					sessionFrames.add(delta);
+				}
 			} else if (delta > 0L) {
 				ignoredFrameGaps++;
 			}
@@ -89,6 +104,7 @@ public final class PerformanceLabService {
 	public void onFrameSkipped() {
 		if (active) {
 			lastFrameNanos = 0L;
+			paused = true;
 		}
 	}
 
@@ -96,12 +112,15 @@ public final class PerformanceLabService {
 		if (!active) {
 			return;
 		}
-		tickStartNanos = nowNanos;
+		if (tickStartNanos == 0L) {
+			tickStartNanos = nowNanos;
+		}
 	}
 
 	public void onTickSkipped() {
 		if (active) {
 			tickStartNanos = 0L;
+			paused = true;
 		}
 	}
 
@@ -110,12 +129,16 @@ public final class PerformanceLabService {
 			return;
 		}
 		long delta = nowNanos - tickStartNanos;
-		if (delta > 0L && delta <= 1_000_000_000L) {
+		if (delta > 0L && delta <= SampleAccumulator.MAX_SAMPLE_NANOS) {
 			tickSamples.add(delta);
+			if (recordingSession && sessionTicks != null) {
+				sessionTicks.add(delta);
+			}
 		}
 		tickStartNanos = 0L;
 	}
 
+	/** Bounded live window statistics for the graph and summary cards. */
 	public FrameStats frameStats() {
 		return FrameStats.from(frameSamples);
 	}
@@ -136,12 +159,38 @@ public final class PerformanceLabService {
 		return frameSamples.copyChronological(dest, 0, max);
 	}
 
+	/** True while the active sampler is paused because gameplay is not visible. */
+	public boolean isPaused() {
+		return active && paused;
+	}
+
 	public boolean isRecordingSession() {
 		return recordingSession;
 	}
 
 	public String sessionLabel() {
 		return sessionLabel;
+	}
+
+	/** Sample count across the entire current recording, not just the live window. */
+	public long recordingSampleCount() {
+		return recordingSession && sessionFrames != null ? sessionFrames.samples() : 0L;
+	}
+
+	/** Full-session frame statistics captured so far (bounded-memory histogram). */
+	public FrameStats recordingFrameStats() {
+		return recordingSession && sessionFrames != null ? sessionFrames.frameStats() : FrameStats.empty();
+	}
+
+	public double recordingActiveSeconds() {
+		return recordingSession && sessionFrames != null ? sessionFrames.elapsedSeconds() : 0.0;
+	}
+
+	public double recordingElapsedSeconds() {
+		if (!recordingSession) {
+			return 0.0;
+		}
+		return Math.max(0.0, (System.currentTimeMillis() - sessionStartMillis) / 1000.0);
 	}
 
 	public boolean startSession(String label) {
@@ -156,6 +205,17 @@ public final class PerformanceLabService {
 			clean = "Session " + (sessions.size() + 1);
 		}
 		resetWindow();
+		if (sessionFrames == null) {
+			sessionFrames = new SampleAccumulator();
+		} else {
+			sessionFrames.clear();
+		}
+		if (sessionTicks == null) {
+			sessionTicks = new SampleAccumulator();
+		} else {
+			sessionTicks.clear();
+		}
+		sessionStartMillis = System.currentTimeMillis();
 		sessionLabel = clean;
 		recordingSession = true;
 		return true;
@@ -166,21 +226,29 @@ public final class PerformanceLabService {
 			return null;
 		}
 		recordingSession = false;
-		FrameStats frames = frameStats();
+		FrameStats frames = sessionFrames == null ? FrameStats.empty() : sessionFrames.frameStats();
 		if (frames.samples() < 2) {
 			sessionLabel = "";
+			releaseSessionAccumulators();
 			return null;
 		}
-		TickStats ticks = tickStats();
+		TickStats ticks = sessionTicks == null ? TickStats.empty() : sessionTicks.tickStats();
+		double elapsedSeconds = Math.max(0.0, (System.currentTimeMillis() - sessionStartMillis) / 1000.0);
 		BenchmarkSession session = BenchmarkSession.from(sessionLabel, System.currentTimeMillis(), frames, ticks,
-				usedMemoryMb(), maxMemoryMb());
+				elapsedSeconds, usedMemoryMb(), maxMemoryMb());
 		sessionLabel = "";
 		sessions.add(session);
 		while (sessions.size() > SessionStore.MAX_SESSIONS) {
 			sessions.remove(0);
 		}
 		save();
+		releaseSessionAccumulators();
 		return session;
+	}
+
+	private void releaseSessionAccumulators() {
+		sessionFrames = null;
+		sessionTicks = null;
 	}
 
 	public List<BenchmarkSession> sessions() {

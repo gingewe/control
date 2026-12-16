@@ -1,8 +1,49 @@
 # Changelog
 
+## 0.3.0-alpha — Owner feedback fixes, graphite redesign and verification (2026-12-16)
+
+### Fixed
+
+- **Pack X-Ray solid-color previews**: on Minecraft 1.21.11 `GuiGraphics.blit(Identifier, x1, y1, x2, y2, u0, u1, v0, v1)` takes the four floats as `(u0, u1, v0, v1)`; the old call passed `(0, 0, 1, 1)`, a zero-width U range, so every preview drew a solid color despite correct resource resolution and texture registration. New `UiDraw.preview` passes `(0.0F, 1.0F, 0.0F, 1.0F)`. Verified with a generated 16×16 four-color override texture by sampling rendered screenshot quadrant pixels (red/green/blue/yellow plus four distinct colors) after scrolling to the preview card.
+- **Performance Lab sampling hook**: frame timing moved off the Fabric HUD callback (which can be throttled or cached by client mods/overlays; owner saw Minecraft ~1,405 FPS vs Control ~58.8 FPS) to a narrow non-canceling `GameRendererMixin` at `GameRenderer.render(DeltaTracker, boolean)` HEAD calling `ControlClient.onRenderFrame()` once per rendered frame. Patch-time `Integer` allocation removed. The mixin returns immediately when Performance Lab is inactive.
+- **Full benchmark session statistics vs bounded live graph**: new pure Java `SampleAccumulator` fixed histogram (about 872 KB total while recording; released on stop/disable) records whole-session sample count, active duration, mean, percentiles and spikes over the entire recording. Live cards/graph stay on the bounded 600-frame/200-tick ring buffers. `BenchmarkSession.elapsedSeconds` records wall-clock duration separately from active `windowSeconds`; saved sessions use accumulator stats, not only the last 600 frames; legacy session files default `elapsedSeconds` to `windowSeconds`.
+- **Benchmark UI accuracy**: Performance Lab shows recording label, active/elapsed seconds, whole-recording frame count, paused state (`Paused: a screen is open or no world is active. Paused time is not recorded.`), a full-recording vs live-window note, expanded measurement notes, and session rows with average/low1 FPS, duration, frame count and UTC time. Paused screens add no samples; wall-clock elapsed time still advances. Snapshots refresh immediately on recording/pause state changes.
+- **Search focus and spacing**: removed automatic search focus on page open, page switch and unrelated row clicks. `Tab` toggles focus; typing or backspace auto-focuses search (intentional keyboard navigation preserved); clicking the field focuses and clicking elsewhere blurs. Widened the search field and fixed icon, placeholder and caret spacing (placeholder offset while focused).
+- **UI clipping and polish**: responsive module list uses short labels/subtitles that fit at 854×480 and 640×360; module detail description extends to 6 lines and info/status rows no longer overlap; Settings appearance/config heights fit wrapped text; Performance benchmark card grows when recording; session rows show complete metrics without ellipsis; Pack X-Ray preview geometry recorded for pixel tests.
+
+### Changed (graphite redesign)
+
+- Replaced the overly blue dashboard look with an original premium graphite/charcoal palette (`UiTheme`/`UiDraw`) and graphite-compatible accent tints; accent keys `blue`/`violet`/`teal`/`amber`/`rose` and default `blue` are preserved, existing config data is unchanged.
+- Improved typography hierarchy, original code-drawn icons (new search, power, play/stop glyphs), spacing, primary/secondary/secondary-danger buttons, cards, section titles and list selection markers.
+- Removed the bottom shortcut strip, cramped sidebar footer and unnecessary page counters; sidebar shows brand mark + version and compact nav labels at small widths.
+- Disabled Inspector, Quick Actions, Pack X-Ray, Performance Lab and Change Receipt pages now show an explanation plus a direct primary `Enable <Module>` button that enables and persists the module, refreshes its data and shows feedback.
+- Improved Inspector layout (title fallback, keycap alignment, information/status spacing), Pack X-Ray hierarchy (toolbar, preview, candidate markers), and Performance Lab layout (summary cards, graph, tick/memory, benchmark controls, notes, comparison, sessions, environment, diagnostics).
+- Subtle underline transition remains reduced-motion aware and allocation-free; no blur/framebuffer passes or idle animation loops added.
+
+### Added
+
+- `src/main/java/com/gingewe/control/perf/SampleAccumulator.java` + `SampleAccumulatorTest` (4 tests: whole-session stats, bucket resolution, tick stats/bounds, legacy session compatibility).
+- `src/client/java/com/gingewe/control/client/mixin/GameRendererMixin.java`, registered in `control.client.mixins.json`; `ControlClient.onRenderFrame()`; removed HUD frame sampler.
+- GameTest regressions: four-color Pack X-Ray rendered pixel assertion with preview bounds; search no auto-focus on open/switch/row click, Tab, field click, blur and typing auto-focus checks; direct enable controls for disabled Quick Actions and Performance Lab; paused recording stays sample-stable with advancing elapsed time; recording >600 frames keeps live ring <=600 while saved session stats cover the whole recording; new screenshots `11c`,`11d`,`11e` and adjusted scroll captures.
+- `ProductionJarPackagingTest` now expects 4 client mixins including `GameRendererMixin`.
+
+### Verified
+
+- `./gradlew build --console=plain`: success; **75 unit tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/test/TEST-*.xml`); only `build/libs/control-0.3.0-alpha.jar` in `build/libs` (old `control-0.2.1-alpha.jar` archived locally under ignored `artifacts/phase4-0.2.1/`).
+- Clean Fabric Client GameTest: **368 checks passed**, exit 0, **49 screenshots** in local `artifacts/phase4/screenshots/`.
+- Compatibility Client GameTest (Sodium `0.8.15+mc1.21.11`, Iris `1.10.8+mc1.21.11`, ImmediatelyFast `1.14.4+1.21.11`, Mod Menu `17.0.1`): **380 checks passed**, exit 0, **51 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- Isolated production startup with `control-0.3.0-alpha.jar`: clean Fabric API 49 loaded mods `STARTUP_OK`; full OneClient `v2.0.682` 1.21.11 mod set 408 loaded mods `STARTUP_OK` (incl. `control 0.3.0-alpha`, Hotwire `0.9.8.1-beta.2` logging `H or /hotwire opens it`, OneConfig `1.12.0`, Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`), reached `Sound engine started`, no Control mixin errors. Logs local: `artifacts/phase4/prod-clean.log`, `artifacts/phase4/prod-oneclient-full.log`.
+- Screenshot review of redesigned pages at default 854×480 scale 2, 640×360 auto, 854×480 scale 1/2 and 1280×720 layouts; final reviewed captures include Modules, Quick Actions, Inspector, Pack X-Ray four-color preview, Performance paused/sessions/environment, Settings, About and layouts.
+
+### Not yet verified
+
+- Interactive OneClient with Vulkan and Polydium: isolated production set has no VulkanMod jar (Polydium loaded at startup only); owner visual/runtime testing with `control-0.3.0-alpha.jar` is still required. No Vulkan runtime claim is made.
+- Real gameplay benchmark sessions/noise floor; Performance Lab functional checks only, no FPS gain claim.
+- Owner personal installation untouched; interactive Hotwire rebind, voice overlay and normal-client mouse/fullscreen pass remain manual.
+
 ## Unreleased — repository documentation cleanup (2026-12-16)
 
-No mod code or behavior changed. Control `0.2.1-alpha` remains the current build for owner testing.
+At the time of this cleanup, no mod code or behavior changed and Control `0.2.1-alpha` remained the build for owner testing (superseded by `0.3.0-alpha` above).
 
 - Reorganized public repository documentation: development, architecture, testing, compatibility, feature and planning docs moved from the root into `docs/` with a documentation index (`docs/README.md`); added a user-facing root `README.md` with build, use, compatibility, privacy, independence and license sections.
 - Added `docs/research/README.md` summarizing competitor, Lens and Swift research, strongest opportunities, recommended architecture, reusable licensed components and practical milestones.

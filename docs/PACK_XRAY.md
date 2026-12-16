@@ -1,6 +1,8 @@
 # Pack X-Ray — implementation and limits
 
-Status: implemented and verified in `0.2.1-alpha`. Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
+Status: implemented and verified in `0.3.0-alpha`. Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
+
+`0.3.0-alpha` fix: the preview was rendered as a solid color because `GuiGraphics.blit` takes `(u0, u1, v0, v1)` on 1.21.11, and the old call passed `0, 0, 1, 1` (zero-width U range). `UiDraw.preview` now passes `(0.0F, 1.0F, 0.0F, 1.0F)`; the fix is verified by rendered screenshot pixel checks, not only texture registration.
 
 ## Verified Minecraft 1.21.11 APIs
 
@@ -16,7 +18,7 @@ Status: implemented and verified in `0.2.1-alpha`. Targeted-block resource-pack 
 | `DynamicTexture(Supplier<String>, NativeImage)` | Uploads image in constructor; registered through `TextureManager.register(Identifier, AbstractTexture)`. |
 | `TextureManager.release(Identifier)` | Releases dynamic preview textures on cache eviction, clear/reload and shutdown. |
 | `ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(...)` | Clears Pack X-Ray report cache and previews on resource reload; increments `cacheGeneration()`. |
-| `GuiGraphics.blit(Identifier, x1, y1, x2, y2, u0, v0, u1, v1)` | Draws texture preview box in the page. |
+| `GuiGraphics.blit(Identifier, x1, y1, x2, y2, u0, u1, v0, v1)` | On 1.21.11 the four floats are `(u0, u1, v0, v1)` (unlike older versions); `UiDraw.preview` passes `(0, 1, 0, 1)` to draw the full texture. Passing `(0, 0, 1, 1)` produced a zero-width UV column and a solid-color preview. |
 
 ## Implementation
 
@@ -33,18 +35,19 @@ Client:
 - `PackXrayService.inspectBlock(client, blockId)` reads the blockstate JSON, resolves models through `ModelResolver` using the client `ResourceManager`, builds candidates for blockstate/model/texture stacks with pack id/name, winning flag and stack index, and caches reports keyed to the current resource manager (max 64). `clearCache()` increments `cacheGeneration()`.
 - `BlockReport` fields: blockId, registered, modelPath, modelCandidates, textureCandidates, supported, blockstatePath, variantKey, blockstateCandidates, modelChain, textureRoles, notes.
 - `PackXrayTextureCache` loads PNG bytes from the candidate stack resource with limits (4 MB file / 512 px display max), validates PNG dimensions from IHDR before decoding, registers a `DynamicTexture`, keeps a bounded 24-entry access-order LRU cache, and releases textures on eviction, clear and resource reload/shutdown. Failed decode/registration closes its own image/texture; registered textures are released only through cache removal.
-- Control Home → Pack X-Ray page: toolbar with target + `Inspect target` button, summary/status, reload notice, Notes card (reserved space for the "more lines" row), Model and resource packs card (dynamic height, block, blockstate variant, blockstate pack candidates, model path, model pack candidates, model chain), Textures and preview card (texture tabs by role, preview box, selected path/pack/PNG size, candidate list with WIN/OVERRIDDEN labels). Derived wrapped note/chain lines are cached per report/width and reset on inspect. Page scrolls; all inspection is on demand (no render/tick hot path). When the module is disabled, the page shows an explanatory card; when resources reload, cached report/preview are cleared and the user is prompted to inspect again.
+- Control Home → Pack X-Ray page (graphite redesign in 0.3.0): toolbar with target + `Inspect target` primary button, summary/status, reload notice, Notes card (reserved space for the "more lines" row), Model and resource packs card (dynamic height, block, blockstate variant, blockstate pack candidates, model path, model pack candidates, model chain), Textures and preview card (texture tabs by role, larger preview box drawn via `UiDraw.preview`, selected texture/pack/PNG size, candidate list with WIN/OVERRIDDEN labels and selected marker). The page records the rendered preview bounds (`xrayPreviewBoxX/Y/W/H`) for pixel verification. Derived wrapped note/chain lines are cached per report/width and reset on inspect. Page scrolls; all inspection is on demand (no render/tick hot path). When the module is disabled, the page shows a direct `Enable Pack X-Ray` control; when resources reload, cached report/preview are cleared and the user is prompted to inspect again.
 
 ## Verified behavior
 
 - Unit tests (`ModelResolverTest`): variant/multipart selection, multipart apply arrays/weighted, child texture override, model parent chain and texture variable resolution, missing parent/cycle/depth-limit notes, unsupported/missing model notes.
 - GameTest backend clean run: `minecraft:stone` registered/supported, blockstate/model/texture records present, no notes, one winning vanilla model/texture candidate; unknown and missing blocks return empty reports.
 - Complex vanilla blocks: `minecraft:oak_fence` multipart note and `minecraft:oak_log` multi-variant note; texture roles bounded to 4 per block.
-- **Real custom resource pack override (GameTest)**: writes `resourcepacks/control-test-override` with format 75 metadata (`min_format`/`max_format`), `stone`/`grass_block` blockstates and models, and a copied stone PNG as `control_override.png`; reloads packs and enables it. Verifies:
+- **Real custom resource pack override (GameTest)**: writes `resourcepacks/control-test-override` with format 75 metadata (`min_format`/`max_format`), `stone`/`grass_block` blockstates and models, and a generated 16×16 four-color PNG (red / green / blue / yellow quadrants) as `control_override.png`; reloads packs and enables it. Verifies:
   - `stone` blockstate stack has vanilla non-winning and override winning with description label `Control GameTest override pack`.
   - `stone` model candidates have override winning and vanilla shadowed.
   - `stone` texture candidates include winning `minecraft:textures/block/control_override.png` from the override pack, and the report is supported.
-  - UI aimed at the flat-world grass block shows the override pack winning every texture, with preview loaded.
+  - UI aimed at the flat-world grass block shows the override pack winning every texture, with preview loaded and decoded dimensions 16×16 in the `control` namespace.
+  - **Rendered pixel regression (0.3.0)**: after scrolling to the preview card, the test captures `05c-home-pack-xray-override-details.png`, maps the recorded preview bounds from GUI coordinates to screenshot pixels, samples the four quadrant centers and asserts red, green, blue and yellow pixel values plus four distinct quantized colors. This verifies actual multi-colored rendered output, not just successful texture registration.
   - After removing the pack and reloading, vanilla wins again and the override texture is no longer a winning texture.
 - Resource reload in GameTest increments `PackXrayService.cacheGeneration()` and keeps the client stable.
 - Screenshots reviewed: `05b-home-pack-xray-target`, `05c-home-pack-xray-override-details`.

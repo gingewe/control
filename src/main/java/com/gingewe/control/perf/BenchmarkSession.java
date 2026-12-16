@@ -7,7 +7,10 @@ public final class BenchmarkSession {
 	public String label = "";
 	public long createdAtMillis;
 	public int samples;
+	/** Active recorded time (sum of frame intervals); paused time is excluded. */
 	public double windowSeconds;
+	/** Wall-clock time from start to stop, including paused time. */
+	public double elapsedSeconds;
 	public double avgFps;
 	public double low1Fps;
 	public double low5Fps;
@@ -27,10 +30,18 @@ public final class BenchmarkSession {
 	public BenchmarkSession(String label, long createdAtMillis, int samples, double windowSeconds, double avgFps,
 			double low1Fps, double low5Fps, double meanFrameMs, double medianFrameMs, double p95FrameMs, double maxFrameMs, int spikes,
 			double avgTickMs, double p95TickMs, long usedMemoryMb, long maxMemoryMb) {
+		this(label, createdAtMillis, samples, windowSeconds, windowSeconds, avgFps, low1Fps, low5Fps, meanFrameMs,
+				medianFrameMs, p95FrameMs, maxFrameMs, spikes, avgTickMs, p95TickMs, usedMemoryMb, maxMemoryMb);
+	}
+
+	public BenchmarkSession(String label, long createdAtMillis, int samples, double windowSeconds, double elapsedSeconds,
+			double avgFps, double low1Fps, double low5Fps, double meanFrameMs, double medianFrameMs, double p95FrameMs,
+			double maxFrameMs, int spikes, double avgTickMs, double p95TickMs, long usedMemoryMb, long maxMemoryMb) {
 		this.label = label;
 		this.createdAtMillis = createdAtMillis;
 		this.samples = samples;
 		this.windowSeconds = windowSeconds;
+		this.elapsedSeconds = elapsedSeconds;
 		this.avgFps = avgFps;
 		this.low1Fps = low1Fps;
 		this.low5Fps = low5Fps;
@@ -47,13 +58,21 @@ public final class BenchmarkSession {
 
 	public static BenchmarkSession from(String label, long createdAtMillis, FrameStats frames, TickStats ticks,
 			long usedMemoryMb, long maxMemoryMb) {
+		return from(label, createdAtMillis, frames, ticks, Double.NaN, usedMemoryMb, maxMemoryMb);
+	}
+
+	public static BenchmarkSession from(String label, long createdAtMillis, FrameStats frames, TickStats ticks,
+			double elapsedSeconds, long usedMemoryMb, long maxMemoryMb) {
 		FrameStats safeFrames = frames == null ? FrameStats.empty() : frames;
 		TickStats safeTicks = ticks == null ? TickStats.empty() : ticks;
+		double elapsed = Double.isFinite(elapsedSeconds) && elapsedSeconds > 0.0
+				? elapsedSeconds : finite(safeFrames.windowSeconds());
 		BenchmarkSession session = new BenchmarkSession(
 				cleanLabel(label),
 				Math.max(0L, createdAtMillis),
 				Math.max(0, safeFrames.samples()),
 				finite(safeFrames.windowSeconds()),
+				finite(elapsed),
 				finite(safeFrames.avgFps()),
 				finite(safeFrames.low1Fps()),
 				finite(safeFrames.low5Fps()),
@@ -114,6 +133,13 @@ public final class BenchmarkSession {
 		}
 		if (!Double.isFinite(windowSeconds) || windowSeconds < 0) {
 			windowSeconds = 0;
+			changed = true;
+		}
+		if (!Double.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
+			elapsedSeconds = windowSeconds;
+			changed = true;
+		} else if (elapsedSeconds < windowSeconds) {
+			elapsedSeconds = windowSeconds;
 			changed = true;
 		}
 		if (spikes < 0) {

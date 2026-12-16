@@ -26,6 +26,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -96,6 +97,18 @@ public final class ControlHomeScreen extends Screen {
 	private EditBox searchBox;
 	private boolean updatingSearch;
 	private boolean searchVisible;
+	private int searchFieldX;
+	private int searchFieldY;
+	private int searchFieldW;
+	private int searchFieldH;
+	private int moduleRow0X;
+	private int moduleRow0Y;
+	private int moduleRow0W;
+	private int moduleRow0H;
+	private int disabledButtonX;
+	private int disabledButtonY;
+	private int disabledButtonW;
+	private int disabledButtonH;
 	private HotkeyKind rebindTarget;
 	private KeybindEntry keybindRebindTarget;
 	private InspectorFilter inspectorFilter = InspectorFilter.ALL;
@@ -150,6 +163,12 @@ public final class ControlHomeScreen extends Screen {
 	private String perfCurrentSub = "Enable sampling to measure";
 	private String perfWindowSub = "No samples yet";
 	private int perfCurrentFps;
+	private String perfRecordingStatus = "";
+	private String perfRecordingPausedNote = "";
+	private boolean perfRecordingPaused;
+	private boolean perfRecording;
+	private long perfRecordingSamples;
+	private double perfRecordingSeconds;
 	private final long[] graphSamples = new long[96];
 	private int perfCompareBefore = -1;
 	private int perfCompareAfter = -1;
@@ -162,6 +181,10 @@ public final class ControlHomeScreen extends Screen {
 	private String xraySelectedTexture;
 	private PackXrayService.ResourceCandidate xraySelectedCandidate;
 	private PackXrayTextureCache.Preview xrayPreview;
+	private int xrayPreviewBoxX;
+	private int xrayPreviewBoxY;
+	private int xrayPreviewBoxW;
+	private int xrayPreviewBoxH;
 	private boolean xrayRequested;
 	private List<String> xrayNoteLines = List.of();
 	private List<String> xrayChainLines = List.of();
@@ -194,9 +217,11 @@ public final class ControlHomeScreen extends Screen {
 		theme = UiTheme.current();
 		int contentX = contentX();
 		int contentW = contentWidth();
-		int searchW = Math.max(76, Math.min(180, contentW / 3));
-		int searchY = margin() + 13;
-		searchBox = new EditBox(this.font, contentX + contentW - searchW + 9, searchY + 1, Math.max(40, searchW - 12), 12, Component.literal("Search"));
+		int searchW = searchWidth(contentW);
+		int fieldX = contentX + contentW - searchW;
+		int fieldY = margin() + 13;
+		int textX = fieldX + 27;
+		searchBox = new EditBox(this.font, textX, fieldY + 7, Math.max(20, searchW - 35), 10, Component.literal("Search"));
 		searchBox.setBordered(false);
 		searchBox.setTextColor(theme.text);
 		searchBox.setTextColorUneditable(theme.muted);
@@ -218,11 +243,9 @@ public final class ControlHomeScreen extends Screen {
 			updatingSearch = true;
 			searchBox.setValue(queries.getOrDefault(this.page, ""));
 			updatingSearch = false;
-			if (searchVisible) {
-				this.setFocused(searchBox);
-			} else {
-				this.setFocused(null);
-			}
+			// Search never steals focus on page open or page switch. Tab, typing
+			// and clicking the search field still focus it deliberately.
+			this.setFocused(null);
 		}
 		rebindTarget = null;
 		keybindRebindTarget = null;
@@ -546,22 +569,26 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private int margin() {
-		return this.width >= 420 ? 8 : 6;
+		return this.width >= 420 ? 10 : 7;
 	}
 
 	private int sidebarWidth() {
 		if (this.width < 360) {
-			return Math.max(64, Math.min(92, this.width / 4));
+			return Math.max(74, Math.min(96, this.width / 4));
 		}
-		return Math.max(92, Math.min(126, this.width / 4));
+		return Math.max(100, Math.min(136, this.width / 4));
 	}
 
 	private int contentX() {
-		return margin() + sidebarWidth() + 8;
+		return margin() + sidebarWidth() + 10;
 	}
 
 	private int contentWidth() {
 		return Math.max(40, this.width - contentX() - margin());
+	}
+
+	private static int searchWidth(int contentW) {
+		return Math.max(86, Math.min(214, (int) (contentW * 0.44F)));
 	}
 
 	private void hit(int x, int y, int w, int h, Runnable action) {
@@ -605,12 +632,11 @@ public final class ControlHomeScreen extends Screen {
 		int sidebarW = sidebarWidth();
 		int contentX = panelX + sidebarW + 8;
 		int contentW = Math.max(40, panelX + panelW - contentX - 8);
-		int headerH = 42;
-		int footerH = 12;
+		int headerH = 48;
 		int bodyX = contentX;
 		int bodyY = panelY + headerH;
 		int bodyW = contentW;
-		int bodyH = Math.max(20, panelH - headerH - footerH);
+		int bodyH = Math.max(20, panelH - headerH);
 
 		bodyClipTop = bodyY;
 		bodyClipBottom = bodyY + bodyH;
@@ -630,69 +656,99 @@ public final class ControlHomeScreen extends Screen {
 			case ABOUT -> drawAboutPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
 		}
 
-		drawFooter(g, contentX, panelY + panelH - 10, contentW);
 		super.render(g, mouseX, mouseY, delta);
 	}
 
 	private void drawSidebar(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
 		ControlClient control = ControlClient.get();
 		UiDraw.card(g, x, y, w, h, theme.sidebar, theme.border);
-		int pad = 7;
-		UiDraw.icon(g, UiDraw.Icon.OVERVIEW, x + pad + 1, y + 10, 9, theme.accent);
-		g.drawString(this.font, UiDraw.ellipsize(this.font, "CONTROL", w - 32), x + pad + 14, y + 10, theme.accent, false);
-		g.drawString(this.font, UiDraw.ellipsize(this.font, "v" + control.modVersion(), w - pad * 2), x + pad + 1, y + 21, theme.faint, false);
-		g.fill(x + pad, y + 32, x + w - pad, y + 33, theme.border);
+		int pad = 9;
+		int markSize = 22;
+		UiDraw.rounded(g, x + pad, y + 11, markSize, markSize, theme.accentDim);
+		UiDraw.icon(g, UiDraw.Icon.OVERVIEW, x + pad + 7, y + 18, 9, theme.accent);
+		int brandX = x + pad + markSize + 7;
+		g.drawString(this.font, UiDraw.ellipsize(this.font, "Control", x + w - brandX - 6), brandX, y + 12, theme.text, true);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, "v" + control.modVersion(), x + w - brandX - 6), brandX, y + 23, theme.faint, false);
+		g.fill(x + pad, y + 41, x + w - pad, y + 42, theme.border);
 
 		ControlPage[] pages = ControlPage.values();
-		int navTop = y + 38;
-		int footerSpace = h >= 150 ? 28 : 0;
-		int navBottom = y + h - footerSpace;
+		int navTop = y + 48;
+		int navBottom = y + h - 8;
 		int available = Math.max(pages.length, navBottom - navTop);
-		int itemGap = available >= pages.length * 16 ? 2 : 1;
-		int itemH = Math.max(8, Math.min(22, (available - itemGap * (pages.length - 1)) / pages.length));
+		int itemGap = available >= pages.length * 20 ? 3 : 1;
+		int itemH = Math.max(8, Math.min(26, (available - itemGap * (pages.length - 1)) / pages.length));
 		int itemY = navTop;
 		for (ControlPage candidate : pages) {
 			if (itemY + itemH > navBottom) {
 				break;
 			}
 			boolean selected = candidate == this.page;
-			boolean hover = inside(mouseX, mouseY, x + 5, itemY, w - 10, itemH);
+			boolean hover = inside(mouseX, mouseY, x + 6, itemY, w - 12, itemH);
 			if (selected) {
-				UiDraw.rounded(g, x + 5, itemY, w - 10, itemH, theme.accentDim);
-				g.fill(x + 6, itemY + 3, x + 8, itemY + itemH - 3, theme.accent);
+				UiDraw.rounded(g, x + 6, itemY, w - 12, itemH, theme.accentDim);
+				g.fill(x + 6, itemY + 4, x + 8, itemY + itemH - 4, theme.accent);
 			} else if (hover) {
-				UiDraw.rounded(g, x + 5, itemY, w - 10, itemH, theme.panelAlt);
+				UiDraw.rounded(g, x + 6, itemY, w - 12, itemH, theme.panelAlt);
 			}
 			int textColor = selected ? theme.text : (hover ? theme.text : theme.muted);
-			int iconColor = selected ? theme.accentText : (hover ? theme.text : theme.faint);
-			int iconSize = itemH >= 18 ? 9 : 7;
-			UiDraw.icon(g, pageIcon(candidate), x + 10, itemY + (itemH - iconSize) / 2, iconSize, iconColor);
-			int labelX = x + 10 + iconSize + 5;
-			String navLabel = candidate == ControlPage.PERFORMANCE ? "Performance" : candidate.title();
-			g.drawString(this.font, UiDraw.ellipsize(this.font, navLabel, x + w - 4 - labelX),
-					labelX, itemY + (itemH - 8) / 2, textColor, false);
+			int iconColor = selected ? theme.accent : (hover ? theme.text : theme.faint);
+			int iconSize = 9;
+			int iconY = itemY + Math.max(0, (itemH - iconSize) / 2);
+			UiDraw.icon(g, pageIcon(candidate), x + 12, iconY, iconSize, iconColor);
+			int labelX = x + 12 + iconSize + 6;
+			int labelMax = x + w - 10 - labelX;
+			String navLabel = candidate.title();
+			if (this.font.width(navLabel) > labelMax) {
+				navLabel = switch (candidate) {
+					case RECEIPT -> "Receipt";
+					case PERFORMANCE -> "Performance";
+					case QUICK_ACTIONS -> "Actions";
+					default -> navLabel;
+				};
+			}
+			g.drawString(this.font, UiDraw.ellipsize(this.font, navLabel, labelMax),
+					labelX, itemY + Math.max(0, (itemH - 8) / 2), textColor, false);
 			final ControlPage target = candidate;
-			rawHit(x + 5, itemY, w - 10, itemH, () -> switchPage(target));
+			rawHit(x + 6, itemY, w - 12, itemH, () -> switchPage(target));
 			itemY += itemH + itemGap;
-		}
-		if (h >= 150) {
-			g.fill(x + pad, y + h - 23, x + w - pad, y + h - 22, theme.border);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, "MC " + control.minecraftVersion(), w - pad * 2),
-					x + pad + 1, y + h - 19, theme.faint, false);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, "F10 or /control", w - pad * 2),
-					x + pad + 1, y + h - 10, theme.muted, false);
 		}
 	}
 
 	private static String moduleListSubtitle(ControlModule module) {
 		return switch (module.id()) {
-			case "input_scope" -> "Experimental input tracer";
-			case "inspector" -> "Screens, keybinds, origins";
-			case "quick_actions" -> "Searchable action palette";
-			case "pack_xray" -> "Resource-pack block lookup";
-			case "performance_lab" -> "Opt-in FPS and tick sampling";
-			case "change_receipt" -> "Local mod and setting diff";
+			case "input_scope" -> "Experimental";
+			case "inspector" -> "Screens, keys";
+			case "quick_actions" -> "Action palette";
+			case "pack_xray" -> "Pack files";
+			case "performance_lab" -> "FPS and ticks";
+			case "change_receipt" -> "Local diff";
 			default -> module.description();
+		};
+	}
+
+	private static String shortModuleName(ControlModule module) {
+		return switch (module.id()) {
+			case "performance_lab" -> "Performance";
+			case "quick_actions" -> "Actions";
+			case "change_receipt" -> "Receipt";
+			default -> module.name();
+		};
+	}
+
+	private int indexOfModule(ControlModule module) {
+		int index = visibleModules.indexOf(module);
+		return Math.max(0, index);
+	}
+
+	private static UiDraw.Icon moduleIcon(ControlModule module) {
+		return switch (module.id()) {
+			case "input_scope" -> UiDraw.Icon.INSPECTOR;
+			case "inspector" -> UiDraw.Icon.SEARCH;
+			case "quick_actions" -> UiDraw.Icon.COMMAND;
+			case "pack_xray" -> UiDraw.Icon.CUBE;
+			case "performance_lab" -> UiDraw.Icon.PULSE;
+			case "change_receipt" -> UiDraw.Icon.RECEIPT;
+			default -> UiDraw.Icon.MODULES;
 		};
 	}
 
@@ -710,53 +766,71 @@ public final class ControlHomeScreen extends Screen {
 		};
 	}
 
+	private int searchFieldX(int contentX, int contentW) {
+		return contentX + contentW - searchWidth(contentW);
+	}
+
 	private void drawHeader(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY) {
+		ControlClient control = ControlClient.get();
+		ControlClient active = control == null ? null : control;
 		String title = this.page.title();
-					int titleMax = searchVisible && searchBox != null ? Math.max(40, searchBox.getX() - 12 - x - 8) : w;
-		g.drawString(this.font, UiDraw.ellipsize(this.font, title, titleMax), x, y + 5, theme.text, false);
-		g.drawString(this.font, UiDraw.ellipsize(this.font, this.page.subtitle(), titleMax), x, y + 17, theme.muted, false);
-		int pageIndex = this.page.ordinal() + 1;
-		if (!searchVisible) {
-			String index = String.format(Locale.ROOT, "%02d / %02d", pageIndex, ControlPage.values().length);
-			g.drawString(this.font, index, x + w - this.font.width(index), y + 8, theme.faint, false);
+		int searchW = searchWidth(w);
+		int fieldX = searchFieldX(x, w);
+		int fieldY = y + 13;
+		int titleMax = searchVisible ? Math.max(40, fieldX - 10 - x) : w;
+		g.drawString(this.font, UiDraw.ellipsize(this.font, title, titleMax), x, y + 7, theme.text, true);
+		String subtitle = this.page.subtitle();
+		int subtitleColor = theme.muted;
+		String feedback = active == null ? null : active.currentFeedback();
+		if (feedback != null) {
+			subtitle = feedback;
+			subtitleColor = theme.success;
+		} else if (active != null && active.configNotice() != null) {
+			subtitle = "Config: " + active.configNotice();
+			subtitleColor = theme.warn;
 		}
+		g.drawString(this.font, UiDraw.ellipsize(this.font, subtitle, titleMax), x, y + 20, subtitleColor, false);
 		if (searchBox != null && searchVisible) {
-			int sx = searchBox.getX();
-			int sy = searchBox.getY();
+			searchFieldX = fieldX;
+			searchFieldY = fieldY;
+			searchFieldW = searchW;
+			searchFieldH = 22;
+			int textX = fieldX + 25;
+			int textY = fieldY + 7;
 			boolean focused = this.getFocused() == searchBox;
-			UiDraw.card(g, sx - 13, sy - 4, searchBox.getWidth() + 20, 22, theme.panel, focused ? theme.accent : theme.border);
-			UiDraw.icon(g, UiDraw.Icon.INSPECTOR, sx - 9, sy + 1, 8, focused ? theme.accentText : theme.faint);
+			if (searchBox.getX() != textX || searchBox.getY() != textY) {
+				searchBox.setX(textX);
+				searchBox.setY(textY);
+			}
+			int fieldW = Math.max(20, searchW - 33);
+			if (searchBox.getWidth() != fieldW) {
+				searchBox.setWidth(fieldW);
+			}
+			if (focused) {
+				UiDraw.rounded(g, fieldX - 1, fieldY - 1, searchW + 2, 24, theme.accentDim);
+			}
+			UiDraw.card(g, fieldX, fieldY, searchW, 22, theme.input, focused ? theme.accent : theme.border);
+			UiDraw.icon(g, UiDraw.Icon.SEARCH, fieldX + 8, fieldY + 6, 9, focused ? theme.accent : theme.faint);
 			if (searchBox.getValue().isEmpty()) {
-				g.drawString(this.font, UiDraw.ellipsize(this.font, searchHint(this.page), searchBox.getWidth()),
-						sx, sy + 3, focused ? theme.muted : theme.faint, false);
+				int placeholderX = textX + (focused ? 5 : 0);
+				int placeholderW = Math.max(10, fieldW - (focused ? 5 : 0));
+				g.drawString(this.font, UiDraw.ellipsize(this.font, searchHint(this.page), placeholderW),
+						placeholderX, textY, focused ? theme.muted : theme.faint, false);
 			}
 		}
-		float progress = reducedMotion() ? 1.0F : Math.min(1.0F, (Util.getMillis() - pageSwitchMillis) / 180.0F);
-		int underline = Math.max(8, (int) (42 * (1.0F - (float) Math.pow(1.0F - progress, 3))));
-		g.fill(x, y + 40, x + Math.min(w, underline), y + 41, theme.accent);
+		float progress = reducedMotion() ? 1.0F : Math.min(1.0F, (Util.getMillis() - pageSwitchMillis) / 200.0F);
+		float eased = 1.0F - (float) Math.pow(1.0F - progress, 3);
+		int underline = Math.max(10, (int) (52 * eased));
+		g.fill(x, y + 46, x + Math.min(w, underline), y + 48, theme.accent);
+		if (!reducedMotion() && progress < 1.0F) {
+			int soft = ((int) ((1.0F - eased) * 90.0F) << 24) | (theme.accent & 0x00FFFFFF);
+			g.fill(x + underline, y + 47, Math.min(x + w, x + underline + 28), y + 48, soft);
+		}
 	}
 
 	private boolean reducedMotion() {
 		ControlClient control = ControlClient.getOrNull();
 		return control != null && control.config().reducedMotion;
-	}
-
-	private void drawFooter(GuiGraphics g, int x, int y, int w) {
-		ControlClient control = ControlClient.get();
-		String feedback = control.currentFeedback();
-		if (feedback != null) {
-			g.drawString(this.font, UiDraw.ellipsize(this.font, feedback, w), x, y, theme.success, false);
-			return;
-		}
-		if (control.configNotice() != null) {
-			g.drawString(this.font, UiDraw.ellipsize(this.font, "Config: " + control.configNotice(), w), x, y, theme.warn, false);
-			return;
-		}
-		String hint = "Ctrl+K palette   Tab focus   Up/Down select   Enter activate   Esc close";
-		if (this.font.width(hint) > w) {
-			hint = "Ctrl+K  Tab  Arrows  Enter  Esc";
-		}
-		g.drawString(this.font, UiDraw.ellipsize(this.font, hint, w), x, y, theme.faint, false);
 	}
 
 	private int beginScroll(GuiGraphics g, int x, int y, int w, int h) {
@@ -812,14 +886,18 @@ public final class ControlHomeScreen extends Screen {
 			fill = theme.panelAlt;
 			border = theme.border;
 		} else if (primary) {
-			fill = hover ? theme.accent : theme.accentDim;
-			border = theme.accent;
+			fill = theme.accent;
+			border = hover ? theme.accentText : theme.accent;
+			textColor = hover ? 0xFF101214 : 0xFF14161A;
 		} else {
 			fill = hover ? theme.buttonHover : theme.button;
-			border = theme.borderStrong;
+			border = hover ? theme.borderStrong : theme.border;
 		}
 		UiDraw.card(g, x, y, w, h, fill, border);
-		g.drawString(this.font, UiDraw.ellipsize(this.font, label, w - 8), x + 4, y + (h - 8) / 2, textColor, false);
+		String clipped = UiDraw.ellipsize(this.font, label, w - 8);
+		int textY = y + Math.max(0, (h - 8) / 2);
+		int textX = x + Math.max(4, (w - this.font.width(clipped)) / 2);
+		g.drawString(this.font, clipped, textX, textY, textColor, false);
 		return hover;
 	}
 
@@ -871,11 +949,7 @@ public final class ControlHomeScreen extends Screen {
 		drawButton(g, rebinding ? "Cancel" : "Rebind", btnX, by, btnW, btnH, mouseX, mouseY, false);
 		hit(btnX, by, btnW, btnH, () -> {
 			rebindTarget = rebinding ? null : kind;
-			if (rebindTarget != null) {
-				this.setFocused(null);
-			} else if (searchBox != null && searchVisible) {
-				this.setFocused(searchBox);
-			}
+			this.setFocused(null);
 		});
 	}
 
@@ -887,18 +961,67 @@ public final class ControlHomeScreen extends Screen {
 		}
 	}
 
+	private void enableModuleFromPage(ControlModule module) {
+		ControlClient control = ControlClient.get();
+		control.setModuleEnabled(module, true);
+		refreshEnvironment();
+		refreshKeybindData();
+		refreshCaches();
+		refreshSelectedKeybindDetail();
+		if (module == control.performanceLabModule()) {
+			perfSnapshotAt = 0L;
+			updatePerfSnapshot(true);
+			refreshPerfSessions();
+		} else if (module == control.changeReceiptModule()) {
+			refreshReceipt();
+		} else if (module == control.packXrayModule()) {
+			xrayGeneration = -1;
+			xrayRequested = false;
+			xrayReport = null;
+			ensureXrayReport();
+		}
+		control.setFeedback(module.name() + " enabled.");
+	}
+
+	private void drawDisabledPage(GuiGraphics g, int x, int y, int w, int h, ControlModule module, String message,
+			UiDraw.Icon icon, int mouseX, int mouseY) {
+		int pad = 14;
+		int textW = Math.max(40, w - pad * 2);
+		int msgH = wrappedHeight(message, textW);
+		int iconSize = 26;
+		int cardH = Math.min(h, pad + iconSize + 10 + 12 + msgH + 10 + 21 + pad);
+		UiDraw.card(g, x, y, w, cardH, theme.panel, theme.border);
+		UiDraw.rounded(g, x + pad, y + pad, iconSize, iconSize, theme.accentDim);
+		UiDraw.icon(g, icon, x + pad + 8, y + pad + 8, 10, theme.accent);
+		int tx = x + pad + iconSize + 10;
+		int titleW = Math.max(20, x + w - pad - tx);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, module.name() + " is off", titleW), tx, y + pad + 3, theme.text, true);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, "Enable it to use this page.", titleW), tx, y + pad + 15, theme.muted, false);
+		int by = y + pad + iconSize + 10;
+		drawWrapped(g, message, x + pad, by, textW, theme.muted, y + cardH - pad, 6);
+		int buttonY = y + cardH - pad - 21;
+		String label = "Enable " + module.name();
+		int buttonW = Math.min(Math.max(104, this.font.width(label) + 24), Math.max(60, textW));
+		disabledButtonX = x + pad;
+		disabledButtonY = buttonY;
+		disabledButtonW = buttonW;
+		disabledButtonH = 21;
+		drawButton(g, label, disabledButtonX, disabledButtonY, buttonW, 21, mouseX, mouseY, true);
+		hit(disabledButtonX, disabledButtonY, buttonW, 21, () -> enableModuleFromPage(module));
+	}
+
 	// PAGE_MODULES
 	private void drawModulesPage(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
 		ControlClient control = ControlClient.get();
-		boolean twoCol = w >= 286;
-		int listW = twoCol ? Math.min(220, Math.max(118, (int) (w * 0.45F))) : w;
+		boolean twoCol = w >= 270;
+		int listW = twoCol ? Math.min(212, Math.max(124, (int) (w * 0.42F))) : w;
 		int listH = twoCol ? h : Math.max(56, Math.min(132, (int) (h * 0.48F)));
 		UiDraw.card(g, x, y, listW, listH, theme.panel, theme.border);
-		int pad = 5;
+		int pad = 4;
 		int innerY = y + pad;
 		int innerH = Math.max(12, listH - pad * 2);
-		int rowH = Math.min(32, Math.max(26, innerH / Math.max(1, Math.max(1, visibleModules.size()))));
-		boolean compactRows = rowH < 30;
+		int rowH = Math.min(38, Math.max(24, innerH / Math.max(1, visibleModules.size())));
+		boolean compactRows = rowH < 34;
 		int visible = Math.max(1, innerH / rowH);
 		visibleListRows = visible;
 		clampScroll(visible);
@@ -915,35 +1038,50 @@ public final class ControlHomeScreen extends Screen {
 				int rowW = listW - pad * 2;
 				boolean selected = i == selectedIndex;
 				boolean hover = inside(mouseX, mouseY, rowX, rowY, rowW, rowH - 2);
+				if (i == 0) {
+					moduleRow0X = rowX;
+					moduleRow0Y = rowY;
+					moduleRow0W = rowW;
+					moduleRow0H = rowH - 2;
+				}
 				if (selected) {
 					UiDraw.rounded(g, rowX, rowY, rowW, rowH - 2, theme.accentDim);
-					g.fill(rowX + 2, rowY + 4, rowX + 4, rowY + rowH - 6, theme.accent);
+					g.fill(rowX + 4, rowY + 5, rowX + 6, rowY + rowH - 7, theme.accent);
 				} else if (hover) {
 					UiDraw.rounded(g, rowX, rowY, rowW, rowH - 2, theme.panelAlt);
 				}
-				int pillW = this.font.width(module.isEnabled() ? "ON" : "OFF") + 10;
-				int pillX = rowX + rowW - pillW - 5;
-				int pillY = rowY + (compactRows ? 4 : 6);
-				int textW = Math.max(24, pillX - rowX - 12);
-				boolean showBadge = module.experimental() && rowW >= 176;
-				String nameLabel = UiDraw.ellipsize(this.font, module.name(), textW - (showBadge ? UiDraw.badgeWidth(this.font, "Experimental") + 5 : 0));
-				g.drawString(this.font, nameLabel, rowX + 9, rowY + (compactRows ? 3 : 5), theme.text, false);
-				if (showBadge) {
-					UiDraw.badge(g, this.font, "Experimental", rowX + 9 + this.font.width(nameLabel) + 4, rowY + 4, theme.warn, 0x33352A12);
+				boolean showIcon = rowW >= 164;
+				int iconX = rowX + 8;
+				if (showIcon) {
+					UiDraw.icon(g, moduleIcon(module), iconX, rowY + Math.max(0, (rowH - 9) / 2), 9,
+							selected ? theme.accent : theme.faint);
 				}
-				g.drawString(this.font, UiDraw.ellipsize(this.font, moduleListSubtitle(module), textW), rowX + 9, rowY + (compactRows ? 13 : 17), theme.muted, false);
-				int pillBg = module.isEnabled() ? 0x334CC38A : theme.panelAlt;
-				int pillFg = module.isEnabled() ? theme.success : theme.muted;
-				UiDraw.rounded(g, pillX, pillY, pillW, 12, pillBg);
-				g.drawString(this.font, module.isEnabled() ? "ON" : "OFF", pillX + 5, pillY + 2, pillFg, false);
-				final int index = i;
-				hit(rowX, rowY, rowW, rowH - 2, () -> {
-					selectedIndex = index;
-					if (searchBox != null && searchVisible) {
-						this.setFocused(searchBox);
-					}
-				});
-				hit(pillX, pillY, pillW, 12, () -> {
+				int labelX = showIcon ? rowX + 22 : rowX + 8;
+				int pillW = this.font.width(module.isEnabled() ? "ON" : "OFF") + 12;
+				int pillX = rowX + rowW - pillW - 4;
+				int pillY = rowY + Math.max(2, (rowH - 16) / 2);
+				int textW = Math.max(20, pillX - labelX - 4);
+				boolean showBadge = module.experimental() && rowW >= 190;
+				String displayName = module.name();
+				if (!showBadge && this.font.width(displayName) > textW) {
+					displayName = shortModuleName(module);
+				}
+				String nameLabel = UiDraw.ellipsize(this.font, displayName, textW - (showBadge ? UiDraw.badgeWidth(this.font, "Experimental") + 5 : 0));
+				int nameY = rowY + (compactRows ? 4 : 7);
+				g.drawString(this.font, nameLabel, labelX, nameY, theme.text, false);
+				if (showBadge) {
+					UiDraw.badge(g, this.font, "Experimental", labelX + this.font.width(nameLabel) + 4, nameY - 1, theme.warn, 0x334F3C1C);
+				}
+				g.drawString(this.font, UiDraw.ellipsize(this.font, moduleListSubtitle(module), textW), labelX,
+						rowY + (compactRows ? 15 : 21), theme.muted, false);
+				int pillBg = module.isEnabled() ? 0x3356C596 : theme.button;
+				int pillFg = module.isEnabled() ? theme.success : theme.faint;
+				UiDraw.rounded(g, pillX, pillY, pillW, 14, pillBg);
+				String pillText = module.isEnabled() ? "ON" : "OFF";
+				g.drawString(this.font, pillText, pillX + (pillW - this.font.width(pillText)) / 2, pillY + 3, pillFg, false);
+				final int index = indexOfModule(module);
+				hit(rowX, rowY, rowW, rowH - 2, () -> selectedIndex = index);
+				hit(pillX, pillY, pillW, 14, () -> {
 					selectedIndex = index;
 					control.toggleModule(module);
 					refreshCaches();
@@ -967,12 +1105,12 @@ public final class ControlHomeScreen extends Screen {
 			g.drawString(this.font, "Select a module to view details.", detailX + 9, detailY + 9, theme.muted, false);
 			return;
 		}
-		int tx = detailX + 9;
-		int ty = detailY + 8;
-		int tw = detailW - 18;
-		int bottom = detailY + detailH - 8;
+		int tx = detailX + 12;
+		int ty = detailY + 11;
+		int tw = detailW - 24;
+		int bottom = detailY + detailH - 11;
 		boolean hotkeyModule = selected == control.inputScopeModule();
-		int controlsHeight = 12 + 17 + 7 + (hotkeyModule ? 29 : 0);
+		int controlsHeight = 20 + 7 + (hotkeyModule ? 31 : 0);
 		int controlsY = bottom - controlsHeight;
 		if (controlsY < detailY + 22) {
 			controlsY = detailY + 22;
@@ -982,7 +1120,7 @@ public final class ControlHomeScreen extends Screen {
 		int badgeW = UiDraw.badgeWidth(this.font, "Experimental");
 		boolean badgeSameLine = !showBadge || this.font.width(selected.name()) + 6 + badgeW <= tw;
 		String detailName = UiDraw.ellipsize(this.font, selected.name(), badgeSameLine && showBadge ? tw - badgeW - 6 : tw);
-		g.drawString(this.font, detailName, tx, ty, theme.text, false);
+		g.drawString(this.font, detailName, tx, ty, theme.text, true);
 		if (showBadge && badgeSameLine) {
 			UiDraw.badge(g, this.font, "Experimental", tx + this.font.width(detailName) + 5, ty, theme.warn, 0x33352A12);
 		}
@@ -991,37 +1129,39 @@ public final class ControlHomeScreen extends Screen {
 			UiDraw.badge(g, this.font, "Experimental", tx, ty, theme.warn, 0x33352A12);
 			ty += 12;
 		}
-		ty = drawWrapped(g, selected.description(), tx, ty, tw, theme.muted, textBottom, 4);
+		ty = drawWrapped(g, selected.description(), tx, ty, tw, theme.muted, textBottom, 6);
 		ty = Math.min(ty + 4, controlsY);
+		int infoBottom = Math.max(ty + 9, controlsY - 3);
 		String status = selected.isEnabled() ? "Status: Enabled" : "Status: Disabled";
-		if (ty + 10 <= bottom) {
-			g.drawString(this.font, UiDraw.ellipsize(this.font, status, tw), tx, ty,
+		if (ty + 10 <= infoBottom) {
+			g.fill(tx, ty + 2, tx + 4, ty + 6, selected.isEnabled() ? theme.success : theme.faint);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, status, tw - 8), tx + 8, ty,
 					selected.isEnabled() ? theme.success : theme.muted, false);
 			ty += 11;
 		}
-		if (ty + 10 <= bottom && selected == control.performanceLabModule()) {
+		if (ty + 10 <= infoBottom && selected == control.performanceLabModule()) {
 			String sampling = control.performanceLab().isActive() ? "Sampling: Active (bounded, opt-in)" : "Sampling: Off";
 			g.drawString(this.font, UiDraw.ellipsize(this.font, sampling, tw), tx, ty,
 					control.performanceLab().isActive() ? theme.accentText : theme.muted, false);
 			ty += 10;
-		} else if (ty + 10 <= bottom && selected == control.changeReceiptModule()) {
+		} else if (ty + 10 <= infoBottom && selected == control.changeReceiptModule()) {
 			String base = control.changeReceipt().hasBaseline() ? "Baseline: Saved locally" : "Baseline: Not saved yet";
 			g.drawString(this.font, UiDraw.ellipsize(this.font, base, tw), tx, ty,
 					control.changeReceipt().hasBaseline() ? theme.success : theme.muted, false);
 			ty += 10;
-		} else if (ty + 10 <= bottom && selected == control.packXrayModule()) {
+		} else if (ty + 10 <= infoBottom && selected == control.packXrayModule()) {
 			String info = "Backend: resource-pack models and textures";
 			g.drawString(this.font, UiDraw.ellipsize(this.font, info, tw), tx, ty, theme.muted, false);
 			ty += 10;
-		} else if (ty + 10 <= bottom && selected == control.inspectorModule()) {
+		} else if (ty + 10 <= infoBottom && selected == control.inspectorModule()) {
 			String info = conflictReport.confirmed().size() + " confirmed, " + conflictReport.potential().size()
 					+ " potential, " + conflictReport.contextSeparated().size() + " context";
 			g.drawString(this.font, UiDraw.ellipsize(this.font, info, tw), tx, ty, theme.muted, false);
 			ty += 10;
 		}
 		ty = Math.min(ty + 2, controlsY);
-		int btnW = Math.min(132, tw);
-		int btnH = 17;
+		int btnW = Math.min(146, tw);
+		int btnH = 20;
 		if (ty + btnH > bottom) {
 			return;
 		}
@@ -1031,7 +1171,7 @@ public final class ControlHomeScreen extends Screen {
 			refreshCaches();
 			updatePerfSnapshot(false);
 		});
-		ty += btnH + 8;
+		ty += btnH + 7;
 		if (hotkeyModule && ty + 27 <= bottom) {
 			drawHotkeyRow(g, tx, ty, tw, "Arm hotkey", control.inputScopeKeyMapping().getTranslatedKeyMessage().getString(),
 					HotkeyKind.INPUT_SCOPE, mouseX, mouseY);
@@ -1042,41 +1182,46 @@ public final class ControlHomeScreen extends Screen {
 	private void drawInspectorPage(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
 		ControlClient control = ControlClient.get();
 		if (!control.inspectorModule().isEnabled()) {
-			UiDraw.card(g, x, y, w, h, theme.panel, theme.border);
-			drawWrapped(g, "Inspector is disabled. Enable it on the Modules page to inspect screens and keybinds.",
-					x + 10, y + 10, w - 20, theme.muted, y + h - 8, 4);
+			drawDisabledPage(g, x, y, w, h, control.inspectorModule(),
+					"Inspect open screens, keybinds, origins, conflicts and Input Scope routes without changing bindings on its own.",
+					UiDraw.Icon.SEARCH, mouseX, mouseY);
 			return;
 		}
 		boolean twoCol = w >= 280;
-		int leftW = twoCol ? Math.max(104, Math.min(158, (int) (w * 0.37F))) : w;
+		int gap = 10;
+		int leftW = twoCol ? Math.max(112, Math.min(168, (int) (w * 0.36F))) : w;
 		int leftH = twoCol ? h : Math.min(96, Math.max(62, (int) (h * 0.36F)));
-		int rightX = twoCol ? x + leftW + 8 : x;
-		int rightY = twoCol ? y : y + leftH + 8;
-		int rightW = twoCol ? w - leftW - 8 : w;
-		int rightH = twoCol ? h : Math.max(0, h - leftH - 8);
+		int rightX = twoCol ? x + leftW + gap : x;
+		int rightY = twoCol ? y : y + leftH + gap;
+		int rightW = twoCol ? w - leftW - gap : w;
+		int rightH = twoCol ? h : Math.max(0, h - leftH - gap);
 		drawInspectorSidePanel(g, x, y, leftW, leftH, control);
 		if (rightH <= 28) {
 			return;
 		}
 		UiDraw.card(g, rightX, rightY, rightW, rightH, theme.panel, theme.border);
-		int rx = rightX + 7;
-		int ry = rightY + 6;
-		int rw = rightW - 14;
-		int rBottom = rightY + rightH - 6;
-		int filterW = Math.min(78, Math.max(54, rw / 2));
+		int rx = rightX + 12;
+		int ry = rightY + 10;
+		int rw = rightW - 24;
+		int rBottom = rightY + rightH - 10;
+		int filterW = Math.min(84, Math.max(56, rw / 2));
 		int filterX = rx + rw - filterW;
+		int titleMax = Math.max(20, filterX - rx - 6);
 		String title = "Keybinds " + visibleKeybinds.size() + "/" + allKeybinds.size();
-		g.drawString(this.font, UiDraw.ellipsize(this.font, title, Math.max(20, filterX - rx - 4)), rx, ry + 3,
-				conflicts.isEmpty() ? theme.success : theme.text, false);
-		drawButton(g, "Filter: " + inspectorFilter.label, filterX, ry, filterW, 13, mouseX, mouseY, false);
-		hit(filterX, ry, filterW, 13, () -> {
+		if (this.font.width(title) > titleMax) {
+			title = "Keybinds";
+		}
+		g.drawString(this.font, UiDraw.ellipsize(this.font, title, titleMax), rx, ry + 3,
+				conflicts.isEmpty() ? theme.success : theme.text, true);
+		drawButton(g, "Filter: " + inspectorFilter.label, filterX, ry, filterW, 16, mouseX, mouseY, false);
+		hit(filterX, ry, filterW, 16, () -> {
 			inspectorFilter = inspectorFilter.next();
 			selectedIndex = 0;
 			scrollOffset = 0;
 			refreshCaches();
 			refreshSelectedKeybindDetail();
 		});
-		ry += 15;
+		ry += 19;
 		String summary = conflictReport.confirmed().size() + " confirmed  |  " + conflictReport.potential().size()
 				+ " potential  |  " + conflictReport.contextSeparated().size() + " context";
 		int summaryColor = conflicts.isEmpty() ? theme.muted : theme.warn;
@@ -1090,13 +1235,13 @@ public final class ControlHomeScreen extends Screen {
 			g.drawString(this.font, conflictReport.contextSeparated().size() + " context-separated", rx, ry, theme.muted, false);
 			ry += 10;
 		}
-		int listTop = ry + 2;
-		int detailH = Math.min(50, Math.max(0, rightH - 60));
-		int detailY = rightY + rightH - detailH - 5;
-		int listBottom = (detailH > 0 ? detailY - 4 : rBottom);
+		int listTop = ry + 4;
+		int detailH = Math.min(56, Math.max(0, rightH - 72));
+		int detailY = rightY + rightH - detailH - 8;
+		int listBottom = (detailH > 0 ? detailY - 5 : rBottom);
 		int listH = Math.max(8, listBottom - listTop);
 		boolean compactRows = listH < 50;
-		int rowH = compactRows ? 14 : 21;
+		int rowH = compactRows ? 15 : 23;
 		int visible = Math.max(1, listH / rowH);
 		visibleListRows = visible;
 		clampScroll(visible);
@@ -1114,33 +1259,36 @@ public final class ControlHomeScreen extends Screen {
 				ConflictKind kind = entry.unbound() ? null : conflictKinds.get(entry.boundKeyName());
 				if (selected) {
 					UiDraw.rounded(g, rx, rowY, rw, rowH - 1, theme.accentDim);
+					g.fill(rx + 2, rowY + 4, rx + 4, rowY + rowH - 5, theme.accent);
 				} else if (hover) {
 					UiDraw.rounded(g, rx, rowY, rw, rowH - 1, theme.panelAlt);
 				}
 				int markerColor = kind == ConflictKind.CONFIRMED ? theme.warn
 						: (kind == ConflictKind.POTENTIAL ? theme.accentText
 						: (kind == ConflictKind.CONTEXT_SEPARATED ? theme.faint : theme.success));
-				g.fill(rx + 3, rowY + (rowH - 9) / 2, rx + 5, rowY + (rowH - 9) / 2 + 6, markerColor);
+				g.fill(rx + 3, rowY + (rowH - 10) / 2, rx + 5, rowY + (rowH - 10) / 2 + 7, markerColor);
 				String display = entry.boundKeyDisplay();
 				int displayW = this.font.width(display);
-				int nameMax = Math.max(20, rw - displayW - 16);
+				int keyW = Math.min(displayW + 10, Math.max(18, rw / 3));
+				int keyX = rx + rw - keyW - 4;
+				int nameMax = Math.max(20, keyX - rx - 10);
 				String label = (kind == ConflictKind.CONFIRMED ? "! " : (kind == ConflictKind.CONTEXT_SEPARATED ? "~ " : "")) + entry.name();
-				g.drawString(this.font, UiDraw.ellipsize(this.font, label, nameMax), rx + 8, rowY + 3,
+				int rowTextY = rowY + (compactRows ? 3 : 4);
+				g.drawString(this.font, UiDraw.ellipsize(this.font, label, nameMax), rx + 9, rowTextY,
 						kind == ConflictKind.CONFIRMED ? theme.warn : theme.text, false);
-				g.drawString(this.font, display, rx + rw - displayW - 4, rowY + 3,
-						entry.unbound() ? theme.faint : theme.accentText, false);
+				UiDraw.rounded(g, keyX, rowY + Math.max(1, (rowH - 12) / 2), keyW, 12, theme.button);
+				String keyLabel = UiDraw.ellipsize(this.font, display, keyW - 6);
+				g.drawString(this.font, keyLabel, keyX + Math.max(1, (keyW - this.font.width(keyLabel)) / 2),
+						rowY + Math.max(1, (rowH - 12) / 2) + 2, entry.unbound() ? theme.faint : theme.accentText, false);
 				if (!compactRows) {
-					g.drawString(this.font, UiDraw.ellipsize(this.font, entry.category() + " - " + entry.originOrUnknown(), nameMax + 10),
-							rx + 8, rowY + 12, theme.muted, false);
+					g.drawString(this.font, UiDraw.ellipsize(this.font, entry.category() + " - " + entry.originOrUnknown(), nameMax + 4),
+							rx + 9, rowY + 14, theme.muted, false);
 				}
 				final int index = i;
 				hit(rx, rowY, rw, rowH - 1, () -> {
 					selectedIndex = index;
 					keybindRebindTarget = null;
 					refreshSelectedKeybindDetail();
-					if (searchBox != null && searchVisible) {
-						this.setFocused(searchBox);
-					}
 				});
 			}
 			g.disableScissor();
@@ -1325,26 +1473,27 @@ public final class ControlHomeScreen extends Screen {
 	// PAGE_QUICK_ACTIONS
 	private void drawQuickActionsPage(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
 		ControlClient control = ControlClient.get();
-		UiDraw.card(g, x, y, w, h, theme.panel, theme.border);
 		if (!control.quickActionsModule().isEnabled()) {
-			drawWrapped(g, "Quick Actions is disabled. Enable it on the Modules page to search actions and settings.",
-					x + 10, y + 10, w - 20, theme.muted, y + h - 8, 4);
+			drawDisabledPage(g, x, y, w, h, control.quickActionsModule(),
+					"Search Control pages, vanilla settings, keybinds and installed mod metadata from one local palette.",
+					UiDraw.Icon.COMMAND, mouseX, mouseY);
 			return;
 		}
-		int tx = x + 8;
-		int listTop = y + 8;
-		int detailH = 22;
-		int listBottom = y + h - detailH - 4;
-		int rowH = 24;
+		UiDraw.card(g, x, y, w, h, theme.panel, theme.border);
+		int tx = x + 12;
+		int tw = w - 24;
+		int listTop = y + 12;
+		int detailH = 24;
+		int listBottom = y + h - detailH - 2;
+		int rowH = 26;
 		int visible = Math.max(1, (listBottom - listTop) / rowH);
 		visibleListRows = visible;
 		clampScroll(visible);
 		if (paletteResults.isEmpty()) {
 			drawWrapped(g, "No results. Try \"video\", \"key\", \"sodium\" or a mod name.",
-					x + 10, y + 10, w - 20, theme.muted, listBottom, 4);
+					tx, y + 12, tw, theme.muted, listBottom, 4);
 		} else {
-			int rowW = w - 16;
-			g.enableScissor(tx, listTop, tx + rowW, listBottom);
+			g.enableScissor(tx, listTop, tx + tw, listBottom);
 			int end = Math.min(paletteResults.size(), scrollOffset + visible);
 			for (int i = scrollOffset; i < end; i++) {
 				PaletteResult result = paletteResults.get(i);
@@ -1353,37 +1502,37 @@ public final class ControlHomeScreen extends Screen {
 					break;
 				}
 				boolean selected = i == selectedIndex;
-				boolean hover = inside(mouseX, mouseY, tx, rowY, rowW, rowH - 2);
+				boolean hover = inside(mouseX, mouseY, tx, rowY, tw, rowH - 3);
 				if (selected) {
-					UiDraw.rounded(g, tx, rowY, rowW, rowH - 2, theme.accentDim);
-					g.fill(tx + 2, rowY + 4, tx + 4, rowY + rowH - 6, theme.accent);
+					UiDraw.rounded(g, tx, rowY, tw, rowH - 3, theme.accentDim);
+					g.fill(tx + 4, rowY + 5, tx + 6, rowY + rowH - 8, theme.accent);
 				} else if (hover) {
-					UiDraw.rounded(g, tx, rowY, rowW, rowH - 2, theme.panelAlt);
+					UiDraw.rounded(g, tx, rowY, tw, rowH - 3, theme.panelAlt);
 				}
 				String category = result.category();
 				int catW = this.font.width(category);
-				int titleMax = Math.max(30, rowW - catW - 20);
-				g.drawString(this.font, UiDraw.ellipsize(this.font, result.title(), titleMax), tx + 9, rowY + 3, theme.text, false);
-				g.drawString(this.font, category, tx + rowW - catW - 6, rowY + 3,
-						result.infoOnly() ? theme.muted : theme.accentText, false);
-				g.drawString(this.font, UiDraw.ellipsize(this.font, result.description(), rowW - 18), tx + 9, rowY + 13, theme.muted, false);
+				int titleMax = Math.max(30, tw - catW - 22);
+				g.drawString(this.font, UiDraw.ellipsize(this.font, result.title(), titleMax), tx + 12, rowY + 4, selected ? theme.accentText : theme.text, false);
+				g.drawString(this.font, category, tx + tw - catW - 8, rowY + 4,
+						result.infoOnly() ? theme.muted : (selected ? theme.accentText : theme.faint), false);
+				g.drawString(this.font, UiDraw.ellipsize(this.font, result.description(), tw - 22), tx + 12, rowY + 14, theme.muted, false);
 				final int index = i;
 				final PaletteResult captured = result;
-				hit(tx, rowY, rowW, rowH - 2, () -> {
+				hit(tx, rowY, tw, rowH - 3, () -> {
 					selectedIndex = index;
 					executePalette(captured);
 				});
 			}
 			g.disableScissor();
-			drawListScrollbar(g, x + w - 6, listTop, Math.max(8, listBottom - listTop - 2), scrollOffset, visible, paletteResults.size());
+			drawListScrollbar(g, x + w - 7, listTop, Math.max(8, listBottom - listTop - 2), scrollOffset, visible, paletteResults.size());
 		}
 		String detail = "No results";
 		if (!paletteResults.isEmpty() && selectedIndex >= 0 && selectedIndex < paletteResults.size()) {
 			PaletteResult selected = paletteResults.get(selectedIndex);
 			detail = selected.description() + (selected.infoOnly() ? " (information only)" : "");
 		}
-		g.fill(tx, y + h - detailH - 1, tx + w - 16, y + h - detailH, theme.border);
-		g.drawString(this.font, UiDraw.ellipsize(this.font, detail, w - 20), x + 10, y + h - 15, theme.muted, false);
+		g.fill(tx, y + h - detailH - 1, tx + tw, y + h - detailH, theme.border);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, detail, tw), tx, y + h - 15, theme.muted, false);
 	}
 
 	// PAGE_SETTINGS
@@ -1391,61 +1540,61 @@ public final class ControlHomeScreen extends Screen {
 		ControlClient control = ControlClient.get();
 		int y0 = beginScroll(g, x, y, w, h);
 		int cy = y0;
-		int hotkeyCardH = 88;
+		int tx = x + 12;
+		int tw = w - 24;
+		int hotkeyCardH = 96;
 		UiDraw.card(g, x, cy, w, hotkeyCardH, theme.panel, theme.border);
-		int tx = x + 9;
-		int tw = w - 18;
-		g.drawString(this.font, "Hotkeys", tx, cy + 7, theme.accent, false);
-		int row1Y = cy + 20;
-		int row2Y = cy + 48;
+		UiDraw.cardTitle(g, this.font, "Hotkeys", tx, cy + 9, theme.accent);
+		int row1Y = cy + 24;
+		int row2Y = cy + 54;
 		drawHotkeyRow(g, tx, row1Y, tw, "Control Home hotkey",
 				control.controlKeyMapping().getTranslatedKeyMessage().getString(), HotkeyKind.CONTROL_HOME, mouseX, mouseY);
 		drawHotkeyRow(g, tx, row2Y, tw, "Input Scope arm hotkey",
 				control.inputScopeKeyMapping().getTranslatedKeyMessage().getString(), HotkeyKind.INPUT_SCOPE, mouseX, mouseY);
 		g.drawString(this.font, UiDraw.ellipsize(this.font, "Default F10. /control always works.", tw),
-										tx, cy + 77, theme.muted, false);
-		cy += hotkeyCardH + 7;
+				tx, cy + 83, theme.muted, false);
+		cy += hotkeyCardH + 8;
 
-		int appearanceH = 80;
+		int appearanceH = 92;
 		UiDraw.card(g, x, cy, w, appearanceH, theme.panel, theme.border);
-		g.drawString(this.font, "Appearance", tx, cy + 7, theme.accent, false);
-		g.drawString(this.font, "Accent", tx, cy + 23, theme.text, false);
-		int swatchX = tx + 40;
+		UiDraw.cardTitle(g, this.font, "Appearance", tx, cy + 9, theme.accent);
+		g.drawString(this.font, "Accent", tx, cy + 28, theme.text, false);
+		int swatchX = tx + 48;
 		for (AccentPalette palette : AccentPalette.values()) {
-			int swatchY = cy + 20;
+			int swatchY = cy + 24;
 			boolean active = palette == theme.palette;
-			boolean hover = inside(mouseX, mouseY, swatchX - 1, swatchY - 1, 15, 15);
-			UiDraw.rounded(g, swatchX - 1, swatchY - 1, 15, 15, active ? theme.text : (hover ? theme.borderStrong : theme.border));
-			UiDraw.rounded(g, swatchX, swatchY, 13, 13, palette.accent());
+			boolean hover = inside(mouseX, mouseY, swatchX - 2, swatchY - 2, 18, 18);
+			UiDraw.rounded(g, swatchX - 2, swatchY - 2, 18, 18, active ? theme.text : (hover ? theme.borderStrong : theme.border));
+			UiDraw.rounded(g, swatchX, swatchY, 14, 14, palette.accent());
 			final String key = palette.key();
-			hit(swatchX - 1, swatchY - 1, 15, 15, () -> {
+			hit(swatchX - 2, swatchY - 2, 18, 18, () -> {
 				control.setAccentColor(key);
 				theme = UiTheme.current();
 				control.setFeedback("Accent color: " + palette.label());
 			});
-			swatchX += 17;
+			swatchX += 21;
 		}
-		if (swatchX + 10 <= tx + tw) {
-			g.drawString(this.font, theme.palette.label(), swatchX + 2, cy + 23, theme.accentText, false);
+		if (swatchX + 14 <= tx + tw) {
+			g.drawString(this.font, theme.palette.label(), swatchX + 2, cy + 28, theme.accentText, false);
 		}
-		g.drawString(this.font, "Reduced motion", tx, cy + 43, theme.text, false);
+		g.drawString(this.font, "Reduced motion", tx, cy + 49, theme.text, false);
 		boolean reduced = control.config().reducedMotion;
-		int toggleW = 34;
-		int toggleX = tx + 76;
-		drawButton(g, reduced ? "ON" : "OFF", toggleX, cy + 38, toggleW, 14, mouseX, mouseY, reduced);
-		hit(toggleX, cy + 38, toggleW, 14, () -> {
+		int toggleW = 40;
+		int toggleX = tx + 82;
+		drawButton(g, reduced ? "ON" : "OFF", toggleX, cy + 44, toggleW, 16, mouseX, mouseY, reduced);
+		hit(toggleX, cy + 44, toggleW, 16, () -> {
 			control.setReducedMotion(!control.config().reducedMotion);
 			control.setFeedback("Reduced motion: " + (control.config().reducedMotion ? "ON" : "OFF"));
 		});
-		drawWrapped(g, "Dark theme only. Page animation is skipped when reduced motion is on.",
-				tx, cy + 57, tw, theme.muted, cy + appearanceH - 4, 2);
-		cy += appearanceH + 7;
+		drawWrapped(g, "Graphite theme only. Page animation is skipped when reduced motion is on.",
+				tx, cy + 65, tw, theme.muted, cy + appearanceH - 4, 2);
+		cy += appearanceH + 8;
 
 		ControlConfig config = control.config();
-		int configH = 58;
+		int configH = 78;
 		UiDraw.card(g, x, cy, w, configH, theme.panel, theme.border);
-		g.drawString(this.font, "Configuration - version " + config.configVersion, tx, cy + 7, theme.accent, false);
-		int ky = cy + 20;
+		UiDraw.cardTitle(g, this.font, "Configuration - version " + config.configVersion, tx, cy + 9, theme.accent);
+		int ky = cy + 24;
 		int kbottom = cy + configH - 5;
 		ky = drawKeyValue(g, "File", "config/control.json", tx, ky, tw, kbottom, theme.text);
 		ky = drawKeyValue(g, "Status", control.configNotice() == null ? "OK" : control.configNotice(), tx, ky, tw, kbottom,
@@ -1460,18 +1609,18 @@ public final class ControlHomeScreen extends Screen {
 		ControlClient control = ControlClient.get();
 		int y0 = beginScroll(g, x, y, w, h);
 		int cy = y0;
-		int tx = x + 10;
-		int tw = w - 20;
+		int tx = x + 12;
+		int tw = w - 24;
 		String heroIntro = "No accounts, telemetry, backend, relay or paid APIs. Fabric API is the only additional required dependency.";
-		int heroH = 34 + wrappedHeight(heroIntro, tw) + 6;
+		int heroH = 40 + wrappedHeight(heroIntro, tw) + 8;
 		UiDraw.card(g, x, cy, w, heroH, theme.panel, theme.border);
-		UiDraw.icon(g, UiDraw.Icon.OVERVIEW, tx, cy + 9, 9, theme.accent);
-		g.drawString(this.font, "Control " + control.modVersion(), tx + 14, cy + 9, theme.text, false);
+		UiDraw.icon(g, UiDraw.Icon.OVERVIEW, tx, cy + 11, 10, theme.accent);
+		g.drawString(this.font, "Control " + control.modVersion(), tx + 16, cy + 11, theme.text, true);
 		String tagline = "Independent client-side Fabric mod";
-		g.drawString(this.font, UiDraw.ellipsize(this.font, tagline, tw), tx, cy + 22, theme.accentText, false);
-		int ty = cy + 34;
-		drawWrapped(g, heroIntro, tx, ty, tw, theme.muted, cy + heroH - 4, 8);
-		cy += heroH + 7;
+		g.drawString(this.font, UiDraw.ellipsize(this.font, tagline, tw), tx, cy + 26, theme.accentText, false);
+		int ty = cy + 40;
+		drawWrapped(g, heroIntro, tx, ty, tw, theme.muted, cy + heroH - 5, 8);
+		cy += heroH + 8;
 
 		String launcher = EnvironmentInfo.launcherLabel();
 		String modpack = EnvironmentInfo.modpackLabel();
@@ -1480,11 +1629,11 @@ public final class ControlHomeScreen extends Screen {
 		String graphics = "Graphics: " + gpu + ". Shader-pack and renderer-mod state are not inferred.";
 		String compatNotes = environmentNotes.isEmpty() ? "" : "Compatibility notes: " + String.join(" ", environmentNotes);
 		int compatNotesH = environmentNotes.isEmpty() ? 0 : wrappedHeight(compatNotes, tw);
-		int envH = 19 + keyValueHeight("Launcher", launcher, tw) + keyValueHeight("Modpack", modpack, tw)
+		int envH = 24 + keyValueHeight("Launcher", launcher, tw) + keyValueHeight("Modpack", modpack, tw)
 				+ keyValueHeight("Renderer", renderer, tw) + wrappedHeight(graphics, tw) + compatNotesH + 6;
 		UiDraw.card(g, x, cy, w, envH, theme.panel, theme.border);
-		g.drawString(this.font, "Environment", tx, cy + 7, theme.accent, false);
-		int ey = cy + 19;
+		UiDraw.cardTitle(g, this.font, "Environment", tx, cy + 9, theme.accent);
+		int ey = cy + 24;
 		int ebottom = cy + envH - 4;
 		ey = drawKeyValue(g, "Launcher", launcher, tx, ey, tw, ebottom, theme.muted);
 		ey = drawKeyValue(g, "Modpack", modpack, tx, ey, tw, ebottom, theme.muted);
@@ -1493,13 +1642,13 @@ public final class ControlHomeScreen extends Screen {
 		if (!environmentNotes.isEmpty()) {
 			drawWrapped(g, compatNotes, tx, ey, tw, theme.warn, ebottom, 6);
 		}
-		cy += envH + 7;
+		cy += envH + 8;
 
 		String componentsNote = "Integrations are guarded and never required. Modpack components are shown separately; Control does not guess modpack identity.";
-		int compH = 19 + environmentComponents.size() * 11 + 2 + wrappedHeight(componentsNote, tw) + 5;
+		int compH = 24 + environmentComponents.size() * 11 + 2 + wrappedHeight(componentsNote, tw) + 5;
 		UiDraw.card(g, x, cy, w, compH, theme.panel, theme.border);
-		g.drawString(this.font, "Optional components", tx, cy + 7, theme.accent, false);
-		int py = cy + 19;
+		UiDraw.cardTitle(g, this.font, "Optional components", tx, cy + 9, theme.accent);
+		int py = cy + 24;
 		for (EnvironmentInfo.ComponentInfo component : environmentComponents) {
 			boolean detected = component.detected();
 			String line = component.name() + ": " + (detected ? "detected " + component.version() : "not detected (optional)");
@@ -1507,20 +1656,20 @@ public final class ControlHomeScreen extends Screen {
 			py += 11;
 		}
 		drawWrapped(g, componentsNote, tx, py + 2, tw, theme.muted, cy + compH - 4, 6);
-		cy += compH + 7;
+		cy += compH + 8;
 
 		String versions = "Minecraft " + control.minecraftVersion() + " - Fabric Loader " + control.loaderVersion();
 		String deps = "Fabric API " + EnvironmentInfo.fabricApiVersion() + " (required) - Java 21 - MIT License - client-side only";
-		int techH = 19 + keyValueHeight("Versions", versions, tw) + keyValueHeight("Dependencies", deps, tw) + 7;
+		int techH = 24 + keyValueHeight("Versions", versions, tw) + keyValueHeight("Dependencies", deps, tw) + 7;
 		UiDraw.card(g, x, cy, w, techH, theme.panel, theme.border);
-		g.drawString(this.font, "Technical", tx, cy + 7, theme.accent, false);
-		int ky = cy + 19;
+		UiDraw.cardTitle(g, this.font, "Technical", tx, cy + 9, theme.accent);
+		int ky = cy + 24;
 		int kbottom = cy + techH - 4;
 		ky = drawKeyValue(g, "Versions", versions, tx, ky, tw, kbottom, theme.text);
 		drawKeyValue(g, "Dependencies", deps, tx, ky, tw, kbottom, theme.muted);
 		cy += techH;
 		if (control.configNotice() != null) {
-			cy += 4;
+			cy += 6;
 			cy = drawWrapped(g, "Config: " + control.configNotice(), tx, cy, tw, theme.warn, cy + 30, 2);
 		}
 		endScroll(g, x, y, w, h, cy - y0);
@@ -1531,50 +1680,51 @@ public final class ControlHomeScreen extends Screen {
 		ControlClient control = ControlClient.get();
 		int y0 = beginScroll(g, x, y, w, h);
 		int cy = y0;
-		int tx = x + 10;
-		int tw = w - 20;
-		int heroH = 44;
+		int tx = x + 12;
+		int tw = w - 24;
+		int heroH = 50;
 		UiDraw.card(g, x, cy, w, heroH, theme.panel, theme.border);
-		g.drawString(this.font, UiDraw.ellipsize(this.font, "Control at a glance", tw - 50), tx, cy + 9, theme.text, false);
-		g.drawString(this.font, UiDraw.ellipsize(this.font, "Local overview. No telemetry.", tw - 50), tx, cy + 22, theme.muted, false);
+		g.fill(x + 1, cy + 12, x + 3, cy + heroH - 12, theme.accent);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, "Control at a glance", tw - 56), tx, cy + 11, theme.text, true);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, "Local overview. No telemetry.", tw - 56), tx, cy + 26, theme.muted, false);
 		String version = "v" + control.modVersion();
 		int versionW = this.font.width(version);
 		if (w >= 190) {
-			UiDraw.badge(g, this.font, version, x + w - versionW - 14, cy + 9, theme.accentText, theme.accentDim);
+			UiDraw.badge(g, this.font, version, x + w - versionW - 16, cy + 11, theme.accentText, theme.accentDim);
 		}
-		cy += heroH + 6;
+		cy += heroH + 8;
 
 		if (!query(ControlPage.OVERVIEW).isBlank()) {
 			int count = overviewResults.size();
 			int rows = Math.max(1, count);
-			int cardH = 26 + rows * 24 + (count == 0 ? 4 : 6);
+			int cardH = 30 + rows * 26 + (count == 0 ? 4 : 6);
 			UiDraw.card(g, x, cy, w, cardH, theme.panel, theme.border);
 			String header = count == 0 ? "No results" : "Search results (" + count + ")";
-			g.drawString(this.font, UiDraw.ellipsize(this.font, header, tw), tx, cy + 7, theme.accent, false);
+			UiDraw.cardTitle(g, this.font, UiDraw.ellipsize(this.font, header, tw), tx, cy + 9, theme.accent);
 			if (count == 0) {
-				drawWrapped(g, "Try a module, action, mod or keybind name.", tx, cy + 20, tw, theme.muted, cy + cardH - 4, 2);
+				drawWrapped(g, "Try a module, action, mod or keybind name.", tx, cy + 24, tw, theme.muted, cy + cardH - 4, 2);
 			} else {
-				int listTop = cy + 20;
+				int listTop = cy + 24;
 				for (int i = 0; i < count; i++) {
 					PaletteResult result = overviewResults.get(i);
-					int rowY = listTop + i * 24;
+					int rowY = listTop + i * 26;
 					boolean selected = i == selectedIndex;
-					boolean hover = inside(mouseX, mouseY, tx, rowY, tw, 22);
+					boolean hover = inside(mouseX, mouseY, tx, rowY, tw, 24);
 					if (selected) {
-						UiDraw.rounded(g, tx, rowY, tw, 22, theme.accentDim);
-						g.fill(tx + 2, rowY + 4, tx + 4, rowY + 18, theme.accent);
+						UiDraw.rounded(g, tx, rowY, tw, 24, theme.accentDim);
+						g.fill(tx + 4, rowY + 4, tx + 6, rowY + 20, theme.accent);
 					} else if (hover) {
-						UiDraw.rounded(g, tx, rowY, tw, 22, theme.panelAlt);
+						UiDraw.rounded(g, tx, rowY, tw, 24, theme.panelAlt);
 					}
 					String category = result.category();
 					int catW = this.font.width(category);
-					g.drawString(this.font, UiDraw.ellipsize(this.font, result.title(), Math.max(20, tw - catW - 14)),
-							tx + 8, rowY + 2, theme.text, false);
-					g.drawString(this.font, category, tx + tw - catW - 5, rowY + 2, theme.accentText, false);
-					g.drawString(this.font, UiDraw.ellipsize(this.font, result.description(), tw - 16), tx + 8, rowY + 12, theme.muted, false);
+					g.drawString(this.font, UiDraw.ellipsize(this.font, result.title(), Math.max(20, tw - catW - 18)),
+							tx + 11, rowY + 3, selected ? theme.accentText : theme.text, false);
+					g.drawString(this.font, category, tx + tw - catW - 7, rowY + 3, selected ? theme.accentText : theme.accentText, false);
+					g.drawString(this.font, UiDraw.ellipsize(this.font, result.description(), tw - 20), tx + 11, rowY + 13, theme.muted, false);
 					final int index = i;
 					final PaletteResult captured = result;
-					hit(tx, rowY, tw, 22, () -> {
+					hit(tx, rowY, tw, 24, () -> {
 						selectedIndex = index;
 						executePalette(captured);
 					});
@@ -1586,9 +1736,9 @@ public final class ControlHomeScreen extends Screen {
 		}
 
 		int cols = w >= 320 ? 4 : 2;
-		int gap = 6;
+		int gap = 8;
 		int cardW = Math.max(40, (w - gap * (cols - 1)) / cols);
-		int cardH = 43;
+		int cardH = 52;
 		String[] labels = {"MODULES", "KEYBINDS", "ENVIRONMENT", "PERFORMANCE"};
 		String[] values = {ovModules, ovKeys, ovStatus, ovPerf};
 		String[] subs = {ovModulesSub, ovKeysSub, ovStatusSub, ovPerfSub};
@@ -1598,10 +1748,10 @@ public final class ControlHomeScreen extends Screen {
 			int cx = x + col * (cardW + gap);
 			int cyCard = cy + row * (cardH + gap);
 			UiDraw.card(g, cx, cyCard, cardW, cardH, theme.panel, theme.border);
-			g.fill(cx + 8, cyCard + 6, cx + 8 + 10, cyCard + 8, theme.accent);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, labels[i], cardW - 16), cx + 8, cyCard + 12, theme.faint, false);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, values[i], cardW - 16), cx + 8, cyCard + 22, theme.text, false);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, subs[i], cardW - 16), cx + 8, cyCard + 33, theme.muted, false);
+			g.fill(cx + 10, cyCard + 9, cx + 15, cyCard + 10, theme.accent);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, labels[i], cardW - 20), cx + 10, cyCard + 9, theme.faint, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, values[i], cardW - 20), cx + 10, cyCard + 21, theme.text, true);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, subs[i], cardW - 20), cx + 10, cyCard + 37, theme.muted, false);
 		}
 		int rows = (4 + cols - 1) / cols;
 		cy += rows * (cardH + gap) + 1;
@@ -1610,50 +1760,61 @@ public final class ControlHomeScreen extends Screen {
 		String[] navLabels = {"Inspector", "Pack X-Ray", "Performance", "Command Palette"};
 		ControlPage[] navTargets = {ControlPage.INSPECTOR, ControlPage.PACK_XRAY, ControlPage.PERFORMANCE, ControlPage.QUICK_ACTIONS};
 		int navRows = (navLabels.length + navCols - 1) / navCols;
-		int navH = navRows * 22 + 10;
+		int navH = navRows * 26 + 12;
 		UiDraw.card(g, x, cy, w, navH, theme.panel, theme.border);
 		int navW = Math.max(36, (tw - gap * (navCols - 1)) / navCols);
 		for (int i = 0; i < navLabels.length; i++) {
 			int row = i / navCols;
 			int col = i % navCols;
 			int bx = tx + col * (navW + gap);
-			int by = cy + 6 + row * 22;
-			drawButton(g, navLabels[i], bx, by, navW, 16, mouseX, mouseY, false);
+			int by = cy + 8 + row * 26;
+			drawButton(g, navLabels[i], bx, by, navW, 20, mouseX, mouseY, false);
 			final ControlPage target = navTargets[i];
-			hit(bx, by, navW, 16, () -> switchPage(target));
+			hit(bx, by, navW, 20, () -> switchPage(target));
 		}
-		cy += navH + 6;
+		cy += navH + 8;
 
 		boolean twoCol = w >= 280;
-		int panelW = twoCol ? (w - 6) / 2 : w;
-		int modulesH = 24 + allModules.size() * 10;
-		int envH = 74;
+		int panelW = twoCol ? (w - 8) / 2 : w;
+		int modulesH = 28 + allModules.size() * 12 + 2;
+		int envH = 84;
 		int rowH = Math.max(modulesH, envH);
 		UiDraw.card(g, x, cy, panelW, rowH, theme.panel, theme.border);
-		g.drawString(this.font, "Modules", tx, cy + 7, theme.accent, false);
-		int my = cy + 20;
+		UiDraw.cardTitle(g, this.font, "Modules", tx, cy + 9, theme.accent);
+		int my = cy + 25;
 		for (ControlModule module : allModules) {
-			if (my + 9 > cy + rowH - 3) {
+			if (my + 9 > cy + rowH - 4) {
 				break;
 			}
-			g.drawString(this.font, UiDraw.ellipsize(this.font, module.name(), panelW - 48), tx, my, theme.text, false);
+			g.fill(tx, my + 2, tx + 3, my + 5, module.isEnabled() ? theme.success : theme.faint);
+			int nameMax = panelW - 56;
+			String moduleName = module.name();
+			if (this.font.width(moduleName) > nameMax) {
+				moduleName = switch (module.id()) {
+					case "performance_lab" -> "Performance";
+					case "quick_actions" -> "Actions";
+					case "change_receipt" -> "Receipt";
+					default -> moduleName;
+				};
+			}
+			g.drawString(this.font, UiDraw.ellipsize(this.font, moduleName, nameMax), tx + 8, my, theme.text, false);
 			String state = module.isEnabled() ? "ON" : "OFF";
 			int stateW = this.font.width(state);
-			g.drawString(this.font, state, x + panelW - stateW - 8, my, module.isEnabled() ? theme.success : theme.faint, false);
-			my += 10;
+			g.drawString(this.font, state, x + panelW - stateW - 10, my, module.isEnabled() ? theme.success : theme.faint, false);
+			my += 12;
 		}
-		int envX = twoCol ? x + panelW + 6 : x;
-		int envY = twoCol ? cy : cy + rowH + 6;
+		int envX = twoCol ? x + panelW + 8 : x;
+		int envY = twoCol ? cy : cy + rowH + 8;
 		UiDraw.card(g, envX, envY, panelW, envH, theme.panel, theme.border);
-		int ex = envX + 9;
-		int ew = panelW - 18;
-		g.drawString(this.font, "Environment", ex, envY + 7, theme.accent, false);
-		int ey = envY + 19;
-		ey = drawKeyValue(g, "Hotkey", control.controlKeyMapping().getTranslatedKeyMessage().getString(), ex, ey, ew, envY + envH - 3, theme.accentText);
-		ey = drawKeyValue(g, "Renderer", rendererInfo.backend(), ex, ey, ew, envY + envH - 3, theme.text);
-		ey = drawKeyValue(g, "Launcher", "Unknown", ex, ey, ew, envY + envH - 3, theme.muted);
-		drawKeyValue(g, "Modpack", "Unknown", ex, ey, ew, envY + envH - 3, theme.muted);
-		cy += rowH + (twoCol ? 0 : envH + 6);
+		int ex = envX + 12;
+		int ew = panelW - 24;
+		UiDraw.cardTitle(g, this.font, "Environment", ex, envY + 9, theme.accent);
+		int ey = envY + 25;
+		ey = drawKeyValue(g, "Hotkey", control.controlKeyMapping().getTranslatedKeyMessage().getString(), ex, ey, ew, envY + envH - 4, theme.accentText);
+		ey = drawKeyValue(g, "Renderer", rendererInfo.backend(), ex, ey, ew, envY + envH - 4, theme.text);
+		ey = drawKeyValue(g, "Launcher", "Unknown", ex, ey, ew, envY + envH - 4, theme.muted);
+		drawKeyValue(g, "Modpack", "Unknown", ex, ey, ew, envY + envH - 4, theme.muted);
+		cy += rowH + (twoCol ? 0 : envH + 8);
 		endScroll(g, x, y, w, h, cy - y0);
 	}
 
@@ -1685,7 +1846,7 @@ public final class ControlHomeScreen extends Screen {
 		ovStatusSub = "Renderer: " + rendererInfo.backend();
 		if (control.performanceLab().isActive() && perfFrames.samples() > 0) {
 			ovPerf = perfAvgText;
-			ovPerfSub = "average FPS (live)";
+			ovPerfSub = control.performanceLab().isRecordingSession() ? "average FPS - recording" : "average FPS (live window)";
 		} else {
 			ovPerf = "Off";
 			ovPerfSub = "Opt-in module";
@@ -1775,11 +1936,10 @@ public final class ControlHomeScreen extends Screen {
 		int y0 = beginScroll(g, x, y, w, h);
 		int cy = y0;
 		if (!control.packXrayModule().isEnabled()) {
-			int cardH = 46;
-			UiDraw.card(g, x, cy, w, cardH, theme.panel, theme.border);
-			drawWrapped(g, "Pack X-Ray is disabled. Enable it on the Modules page. It inspects resource-pack files only and never reveals hidden world data.",
-					x + 10, cy + 9, w - 20, theme.muted, cy + cardH - 4, 3);
-			endScroll(g, x, y, w, h, cy + cardH - y0);
+			drawDisabledPage(g, x, cy, w, h, control.packXrayModule(),
+					"Inspect blockstate, model and texture files from your resource packs for the block under your crosshair. Reads resource-pack files only and never reveals hidden world data.",
+					UiDraw.Icon.CUBE, mouseX, mouseY);
+			endScroll(g, x, y, w, h, cy + Math.min(h, 126) - y0);
 			return;
 		}
 		int generation = PackXrayService.cacheGeneration();
@@ -1793,20 +1953,19 @@ public final class ControlHomeScreen extends Screen {
 			xrayRequested = false;
 			reloaded = true;
 		}
-		int tx = x + 10;
-		int tw = w - 20;
-		int toolbarH = 40;
+		int tx = x + 12;
+		int tw = w - 24;
+		int toolbarH = 48;
 		UiDraw.card(g, x, cy, w, toolbarH, theme.panel, theme.border);
-		int btnW = Math.min(84, Math.max(58, tw / 3));
-		int btnX = x + w - btnW - 8;
-		int btnY = cy + 7;
+		int btnW = Math.min(98, Math.max(66, tw / 3));
+		int btnX = x + w - 12 - btnW;
+		int btnY = cy + 9;
 		String targetText = xrayTarget == null ? "No block targeted" : xrayTarget.toString();
-		g.drawString(this.font, "Target: ", tx, cy + 7, theme.faint, false);
-		int labelW = this.font.width("Target: ");
-		g.drawString(this.font, UiDraw.ellipsize(this.font, targetText, Math.max(20, btnX - tx - labelW - 5)),
-				tx + labelW, cy + 7, xrayTarget == null ? theme.muted : theme.accentText, false);
-		drawButton(g, "Inspect target", btnX, btnY, btnW, 15, mouseX, mouseY, true);
-		hit(btnX, btnY, btnW, 15, () -> {
+		g.drawString(this.font, "TARGETED BLOCK", tx, cy + 8, theme.faint, false);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, targetText, Math.max(20, btnX - tx - 8)),
+				tx, cy + 19, xrayTarget == null ? theme.muted : theme.accentText, true);
+		drawButton(g, "Inspect target", btnX, btnY, btnW, 20, mouseX, mouseY, true);
+		hit(btnX, btnY, btnW, 20, () -> {
 			xrayRequested = true;
 			inspectTargetedBlock();
 		});
@@ -1820,16 +1979,17 @@ public final class ControlHomeScreen extends Screen {
 		} else {
 			summary = "Unsupported or incomplete resources - see notes.";
 		}
-		g.drawString(this.font, UiDraw.ellipsize(this.font, summary, tw), tx, cy + 23,
+		g.drawString(this.font, UiDraw.ellipsize(this.font, summary, tw), tx, cy + 34,
 				xrayReport != null && xrayReport.supported() ? theme.success : theme.muted, false);
-		cy += toolbarH + 6;
+		cy += toolbarH + 8;
 
 		if (xrayReport == null) {
-			int infoH = 54;
-			UiDraw.card(g, x, cy, w, infoH, theme.panel, theme.border);
 			String msg = reloaded ? "Resource packs changed. The cached report was cleared; click Inspect target to read the new winning pack."
 					: "Pack X-Ray reads blockstate, model and texture files from your selected resource packs for the block under your crosshair. Point at a block in the world, then open this page or click Inspect target. Missing, multipart and complex models are labeled honestly.";
-			drawWrapped(g, msg, tx, cy + 9, tw, theme.muted, cy + infoH - 4, 4);
+			int infoH = 23 + wrappedHeight(msg, tw) + 6;
+			UiDraw.card(g, x, cy, w, infoH, theme.panel, theme.border);
+			UiDraw.cardTitle(g, this.font, "How it reads packs", tx, cy + 9, theme.accent);
+			drawWrapped(g, msg, tx, cy + 23, tw, theme.muted, cy + infoH - 5, 6);
 			cy += infoH;
 			endScroll(g, x, y, w, h, cy - y0);
 			return;
@@ -1838,10 +1998,10 @@ public final class ControlHomeScreen extends Screen {
 		if (!xrayNoteLines.isEmpty()) {
 			int shownNoteLines = Math.min(xrayNoteLines.size(), 8);
 			int moreNoteLines = xrayNoteLines.size() > shownNoteLines ? 1 : 0;
-			int noteH = 20 + shownNoteLines * 10 + moreNoteLines * 10 + 4;
+			int noteH = 22 + shownNoteLines * 10 + moreNoteLines * 10 + 4;
 			UiDraw.card(g, x, cy, w, noteH, theme.panel, theme.border);
-			g.drawString(this.font, "Notes", tx, cy + 7, theme.warn, false);
-			int ny = cy + 19;
+			UiDraw.cardTitle(g, this.font, "Notes", tx, cy + 9, theme.warn);
+			int ny = cy + 22;
 			int shown = 0;
 			for (String line : xrayNoteLines) {
 				if (shown >= 8 || ny + 9 > cy + noteH - 3) {
@@ -1866,40 +2026,41 @@ public final class ControlHomeScreen extends Screen {
 		int bsRows = Math.min(bsCandidates.size(), 6) + (bsCandidates.size() > 6 ? 1 : 0);
 		int modelRows = Math.min(modelCandidates.size(), 6) + (modelCandidates.size() > 6 ? 1 : 0);
 		int chainLineCount = Math.max(1, xrayChainLines.size());
-		int modelH = 23 + blockH + blockstateH + 10 + bsRows * 11 + modelKvH + 10 + modelRows * 11 + 10 + chainLineCount * 10;
+		int modelH = 23 + blockH + blockstateH + 10 + bsRows * 12 + modelKvH + 10 + modelRows * 12 + 10 + chainLineCount * 10 + 7;
 		UiDraw.card(g, x, cy, w, modelH, theme.panel, theme.border);
-		int my = cy + 7;
-		g.drawString(this.font, "Model and resource packs", tx, my, theme.accent, false);
-		my += 12;
-		my = drawKeyValue(g, "Block", xrayReport.blockId() == null ? "Unknown" : xrayReport.blockId().toString(), tx, my, tw, cy + modelH - 3, theme.text);
-		my = drawKeyValue(g, "Blockstate", xrayReport.blockstatePath() + " (variant " + variant + ")", tx, my, tw, cy + modelH - 3, theme.muted);
-		g.drawString(this.font, "Blockstate packs:", tx, my, theme.faint, false);
+		int my = cy + 9;
+		UiDraw.cardTitle(g, this.font, "Model and packs", tx, my, theme.accent);
+		my += 14;
+		my = drawKeyValue(g, "Block", xrayReport.blockId() == null ? "Unknown" : xrayReport.blockId().toString(), tx, my, tw, cy + modelH - 5, theme.text);
+		my = drawKeyValue(g, "Blockstate", xrayReport.blockstatePath() + " (variant " + variant + ")", tx, my, tw, cy + modelH - 5, theme.muted);
+		g.drawString(this.font, "BLOCKSTATE PACKS", tx, my, theme.faint, false);
 		my += 10;
 		my = drawCandidateRows(g, bsCandidates, tx, my, tw, 6);
-		my = drawKeyValue(g, "Model", xrayReport.modelPath().isEmpty() ? "Not resolved" : xrayReport.modelPath(), tx, my, tw, cy + modelH - 3, theme.text);
-		g.drawString(this.font, "Model packs:", tx, my, theme.faint, false);
+		my = drawKeyValue(g, "Model", xrayReport.modelPath().isEmpty() ? "Not resolved" : xrayReport.modelPath(), tx, my, tw, cy + modelH - 5, theme.text);
+		g.drawString(this.font, "MODEL PACKS", tx, my, theme.faint, false);
 		my += 10;
 		my = drawCandidateRows(g, modelCandidates, tx, my, tw, 6);
-		g.drawString(this.font, "Model chain:", tx, my, theme.faint, false);
+		g.drawString(this.font, "MODEL CHAIN", tx, my, theme.faint, false);
 		my += 10;
 		if (xrayChainLines.isEmpty()) {
 			g.drawString(this.font, "Not resolved", tx + 4, my, theme.muted, false);
 		} else {
 			for (String line : xrayChainLines) {
-				if (my + 9 > cy + modelH - 3) {
+				if (my + 9 > cy + modelH - 5) {
 					break;
 				}
 				g.drawString(this.font, line, tx + 4, my, theme.muted, false);
 				my += 10;
 			}
 		}
-		cy += modelH + 6;
+		cy += modelH + 8;
 
 		if (xrayReport.textureCandidates().isEmpty()) {
-			int emptyH = 38;
+			int emptyH = 44;
 			UiDraw.card(g, x, cy, w, emptyH, theme.panel, theme.border);
+			UiDraw.cardTitle(g, this.font, "Textures and preview", tx, cy + 9, theme.accent);
 			drawWrapped(g, "No texture resources were resolved for this model. Missing or complex models are reported above.",
-					tx, cy + 8, tw, theme.muted, cy + emptyH - 4, 3);
+					tx, cy + 23, tw, theme.muted, cy + emptyH - 5, 3);
 			cy += emptyH;
 		} else {
 			cy = drawXrayTextures(g, x, cy, w, mouseX, mouseY, tx, tw);
@@ -1934,7 +2095,7 @@ public final class ControlHomeScreen extends Screen {
 		for (PackXrayService.ResourceCandidate candidate : candidates) {
 			if (shown++ >= maxRows) {
 				g.drawString(this.font, "... " + (candidates.size() - maxRows) + " more", x + 4, cy + 1, theme.faint, false);
-				cy += 11;
+				cy += 12;
 				break;
 			}
 			String badge = candidate.winning() ? "WIN" : "OVERRIDDEN";
@@ -1944,7 +2105,7 @@ public final class ControlHomeScreen extends Screen {
 					candidate.winning() ? theme.text : theme.muted, false);
 			g.drawString(this.font, badge, x + w - badgeW - 4, cy + 1,
 					candidate.winning() ? theme.success : theme.faint, false);
-			cy += 11;
+			cy += 12;
 		}
 		return cy;
 	}
@@ -1969,16 +2130,16 @@ public final class ControlHomeScreen extends Screen {
 			}
 			updateXrayPreview(chosen);
 		}
-		int previewSize = Math.min(58, Math.max(34, w / 3));
-		int sectionH = Math.max(previewSize + 6, 36);
+		int previewSize = Math.min(76, Math.max(46, w / 3));
 		int candRows = candidates.isEmpty() ? 1 : Math.min(candidates.size(), 6) + (candidates.size() > 6 ? 1 : 0);
-		int cardH = 17 + 17 + sectionH + 6 + candRows * 14 + 6;
+		int cardH = 42 + previewSize + 12 + candRows * 15 + 8;
 		UiDraw.card(g, x, y, w, cardH, theme.panel, theme.border);
-		g.drawString(this.font, "Textures and preview", tx, y + 7, theme.accent, false);
-		int tabY = y + 17;
+		UiDraw.cardTitle(g, this.font, "Textures and preview", tx, y + 9, theme.accent);
+		int tabY = y + 20;
+		int tabH = 16;
 		int tabGap = 4;
 		int tabCount = textures.size();
-		int tabW = Math.min(62, Math.max(24, (tw - tabGap * (tabCount - 1)) / Math.max(1, tabCount)));
+		int tabW = Math.min(70, Math.max(28, (tw - tabGap * (tabCount - 1)) / Math.max(1, tabCount)));
 		int tabX = tx;
 		for (Map.Entry<String, List<PackXrayService.ResourceCandidate>> entry : textures.entrySet()) {
 			if (tabX + tabW > tx + tw + 1) {
@@ -1987,40 +2148,46 @@ public final class ControlHomeScreen extends Screen {
 			String resource = entry.getKey();
 			String role = xrayReport.textureRoles().getOrDefault(resource, pathOf(resource));
 			boolean selected = resource.equals(xraySelectedTexture);
-			boolean hover = inside(mouseX, mouseY, tabX, tabY, tabW, 14);
-			UiDraw.card(g, tabX, tabY, tabW, 14, selected ? theme.accentDim : (hover ? theme.panelAlt : theme.button),
+			boolean hover = inside(mouseX, mouseY, tabX, tabY, tabW, tabH);
+			UiDraw.card(g, tabX, tabY, tabW, tabH, selected ? theme.accentDim : (hover ? theme.panelAlt : theme.button),
 					selected ? theme.accent : theme.border);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, role, tabW - 7), tabX + 4, tabY + 3,
+			g.drawString(this.font, UiDraw.ellipsize(this.font, role, tabW - 8), tabX + 4, tabY + 4,
 					selected ? theme.accentText : theme.muted, false);
 			final String chosenResource = resource;
-			hit(tabX, tabY, tabW, 14, () -> {
+			hit(tabX, tabY, tabW, tabH, () -> {
 				xraySelectedTexture = chosenResource;
 				selectDefaultXrayTexture();
 			});
 			tabX += tabW + tabGap;
 		}
-		int sectionY = y + 34;
+		int sectionY = y + 42;
 		int boxX = tx;
 		int boxY = sectionY;
 		UiDraw.card(g, boxX, boxY, previewSize, previewSize, theme.panelAlt, theme.border);
+		xrayPreviewBoxX = boxX + 1;
+		xrayPreviewBoxY = boxY + 1;
+		xrayPreviewBoxW = previewSize - 2;
+		xrayPreviewBoxH = previewSize - 2;
 		if (xrayPreview != null && xrayPreview.ok()) {
-			g.blit(xrayPreview.textureId(), boxX + 1, boxY + 1, boxX + previewSize - 1, boxY + previewSize - 1, 0.0F, 0.0F, 1.0F, 1.0F);
+			UiDraw.preview(g, xrayPreview.textureId(), xrayPreviewBoxX, xrayPreviewBoxY, xrayPreviewBoxW, xrayPreviewBoxH);
 		} else {
 			String none = "No preview";
-			g.drawString(this.font, UiDraw.ellipsize(this.font, none, previewSize - 4), boxX + 3, boxY + previewSize / 2 - 4, theme.faint, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, none, previewSize - 8), boxX + 4, boxY + previewSize / 2 - 4, theme.faint, false);
 		}
-		int infoX = boxX + previewSize + 8;
+		int infoX = boxX + previewSize + 10;
 		int infoW = Math.max(20, tx + tw - infoX);
 		int infoY = sectionY + 1;
-		String selectedPath = xraySelectedTexture == null ? "None" : xraySelectedTexture;
-		g.drawString(this.font, UiDraw.ellipsize(this.font, selectedPath, infoW), infoX, infoY, theme.text, false);
+		g.drawString(this.font, "TEXTURE", infoX, infoY, theme.faint, false);
 		infoY += 10;
+		String selectedPath = xraySelectedTexture == null ? "None" : xraySelectedTexture;
+		g.drawString(this.font, UiDraw.ellipsize(this.font, selectedPath, infoW), infoX, infoY, theme.text, true);
+		infoY += 12;
 		String packLine = xraySelectedCandidate == null ? "No candidate"
 				: (xraySelectedCandidate.winning() ? "Winning: " : "Overridden: ")
 				+ (xraySelectedCandidate.packName() == null ? xraySelectedCandidate.packId() : xraySelectedCandidate.packName());
 		g.drawString(this.font, UiDraw.ellipsize(this.font, packLine, infoW), infoX, infoY,
 				xraySelectedCandidate != null && xraySelectedCandidate.winning() ? theme.success : theme.accentText, false);
-		infoY += 10;
+		infoY += 11;
 		if (xrayPreview != null && xrayPreview.ok()) {
 			g.drawString(this.font, UiDraw.ellipsize(this.font, "PNG " + xrayPreview.width() + "x" + xrayPreview.height(), infoW),
 					infoX, infoY, theme.muted, false);
@@ -2028,37 +2195,38 @@ public final class ControlHomeScreen extends Screen {
 			String err = xrayPreview == null ? "Select a candidate to preview." : xrayPreview.error();
 			drawWrapped(g, err, infoX, infoY, infoW, theme.warn, sectionY + previewSize, 2);
 		}
-		int cy = sectionY + previewSize + 5;
+		int cy = sectionY + previewSize + 7;
 		g.fill(tx, cy, tx + tw, cy + 1, theme.border);
-		cy += 4;
+		cy += 5;
 		if (candidates.isEmpty()) {
-			g.drawString(this.font, "No pack candidate for this texture.", tx, cy, theme.muted, false);
-			cy += 14;
+			g.drawString(this.font, "No pack candidate for this texture.", tx + 4, cy + 1, theme.muted, false);
+			cy += 15;
 		} else {
 			int shown = 0;
 			for (PackXrayService.ResourceCandidate candidate : candidates) {
 				if (shown++ >= 6) {
-					g.drawString(this.font, "... " + (candidates.size() - 6) + " more candidates", tx + 4, cy + 1, theme.faint, false);
-					cy += 14;
+					g.drawString(this.font, "... " + (candidates.size() - 6) + " more candidates", tx + 4, cy + 2, theme.faint, false);
+					cy += 15;
 					break;
 				}
 				boolean selected = candidate.equals(xraySelectedCandidate);
-				boolean hover = inside(mouseX, mouseY, tx, cy, tw, 13);
+				boolean hover = inside(mouseX, mouseY, tx, cy, tw, 14);
 				if (selected) {
-					UiDraw.rounded(g, tx, cy, tw, 13, theme.accentDim);
+					UiDraw.rounded(g, tx, cy, tw, 14, theme.accentDim);
+					g.fill(tx + 3, cy + 4, tx + 5, cy + 10, theme.accent);
 				} else if (hover) {
-					UiDraw.rounded(g, tx, cy, tw, 13, theme.panelAlt);
+					UiDraw.rounded(g, tx, cy, tw, 14, theme.panelAlt);
 				}
 				String badge = candidate.winning() ? "WIN" : "OVERRIDDEN";
 				int badgeW = this.font.width(badge);
 				String pack = candidate.packName() == null || candidate.packName().isBlank() ? candidate.packId() : candidate.packName();
-				g.drawString(this.font, UiDraw.ellipsize(this.font, pack, Math.max(20, tw - badgeW - 12)), tx + 4, cy + 2,
+				g.drawString(this.font, UiDraw.ellipsize(this.font, pack, Math.max(20, tw - badgeW - 18)), tx + 9, cy + 3,
 						selected ? theme.accentText : theme.text, false);
-				g.drawString(this.font, badge, tx + tw - badgeW - 4, cy + 2,
+				g.drawString(this.font, badge, tx + tw - badgeW - 5, cy + 3,
 						candidate.winning() ? theme.success : theme.faint, false);
 				final PackXrayService.ResourceCandidate chosen = candidate;
-				hit(tx, cy, tw, 13, () -> updateXrayPreview(chosen));
-				cy += 14;
+				hit(tx, cy, tw, 14, () -> updateXrayPreview(chosen));
+				cy += 15;
 			}
 		}
 		return y + cardH;
@@ -2078,12 +2246,13 @@ public final class ControlHomeScreen extends Screen {
 			return;
 		}
 		long now = Util.getMillis();
-		if (!force && now - perfSnapshotAt < 500L) {
+		PerformanceLabService service = control.performanceLab();
+		boolean stateChanged = service.isRecordingSession() != perfRecording || service.isPaused() != perfRecordingPaused;
+		if (!force && !stateChanged && now - perfSnapshotAt < 500L) {
 			return;
 		}
 		perfSnapshotAt = now;
 		perfCurrentFps = this.minecraft == null ? 0 : this.minecraft.getFps();
-		PerformanceLabService service = control.performanceLab();
 		if (!control.performanceLabModule().isEnabled() || !service.isActive()) {
 			perfFrames = FrameStats.empty();
 			perfTicks = TickStats.empty();
@@ -2096,6 +2265,12 @@ public final class ControlHomeScreen extends Screen {
 			perfTickText = "--";
 			perfCurrentSub = "Sampling disabled";
 			perfWindowSub = "Opt-in Performance Lab";
+			perfRecording = false;
+			perfRecordingPaused = false;
+			perfRecordingSamples = 0L;
+			perfRecordingSeconds = 0.0;
+			perfRecordingStatus = "";
+			perfRecordingPausedNote = "";
 		} else {
 			perfFrames = service.frameStats();
 			perfTicks = service.tickStats();
@@ -2108,8 +2283,24 @@ public final class ControlHomeScreen extends Screen {
 			perfTickText = perfTicks.samples() > 0 ? String.format(Locale.ROOT, "%.2f ms", perfTicks.avgMs()) : "--";
 			perfCurrentSub = "current " + perfCurrentFps + " fps";
 			perfWindowSub = perfFrames.samples() > 0
-					? String.format(Locale.ROOT, "%.1f s / %d samples", perfFrames.windowSeconds(), perfFrames.samples())
+					? String.format(Locale.ROOT, "Window: %.1f s / %d frames", perfFrames.windowSeconds(), perfFrames.samples())
 					: "No samples yet";
+			perfRecording = service.isRecordingSession();
+			perfRecordingPaused = service.isPaused();
+			if (perfRecording) {
+				perfRecordingSamples = service.recordingSampleCount();
+				perfRecordingSeconds = service.recordingActiveSeconds();
+				perfRecordingStatus = String.format(Locale.ROOT, "%.1f s active / %.1f s elapsed - %d frames",
+						perfRecordingSeconds, service.recordingElapsedSeconds(), perfRecordingSamples);
+				perfRecordingPausedNote = perfRecordingPaused
+						? "Paused: a screen is open or no world is active. Paused time is not recorded."
+						: "Sampling every rendered gameplay frame. Close Control to play.";
+			} else {
+				perfRecordingSamples = 0L;
+				perfRecordingSeconds = 0.0;
+				perfRecordingStatus = "";
+				perfRecordingPausedNote = "";
+			}
 		}
 		if (this.page == ControlPage.OVERVIEW) {
 			updateOverviewStrings();
@@ -2142,7 +2333,8 @@ public final class ControlHomeScreen extends Screen {
 		List<SessionRow> rows = new ArrayList<>(size);
 		for (int i = 0; i < size; i++) {
 			BenchmarkSession session = sessions.get(i);
-			String metrics = String.format(Locale.ROOT, "%.1f avg / %.1f low1 fps - %.1f s", session.avgFps, session.low1Fps, session.windowSeconds);
+			String metrics = String.format(Locale.ROOT, "%.1f avg / %.1f low1 fps - %.1f s, %d frames",
+					session.avgFps, session.low1Fps, session.windowSeconds, session.samples);
 			String time = UTC_FORMAT.format(Instant.ofEpochMilli(session.createdAtMillis));
 			rows.add(new SessionRow(session, session.label, metrics, time, i == perfCompareBefore, i == perfCompareAfter));
 		}
@@ -2155,23 +2347,22 @@ public final class ControlHomeScreen extends Screen {
 		ControlClient control = ControlClient.get();
 		int y0 = beginScroll(g, x, y, w, h);
 		int cy = y0;
-		int tx = x + 9;
-		int tw = w - 18;
+		int tx = x + 12;
+		int tw = w - 24;
 		if (!control.performanceLabModule().isEnabled()) {
-			int msgH = 44;
-			UiDraw.card(g, x, cy, w, msgH, theme.panel, theme.border);
-			drawWrapped(g, "Performance Lab is disabled. Enable this opt-in module on the Modules page to sample local FPS, frame times, ticks and memory.",
-					x + 10, cy + 9, w - 20, theme.muted, cy + msgH - 4, 3);
-			endScroll(g, x, y, w, h, cy + msgH - y0);
+			drawDisabledPage(g, x, cy, w, h, control.performanceLabModule(),
+					"Measure local frame times, 1% and 5% lows, client tick timing and JVM memory. Opt-in only; Control never changes graphics settings.",
+					UiDraw.Icon.PULSE, mouseX, mouseY);
+			endScroll(g, x, y, w, h, cy + Math.min(h, 126) - y0);
 			return;
 		}
 		updatePerfSnapshot(false);
 		PerformanceLabService service = control.performanceLab();
 
-		int gap = 6;
+		int gap = 8;
 		int cols = w >= 310 ? 4 : 2;
 		int cardW = Math.max(40, (w - gap * (cols - 1)) / cols);
-		int cardH = 44;
+		int cardH = 50;
 		String[] labels = {"AVERAGE FPS", "1% LOW", "5% LOW", "JVM MEMORY"};
 		String[] values = {perfAvgText, perfLow1Text, perfLow5Text, perfMemoryText};
 		String[] subs = {perfCurrentSub, "p99 frame time", "p95 frame time", "used / max"};
@@ -2181,25 +2372,26 @@ public final class ControlHomeScreen extends Screen {
 			int cx = x + col * (cardW + gap);
 			int cyCard = cy + row * (cardH + gap);
 			UiDraw.card(g, cx, cyCard, cardW, cardH, theme.panel, theme.border);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, labels[i], cardW - 16), cx + 8, cyCard + 7, theme.faint, false);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, values[i], cardW - 16), cx + 8, cyCard + 18, theme.text, false);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, subs[i], cardW - 16), cx + 8, cyCard + 32, theme.muted, false);
+			g.fill(cx + 10, cyCard + 9, cx + 14, cyCard + 10, theme.accent);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, labels[i], cardW - 20), cx + 10, cyCard + 8, theme.faint, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, values[i], cardW - 20), cx + 10, cyCard + 20, theme.text, true);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, subs[i], cardW - 20), cx + 10, cyCard + 36, theme.muted, false);
 		}
 		int rows = (4 + cols - 1) / cols;
 		cy += rows * (cardH + gap) + 1;
 
-		int graphH = 68;
+		int graphH = 86;
 		UiDraw.card(g, x, cy, w, graphH, theme.panel, theme.border);
-		g.drawString(this.font, "Frame-time history", tx, cy + 7, theme.accent, false);
+		UiDraw.cardTitle(g, this.font, "Frame-time history", tx, cy + 9, theme.accent);
 		String windowText = perfWindowSub;
 		int windowW = this.font.width(windowText);
-		if (windowW < tw - 70) {
-			g.drawString(this.font, windowText, x + w - 9 - windowW, cy + 7, theme.muted, false);
+		if (windowW < tw - 90) {
+			g.drawString(this.font, windowText, x + w - 12 - windowW, cy + 9, theme.muted, false);
 		}
 		int gx = tx;
-		int gy = cy + 19;
+		int gy = cy + 24;
 		int gw = tw;
-		int gh = 30;
+		int gh = 38;
 		UiDraw.rounded(g, gx - 2, gy - 2, gw + 4, gh + 4, theme.panelAlt);
 		for (int line = 1; line <= 3; line++) {
 			int ly = gy + (gh * line) / 4;
@@ -2208,7 +2400,7 @@ public final class ControlHomeScreen extends Screen {
 		int sampleCount = control.performanceLab().copyFrameHistory(graphSamples, graphSamples.length);
 		if (sampleCount < 2) {
 			String wait = "Collecting frames...";
-			g.drawString(this.font, wait, gx + (gw - this.font.width(wait)) / 2, gy + 11, theme.faint, false);
+			g.drawString(this.font, wait, gx + (gw - this.font.width(wait)) / 2, gy + 15, theme.faint, false);
 		} else {
 			long maxSample = 1L;
 			for (int i = 0; i < sampleCount; i++) {
@@ -2227,39 +2419,39 @@ public final class ControlHomeScreen extends Screen {
 						graphSamples[i] > threshold ? theme.warn : theme.accent);
 			}
 		}
-		g.drawString(this.font, "Lower is better. Spikes are highlighted.", tx, cy + graphH - 10, theme.faint, false);
-		cy += graphH + 6;
+		g.drawString(this.font, "Lower is better. Amber marks spikes. Graph shows the bounded live window only.", tx, cy + graphH - 10, theme.faint, false);
+		cy += graphH + 8;
 
-		int tickH = 45;
+		int tickH = 52;
 		UiDraw.card(g, x, cy, w, tickH, theme.panel, theme.border);
-		g.drawString(this.font, "Tick and memory", tx, cy + 7, theme.accent, false);
+		UiDraw.cardTitle(g, this.font, "Tick and memory", tx, cy + 9, theme.accent);
 		String tickLine = "Client tick avg " + perfTickText + " (p95 " + String.format(Locale.ROOT, "%.2f", perfTicks.p95Ms()) + " ms)";
-		g.drawString(this.font, UiDraw.ellipsize(this.font, tickLine, tw), tx, cy + 19, theme.text, false);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, tickLine, tw), tx, cy + 24, theme.text, false);
 		double memFraction = perfMaxMb > 0 ? perfUsedMb / (double) perfMaxMb : 0.0;
 		int barW = Math.min(tw, 120);
-		UiDraw.bar(g, tx, cy + 31, barW, 5, memFraction, theme.panelAlt, theme.accent);
+		UiDraw.bar(g, tx, cy + 38, barW, 5, memFraction, theme.panelAlt, theme.accent);
 		String memLine = "JVM " + perfMemoryText;
 		if (tx + barW + 8 + this.font.width(memLine) <= tx + tw) {
-			g.drawString(this.font, memLine, tx + barW + 8, cy + 30, theme.muted, false);
+			g.drawString(this.font, memLine, tx + barW + 8, cy + 37, theme.muted, false);
 		}
-		String capLine = "Bounded windows: " + PerformanceLabService.FRAME_CAPACITY + " frames, " + PerformanceLabService.TICK_CAPACITY + " ticks";
+		String capLine = "Live window: " + PerformanceLabService.FRAME_CAPACITY + " frames / " + PerformanceLabService.TICK_CAPACITY + " ticks";
 		if (w >= 300) {
 			int capW = this.font.width(capLine);
-			if (capW + 80 < tw) {
-				g.drawString(this.font, capLine, x + w - 9 - capW, cy + 7, theme.faint, false);
+			if (capW + 100 < tw) {
+				g.drawString(this.font, capLine, x + w - 12 - capW, cy + 9, theme.faint, false);
 			}
 		}
-		cy += tickH + 6;
+		cy += tickH + 8;
 
-		int controlsH = 50;
-		UiDraw.card(g, x, cy, w, controlsH, theme.panel, theme.border);
-		g.drawString(this.font, "Manual benchmark", tx, cy + 7, theme.accent, false);
-		int by = cy + 19;
-		int startW = Math.max(this.font.width("Start session"), this.font.width("Stop & save")) + 12;
-		int resetW = this.font.width("Reset live") + 10;
 		boolean recording = service.isRecordingSession();
-		drawButton(g, recording ? "Stop & save" : "Start session", tx, by, startW, 15, mouseX, mouseY, !recording);
-		hit(tx, by, startW, 15, () -> {
+		int controlsH = recording ? 102 : 86;
+		UiDraw.card(g, x, cy, w, controlsH, theme.panel, theme.border);
+		UiDraw.cardTitle(g, this.font, "Benchmark session", tx, cy + 9, theme.accent);
+		int by = cy + 24;
+		int startW = Math.max(this.font.width("Start session"), this.font.width("Stop & save")) + 20;
+		int resetW = this.font.width("Reset live") + 14;
+		drawButton(g, recording ? "Stop & save" : "Start session", tx, by, startW, 20, mouseX, mouseY, !recording);
+		hit(tx, by, startW, 20, () -> {
 			ControlClient c = ControlClient.get();
 			if (recording) {
 				BenchmarkSession saved = c.performanceLab().stopSession();
@@ -2269,7 +2461,8 @@ public final class ControlHomeScreen extends Screen {
 					int size = c.performanceLab().sessions().size();
 					perfCompareBefore = Math.max(0, size - 2);
 					perfCompareAfter = size - 1;
-					c.setFeedback("Saved session: " + saved.label);
+					c.setFeedback("Saved session: " + saved.label + " (" + saved.samples + " frames, "
+							+ String.format(Locale.ROOT, "%.1f s", saved.windowSeconds) + ").");
 				}
 				refreshPerfSessions();
 				updatePerfSnapshot(true);
@@ -2278,23 +2471,24 @@ public final class ControlHomeScreen extends Screen {
 				updatePerfSnapshot(true);
 			}
 		});
-		int resetX = tx + startW + 5;
+		int resetX = tx + startW + 6;
 		if (resetX + resetW <= tx + tw) {
-			drawButton(g, "Reset live", resetX, by, resetW, 15, mouseX, mouseY, false, !recording);
+			drawButton(g, "Reset live", resetX, by, resetW, 20, mouseX, mouseY, false, !recording);
 			if (!recording) {
-				hit(resetX, by, resetW, 15, () -> {
+				hit(resetX, by, resetW, 20, () -> {
 					ControlClient.get().performanceLab().resetWindow();
+					perfSnapshotAt = 0L;
 					updatePerfSnapshot(true);
 					ControlClient.get().setFeedback("Live performance stats reset.");
 				});
 			}
 		}
-		int clearX = resetX + resetW + 5;
-		int clearW = this.font.width("Clear") + 10;
+		int clearX = resetX + resetW + 6;
+		int clearW = this.font.width("Clear") + 14;
 		if (clearX + clearW <= tx + tw && !perfSessionRows.isEmpty()) {
-			drawButton(g, "Clear", clearX, by, clearW, 15, mouseX, mouseY, false, !recording);
+			drawButton(g, "Clear", clearX, by, clearW, 20, mouseX, mouseY, false, !recording);
 			if (!recording) {
-				hit(clearX, by, clearW, 15, () -> {
+				hit(clearX, by, clearW, 20, () -> {
 					ControlClient c = ControlClient.get();
 					c.performanceLab().clearSessions();
 					perfCompareBefore = -1;
@@ -2304,17 +2498,37 @@ public final class ControlHomeScreen extends Screen {
 				});
 			}
 		}
-		String status = recording ? "Recording " + service.sessionLabel() + " - " + perfFrames.samples() + " frames. Close Control to play."
-				: "Sessions save locally to config/control-benchmarks.json.";
-		g.drawString(this.font, UiDraw.ellipsize(this.font, status, tw), tx, by + 20,
+		String status = recording
+				? "Recording \"" + service.sessionLabel() + "\""
+				: "Sessions save to config/control-benchmarks.json.";
+		g.drawString(this.font, UiDraw.ellipsize(this.font, status, tw), tx, by + 27,
 				recording ? theme.warn : theme.muted, false);
-		cy += controlsH + 6;
+		String status2;
+		int status2Y;
+		if (recording) {
+			g.drawString(this.font, UiDraw.ellipsize(this.font, perfRecordingStatus, tw), tx, by + 38, theme.text, false);
+			status2 = perfRecordingPausedNote;
+			status2Y = by + 49;
+		} else {
+			status2 = "Session stats cover the full recording; cards and graph show only the last " + PerformanceLabService.FRAME_CAPACITY + " frames.";
+			status2Y = by + 38;
+		}
+		drawWrapped(g, status2, tx, status2Y, tw, (recording && perfRecordingPaused) ? theme.warn : theme.muted,
+				cy + controlsH - 4, 2);
+		cy += controlsH + 8;
+
+		String limits = "Measurements: client render-thread frame intervals (includes vsync and FPS-limit waits), client tick duration and whole-JVM memory. No GPU timing, server tick or per-mod breakdown. Paused screens are excluded.";
+		int limitsH = 23 + wrappedHeight(limits, tw) + 6;
+		UiDraw.card(g, x, cy, w, limitsH, theme.panel, theme.border);
+		UiDraw.cardTitle(g, this.font, "Measurement notes", tx, cy + 9, theme.muted);
+		drawWrapped(g, limits, tx, cy + 23, tw, theme.muted, cy + limitsH - 5, 5);
+		cy += limitsH + 8;
 
 		if (perfSessionRows.size() >= 2 && !perfComparison.isEmpty()) {
 			int compRows = perfComparison.size();
-			int compH = 18 + compRows * 11 + 22;
+			int compH = 21 + compRows * 11 + 24;
 			UiDraw.card(g, x, cy, w, compH, theme.panel, theme.border);
-			g.drawString(this.font, "Before / after (A to B)", tx, cy + 7, theme.accent, false);
+			UiDraw.cardTitle(g, this.font, "Before / after (A to B)", tx, cy + 9, theme.accent);
 			int maxBefore = 0;
 			int maxAfter = 0;
 			int maxDelta = 0;
@@ -2323,10 +2537,10 @@ public final class ControlHomeScreen extends Screen {
 				maxAfter = Math.max(maxAfter, this.font.width(row.afterText()));
 				maxDelta = Math.max(maxDelta, this.font.width(row.deltaText()));
 			}
-			int deltaRight = x + w - 9;
+			int deltaRight = x + w - 12;
 			int afterRight = deltaRight - maxDelta - 8;
 			int beforeRight = afterRight - maxAfter - 10;
-			int rowY = cy + 20;
+			int rowY = cy + 21;
 			for (BenchmarkComparison.Row row : perfComparison) {
 				g.drawString(this.font, UiDraw.ellipsize(this.font, row.metric(), Math.max(20, beforeRight - tx - 6)), tx, rowY, theme.text, false);
 				String before = row.beforeText();
@@ -2339,30 +2553,31 @@ public final class ControlHomeScreen extends Screen {
 				rowY += 11;
 			}
 			drawWrapped(g, "Observed differences only - not proof of cause. Use similar scenes and settings for meaningful comparisons.",
-					tx, rowY + 2, tw, theme.muted, cy + compH - 3, 2);
-			cy += compH + 6;
+					tx, rowY + 3, tw, theme.muted, cy + compH - 4, 2);
+			cy += compH + 8;
 		}
 
-		int sessionH = perfSessionRows.isEmpty() ? 32 : 20 + perfSessionRows.size() * 20 + 4;
+		int sessionH = perfSessionRows.isEmpty() ? 36 : 24 + perfSessionRows.size() * 34 + 6;
 		UiDraw.card(g, x, cy, w, sessionH, theme.panel, theme.border);
-		g.drawString(this.font, "Saved sessions (" + perfSessionRows.size() + ")", tx, cy + 7, theme.accent, false);
+		UiDraw.cardTitle(g, this.font, "Saved sessions" + (perfSessionRows.isEmpty() ? "" : " - " + perfSessionRows.size()), tx, cy + 9, theme.accent);
 		if (perfSessionRows.isEmpty()) {
-			g.drawString(this.font, "No sessions saved yet. Start a session above.", tx, cy + 19, theme.muted, false);
+			g.drawString(this.font, "No sessions saved yet. Start a session above.", tx, cy + 22, theme.muted, false);
 		} else {
-			int sy = cy + 19;
+			int sy = cy + 22;
 			int sessionCount = perfSessionRows.size();
 			for (int i = 0; i < sessionCount; i++) {
 				SessionRow row = perfSessionRows.get(i);
-				int aX = x + w - 9 - 26;
-				int bX = x + w - 9 - 13;
+				int aX = x + w - 12 - 28;
+				int bX = x + w - 12 - 14;
 				String metrics = row.metrics();
-				int labelMax = Math.max(18, aX - tx - 4);
+				int labelMax = Math.max(18, aX - tx - 6);
 				g.drawString(this.font, UiDraw.ellipsize(this.font, row.label(), labelMax), tx, sy + 2, theme.text, false);
-				g.drawString(this.font, UiDraw.ellipsize(this.font, metrics + " - " + row.time(), labelMax), tx, sy + 11, theme.faint, false);
-				drawButton(g, "A", aX, sy + 2, 12, 12, mouseX, mouseY, row.before());
-				drawButton(g, "B", bX, sy + 2, 12, 12, mouseX, mouseY, row.after());
+				g.drawString(this.font, UiDraw.ellipsize(this.font, metrics, labelMax), tx, sy + 12, theme.muted, false);
+				g.drawString(this.font, UiDraw.ellipsize(this.font, row.time(), labelMax), tx, sy + 22, theme.faint, false);
+				drawButton(g, "A", aX, sy + 10, 14, 14, mouseX, mouseY, row.before());
+				drawButton(g, "B", bX, sy + 10, 14, 14, mouseX, mouseY, row.after());
 				final int index = i;
-				hit(aX, sy + 2, 12, 12, () -> {
+				hit(aX, sy + 10, 14, 14, () -> {
 					int total = ControlClient.get().performanceLab().sessions().size();
 					if (index == perfCompareAfter && total > 1) {
 						perfCompareAfter = index == 0 ? 1 : index - 1;
@@ -2370,7 +2585,7 @@ public final class ControlHomeScreen extends Screen {
 					perfCompareBefore = index;
 					refreshPerfSessions();
 				});
-				hit(bX, sy + 2, 12, 12, () -> {
+				hit(bX, sy + 10, 14, 14, () -> {
 					int total = ControlClient.get().performanceLab().sessions().size();
 					if (index == perfCompareBefore && total > 1) {
 						perfCompareBefore = index == 0 ? 1 : index - 1;
@@ -2378,10 +2593,10 @@ public final class ControlHomeScreen extends Screen {
 					perfCompareAfter = index;
 					refreshPerfSessions();
 				});
-				sy += 20;
+				sy += 34;
 			}
 		}
-		cy += sessionH + 6;
+		cy += sessionH + 8;
 
 		String envLine = "Renderer: " + EnvironmentInfo.rendererSummary(rendererInfo) + ". Vendor: " + rendererInfo.vendor() + " " + rendererInfo.version() + ".";
 		String modsLine = optimizationMods.isEmpty() ? "No known optimization mods detected."
@@ -2395,34 +2610,34 @@ public final class ControlHomeScreen extends Screen {
 		if (!environmentNotes.isEmpty()) {
 			envLines.addAll(cachedWrap("Compatibility notes: " + String.join(" ", environmentNotes), tw));
 		}
-		int envH = 19 + envLines.size() * 10 + 5;
+		int envH = 23 + envLines.size() * 10 + 6;
 		UiDraw.card(g, x, cy, w, envH, theme.panel, theme.border);
-		g.drawString(this.font, "Environment and optimization mods", tx, cy + 7, theme.accent, false);
-		int ey = cy + 19;
+		UiDraw.cardTitle(g, this.font, "Environment and optimization mods", tx, cy + 9, theme.accent);
+		int ey = cy + 23;
 		for (int i = 0; i < envLines.size(); i++) {
-			if (ey + 9 > cy + envH - 3) {
+			if (ey + 9 > cy + envH - 4) {
 				break;
 			}
 			g.drawString(this.font, envLines.get(i), tx, ey, i < normalEnvLines ? theme.muted : theme.warn, false);
 			ey += 10;
 		}
-		cy += envH + 6;
+		cy += envH + 8;
 
 		String diagNote = "Local-only, privacy-reviewed: aggregate timing, memory, environment labels, optimization mod names and sessions. No player, server, world, chat, token or path data.";
-		int diagH = 21 + wrappedHeight(diagNote, tw) + 7;
+		int diagH = Math.max(52, 28 + wrappedHeight(diagNote, tw) + 6);
 		UiDraw.card(g, x, cy, w, diagH, theme.panel, theme.border);
-		g.drawString(this.font, "Local diagnostic export", tx, cy + 7, theme.accent, false);
-		int copyW = Math.min(104, Math.max(74, tw / 2));
-		int copyX = x + w - 9 - copyW;
-		drawButton(g, "Copy diagnostics", copyX, cy + 5, copyW, 15, mouseX, mouseY, false);
-		hit(copyX, cy + 5, copyW, 15, () -> {
+		UiDraw.cardTitle(g, this.font, "Local diagnostic export", tx, cy + 9, theme.accent);
+		int copyW = Math.min(112, Math.max(78, tw / 2));
+		int copyX = x + w - 12 - copyW;
+		drawButton(g, "Copy diagnostics", copyX, cy + 7, copyW, 18, mouseX, mouseY, false);
+		hit(copyX, cy + 7, copyW, 18, () -> {
 			ControlClient c = ControlClient.get();
 			if (c != null && c.performanceLab() != null && this.minecraft != null) {
 				this.minecraft.keyboardHandler.setClipboard(c.performanceLab().diagnosticsJson());
 				c.setFeedback("Copied diagnostics to clipboard.");
 			}
 		});
-		drawWrapped(g, diagNote, tx, cy + 21, tw, theme.muted, cy + diagH - 3, 8);
+		drawWrapped(g, diagNote, tx, cy + 29, tw, theme.muted, cy + diagH - 5, 8);
 		cy += diagH;
 		endScroll(g, x, y, w, h, cy - y0);
 	}
@@ -2460,46 +2675,45 @@ public final class ControlHomeScreen extends Screen {
 		int tx = x + 9;
 		int tw = w - 18;
 		if (!control.changeReceiptModule().isEnabled()) {
-			int msgH = 42;
-			UiDraw.card(g, x, cy, w, msgH, theme.panel, theme.border);
-			drawWrapped(g, "Change Receipt is disabled. Enable it on the Modules page to save a local baseline and compare mods and supported settings.",
-					x + 10, cy + 9, w - 20, theme.muted, cy + msgH - 4, 3);
-			endScroll(g, x, y, w, h, cy + msgH - y0);
+			drawDisabledPage(g, x, cy, w, h, control.changeReceiptModule(),
+					"Save a local baseline and compare mods and supported settings over time. Control never installs, deletes or rolls back mods.",
+					UiDraw.Icon.RECEIPT, mouseX, mouseY);
+			endScroll(g, x, y, w, h, cy + Math.min(h, 126) - y0);
 			return;
 		}
-		int headerH = 52;
+		int headerH = 60;
 		UiDraw.card(g, x, cy, w, headerH, theme.panel, theme.border);
-		g.drawString(this.font, "Local baseline", tx, cy + 7, theme.accent, false);
+		UiDraw.cardTitle(g, this.font, "Local baseline", tx, cy + 9, theme.accent);
 		String baseState = receiptBaseline == null ? "Not saved" : "Saved " + receiptBaselineTime;
 		int baseW = this.font.width(baseState);
-		if (baseW + 70 <= tw) {
-			g.drawString(this.font, baseState, x + w - 9 - baseW, cy + 7,
+		if (baseW + 80 <= tw) {
+			g.drawString(this.font, baseState, x + w - 12 - baseW, cy + 9,
 					receiptBaseline == null ? theme.muted : theme.success, false);
 		}
-		g.drawString(this.font, UiDraw.ellipsize(this.font, receiptCurrentVersions, tw), tx, cy + 19, theme.muted, false);
-		int saveW = this.font.width("Save baseline") + 12;
-		int refreshW = this.font.width("Refresh") + 10;
-		int copyW = this.font.width("Copy report") + 12;
+		g.drawString(this.font, UiDraw.ellipsize(this.font, receiptCurrentVersions, tw), tx, cy + 23, theme.muted, false);
+		int saveW = this.font.width("Save baseline") + 18;
+		int refreshW = this.font.width("Refresh") + 14;
+		int copyW = this.font.width("Copy report") + 18;
 		int bx = tx;
-		int by = cy + 33;
-		drawButton(g, "Save baseline", bx, by, saveW, 15, mouseX, mouseY, receiptBaseline == null);
-		hit(bx, by, saveW, 15, () -> {
+		int by = cy + 36;
+		drawButton(g, "Save baseline", bx, by, saveW, 18, mouseX, mouseY, receiptBaseline == null);
+		hit(bx, by, saveW, 18, () -> {
 			ControlClient c = ControlClient.get();
 			c.changeReceipt().saveBaseline(this.minecraft);
 			c.setFeedback(c.changeReceipt().notice() == null ? "Baseline saved locally." : c.changeReceipt().notice());
 			refreshReceipt();
 		});
-		bx += saveW + 4;
-		drawButton(g, "Refresh", bx, by, refreshW, 15, mouseX, mouseY, false);
-		hit(bx, by, refreshW, 15, () -> {
+		bx += saveW + 6;
+		drawButton(g, "Refresh", bx, by, refreshW, 18, mouseX, mouseY, false);
+		hit(bx, by, refreshW, 18, () -> {
 			refreshReceipt();
 			ControlClient.get().setFeedback("Comparison refreshed from current mods and settings.");
 		});
-		bx += refreshW + 4;
+		bx += refreshW + 6;
 		if (bx + copyW <= tx + tw) {
-			drawButton(g, "Copy report", bx, by, copyW, 15, mouseX, mouseY, false, receiptBaseline != null);
+			drawButton(g, "Copy report", bx, by, copyW, 18, mouseX, mouseY, false, receiptBaseline != null);
 			if (receiptBaseline != null) {
-				hit(bx, by, copyW, 15, () -> {
+				hit(bx, by, copyW, 18, () -> {
 					ControlClient c = ControlClient.get();
 					if (this.minecraft != null && receiptReport != null && !receiptReport.isEmpty()) {
 						this.minecraft.keyboardHandler.setClipboard(receiptReport);
@@ -2653,6 +2867,17 @@ public final class ControlHomeScreen extends Screen {
 
 
 	@Override
+	public boolean charTyped(CharacterEvent event) {
+		boolean searchFocused = searchBox != null && searchVisible && this.getFocused() == searchBox;
+		if (!searchFocused && searchBox != null && searchVisible
+				&& keybindRebindTarget == null && rebindTarget == null
+				&& event.codepoint() >= 32 && event.isAllowedChatCharacter()) {
+			this.setFocused(searchBox);
+		}
+		return super.charTyped(event);
+	}
+
+	@Override
 	public boolean keyPressed(KeyEvent event) {
 		if (keybindRebindTarget != null) {
 			if (event.isEscape()) {
@@ -2682,9 +2907,6 @@ public final class ControlHomeScreen extends Screen {
 			refreshKeybindData();
 			refreshCaches();
 			refreshSelectedKeybindDetail();
-			if (searchBox != null && searchVisible) {
-				this.setFocused(searchBox);
-			}
 			return true;
 		}
 		if (event.isEscape()) {
@@ -2821,12 +3043,23 @@ public final class ControlHomeScreen extends Screen {
 			refreshKeybindData();
 			refreshCaches();
 			refreshSelectedKeybindDetail();
-			if (searchBox != null && searchVisible) {
-				this.setFocused(searchBox);
-			}
 			return true;
 		}
 		if (event.button() == 0) {
+			boolean inSearchField = searchVisible && searchBox != null
+					&& inside((int) event.x(), (int) event.y(), searchFieldX, searchFieldY, searchFieldW, searchFieldH);
+			if (inSearchField) {
+				boolean inBox = inside((int) event.x(), (int) event.y(), searchBox.getX(), searchBox.getY(),
+						searchBox.getWidth(), Math.max(searchBox.getHeight(), 10));
+				if (!inBox) {
+					this.setFocused(searchBox);
+					return true;
+				}
+				return super.mouseClicked(event, doubleClick);
+			}
+			if (this.getFocused() == searchBox) {
+				this.setFocused(null);
+			}
 			for (int i = hits.size() - 1; i >= 0; i--) {
 				Hit hit = hits.get(i);
 				if (event.x() >= hit.x() && event.x() < hit.x() + hit.w()

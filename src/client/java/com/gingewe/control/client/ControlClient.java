@@ -157,18 +157,6 @@ public final class ControlClient implements ClientModInitializer {
 			}
 			InputScopeOverlayRenderer.render(guiGraphics, inputScope, Util.getMillis());
 		});
-		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "performance_sampler"), (guiGraphics, tickCounter) -> {
-			if (!performanceLab.isActive()) {
-				return;
-			}
-			Minecraft client = Minecraft.getInstance();
-			if (!isGameplay(client)) {
-				performanceLab.onFrameSkipped();
-				return;
-			}
-			performanceLab.onFrame(Util.getNanos());
-		});
-
 		ScreenEvents.AFTER_INIT.register(this::onScreenInit);
 		ClientTickEvents.START_CLIENT_TICK.register(client -> {
 			if (!performanceLab.isActive()) {
@@ -250,6 +238,22 @@ public final class ControlClient implements ClientModInitializer {
 
 	private static boolean isGameplay(Minecraft client) {
 		return client != null && client.screen == null && client.player != null && client.level != null;
+	}
+
+	/**
+	 * Called at the start of every rendered frame by GameRendererMixin. Runs once
+	 * per frame even when another mod throttles or caches HUD callbacks.
+	 */
+	public void onRenderFrame() {
+		if (!performanceLab.isActive()) {
+			return;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (isGameplay(client)) {
+			performanceLab.onFrame(Util.getNanos());
+		} else {
+			performanceLab.onFrameSkipped();
+		}
 	}
 
 	private void onEndTick(Minecraft client) {

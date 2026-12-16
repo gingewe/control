@@ -1,6 +1,6 @@
 # Compatibility
 
-## Verified build environment (2026-12-15)
+## Verified build environment (2026-12-16, 0.3.0-alpha)
 
 | Component | Version | Status |
 | --- | --- | --- |
@@ -22,30 +22,31 @@ Narrow, client-only, non-canceling mixins:
 
 | Mixin | Target (Mojang name) | Behavior |
 | --- | --- | --- |
+| `GameRendererMixin` | `GameRenderer.render(DeltaTracker, boolean)` at HEAD | Calls `ControlClient.onRenderFrame()` once per rendered frame for Performance Lab; returns immediately when Performance Lab is inactive. Never cancels. |
 | `KeyboardHandlerMixin` | `KeyboardHandler.keyPress(long, int, KeyEvent)` at HEAD | Reads key code and current screen while Input Scope is armed and press action == 1. Never cancels. |
 | `KeyMappingMixin` | `KeyMapping.set(InputConstants.Key, boolean)` at HEAD | Reads key code when state is set down while no screen is open and Input Scope is armed. Never cancels. |
 | `KeyboardInputMixin` | `KeyboardInput.tick()` at HEAD | Reads `options.keyJump.isDown()` for a gameplay Space trace. Never cancels. |
 
 Everything else uses documented Fabric APIs: `KeyBindingHelper`, `ClientTickEvents`, `ClientLifecycleEvents`, `ScreenEvents`, `ScreenKeyboardEvents`, `HudElementRegistry`, `ClientCommandRegistrationCallback`, `ResourceManagerHelper`.
 
-No rendering pipeline, model, shader, chunk or entity code is touched. The UI uses simple `GuiGraphics` fills, scissors and text plus `NativeImage`/`DynamicTexture` previews registered through the vanilla `TextureManager`; no framebuffer passes, blur effects or continuous idle animations are added.
+No rendering pipeline, model, shader, chunk or entity code is modified; `GameRenderer` is only observed at HEAD for frame timing. The UI uses simple `GuiGraphics` fills, scissors and text plus `NativeImage`/`DynamicTexture` previews registered through the vanilla `TextureManager`; no framebuffer passes, blur effects or continuous idle animations are added.
 
-## Compatibility test results (2026-12-15, 0.2.1-alpha)
+## Compatibility test results (2026-12-16, 0.3.0-alpha)
 
 Method: isolated Fabric Client GameTest instance (`./gradlew runClientGameTest -PcontrolCompatMods`, run directory `build/run/clientGameTest`, never the personal client). Screenshots are in local `artifacts/phase4/compat-screenshots/`.
 
 | Component | Version tested | Result |
 | --- | --- | --- |
-| Clean Fabric 1.21.11 | Control only (plus its Fabric API dependency) | **333 checks passed**; 46 screenshots in `artifacts/phase4/screenshots/` |
-| Sodium | `0.8.15+mc1.21.11` (release) | **345 checks passed** together with the mods below; rendering, resource reload, screenshots, Pack X-Ray override previews, Performance Lab and keybind list work; no conflict |
+| Clean Fabric 1.21.11 | Control only (plus its Fabric API dependency) | **368 checks passed**; 49 screenshots in `artifacts/phase4/screenshots/` |
+| Sodium | `0.8.15+mc1.21.11` (release) | **380 checks passed** together with the mods below; rendering, resource reload, screenshots, Pack X-Ray override four-color rendered preview pixels, Performance Lab full-session stats and keybind list work; no conflict |
 | Iris | `1.10.8+mc1.21.11` (release) | Loaded with Sodium; resource reload/UI work; real Iris config screen `net.irisshaders.iris.gui.screen.ShaderPackScreen` opened through Control Quick Actions → `Open config: Iris` and closed with Esc back to Control Home; no default confirmed keybind overlaps |
-| ImmediatelyFast | `1.14.4+1.21.11` (release) | Loaded with Iris compatibility initialized; 345 checks passed. Needs Reflect library on the dev classpath (see note below) |
+| ImmediatelyFast | `1.14.4+1.21.11` (release) | Loaded with Iris compatibility initialized; 380 checks passed. Needs Reflect library on the dev classpath (see note below) |
 | Mod Menu | `17.0.1` (release) + Text Placeholder API `2.8.2+1.21.10` | Detected; bridge `available()` true; configurable mods list includes `iris`; real `com.terraformersmc.modmenu.gui.ModsScreen` opened through Quick Actions and closed with Esc back to Control Home; unknown id and missing config path rejected with feedback |
-| Hotwire | `0.9.8.1-beta.2+mc1.21.1-1.21.11` | Dev classpath limitation: nested `hotwire-core.jar` language adapter `hotwire_part` (`dev.moon.hotwire.fabric.EarlyPart`) is not exposed on the Loom dev classpath and the nested jar is intermediary-mapped, so it is not in the Gradle compat run. Loaded in isolated full OneClient production launch with `control-0.2.1-alpha.jar`; logged `H or /hotwire opens it`, startup reached `Sound engine started`, no Control mixin errors. Synthetic GameTest checks confirm Control `H` vs Hotwire `H` is a confirmed conflict and Control `F10` vs Hotwire `H` is clean; owner's reported H conflict addressed by F10 default + `/control` fallback; in-game rebind interaction remains manual |
-| OneConfig | `1.12.0` | Loaded in the isolated full OneClient production launch with `control-0.2.1-alpha.jar`; startup reached `Sound engine started`, no Control mixin errors. Optional integration remains guarded; no hard dependency |
-| Polydium | `1.4.43` | Loaded in the isolated full OneClient production launch; startup verified. Research notes: Polydium/VulkanMod coexistence unverified, no Polydium+Iris claim |
-| OneClient `v2.0.682` 1.21.11 mod set | 147 Modrinth mods (408 loaded mods incl. nested Fabric API modules) | **Production JAR startup verified**: `control-0.2.1-alpha.jar` loaded with Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, OneConfig `1.12.0`, Hotwire `0.9.8.1-beta.2`, fabric-language-kotlin `1.14.4` and the rest of the mod set; AsyncLogger configured, reached `Sound engine started`; no Control mixin errors. Personal installation untouched; interactive gameplay remains unverified |
-| VulkanMod | Not available | Not tested; no compatibility claim made. Research: Sodium lists VulkanMod incompatible; Iris FAQ says Vulkan mods are incompatible/crash; mods calling OpenGL directly (including some UI helpers) may break. Control's `EnvironmentCompatibility` adds a caution note when VulkanMod is detected alongside known-conflicting mods |
+| Hotwire | `0.9.8.1-beta.2+mc1.21.1-1.21.11` | Dev classpath limitation: nested `hotwire-core.jar` language adapter `hotwire_part` (`dev.moon.hotwire.fabric.EarlyPart`) is not exposed on the Loom dev classpath and the nested jar is intermediary-mapped, so it is not in the Gradle compat run. Loaded in isolated full OneClient production launch with `control-0.3.0-alpha.jar`; logged `H or /hotwire opens it`, startup reached `Sound engine started`, no Control mixin errors. Synthetic GameTest checks confirm Control `H` vs Hotwire `H` is a confirmed conflict and Control `F10` vs Hotwire `H` is clean; owner's reported H conflict addressed by F10 default + `/control` fallback; in-game rebind interaction remains manual |
+| OneConfig | `1.12.0` | Loaded in the isolated full OneClient production launch with `control-0.3.0-alpha.jar`; startup reached `Sound engine started`, no Control mixin errors. Optional integration remains guarded; no hard dependency |
+| Polydium | `1.4.43` | Loaded in the isolated full OneClient production launch with `control-0.3.0-alpha.jar`; startup reached `Sound engine started`. Research notes: Polydium/VulkanMod coexistence unverified, no Polydium+Iris claim; interactive owner Vulkan/Polydium check remains manual |
+| OneClient `v2.0.682` 1.21.11 mod set | 147 Modrinth mods (408 loaded mods incl. nested Fabric API modules) | **Production JAR startup verified**: `control-0.3.0-alpha.jar` loaded with Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, OneConfig `1.12.0`, Hotwire `0.9.8.1-beta.2`, fabric-language-kotlin `1.14.4` and the rest of the mod set; AsyncLogger configured, reached `Sound engine started`; no Control mixin errors. Personal installation untouched; interactive gameplay remains unverified |
+| VulkanMod | Not available | Not runtime-tested; no compatibility claim made. The isolated 1.21.11 production mod set has no VulkanMod jar; owner testing in OneClient with Vulkan is the remaining manual check. Research: Sodium lists VulkanMod incompatible; Iris FAQ says Vulkan mods are incompatible/crash; mods calling OpenGL directly (including some UI helpers) may break. Control's `EnvironmentCompatibility` adds a caution note when VulkanMod is detected alongside known-conflicting mods |
 
 Additional runtime modifications observed in the compatibility run: Iris update check skipped (no update index), Mod Menu update checker ran, ImmediatelyFast detected Iris and enabled compatibility, Sodium applied NVIDIA driver workarounds (environment-specific, no Control involvement). No Control mixin errors or Control exceptions were logged in clean, compat or production runs.
 
@@ -60,12 +61,12 @@ Dev-run notes: ImmediatelyFast nests `net.lenni0451:Reflect:1.6.2` as a jar-in-j
 - ImmediatelyFast + VulkanMod compatibility is version-dependent upstream; VulkanMod wiki is dated 2024 and needs fresh runtime testing.
 - Popular clients (Lunar, Dawn/Feather, custom launchers) have no authoritative arbitrary-mod compatibility list; Control makes no claim. See `docs/research/2026-12-15-competitive-landscape.md`.
 
-## Production JAR startup verification (2026-12-15, 0.2.1-alpha)
+## Production JAR startup verification (2026-12-16, 0.3.0-alpha)
 
-- `control-0.2.1-alpha.jar` reached `Sound engine started` with 49 loaded mods in clean Fabric API setup and with 408 loaded mods in the full OneClient `v2.0.682` 1.21.11 mod set (including `control 0.2.1-alpha`, Hotwire `0.9.8.1-beta.2`, OneConfig `1.12.0`, Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, fabric-language-kotlin `1.14.4`). Hotwire logged `H or /hotwire opens it`. No `InvalidMixinException`, `Mixin prepare for mod control failed`, `FAILED during PREPARE` or `MixinApplyError` for Control occurred.
-- Packaging guard remains: `withSourcesJar()` is disabled and `ProductionJarPackagingTest` (3 unit tests) verifies the production JAR contains all declared mixin classes, expanded version/client entrypoint, no `.java` entries, and `build/libs` contains no `-sources.jar` or `-dev.jar`. `build/libs` contains only `control-0.2.1-alpha.jar` locally.
-- Historical 0.1.1-alpha root cause: the reported OneClient startup crash was caused by installing `control-0.1.0-alpha-sources.jar` (no compiled classes). That crash was reproduced in isolated launches and fixed by disabling sources JAR output. `control-0.1.1-alpha.jar`, `control-0.2.0-alpha.jar` and `control-0.2.1-alpha.jar` all start normally in the same isolated production environment.
-- Local logs (not tracked; contain local paths) are in `artifacts/phase4/prod-clean.log` and `artifacts/phase4/prod-oneclient-full.log`; 0.2.0 evidence archived locally in `artifacts/phase4-0.2.0/`.
+- `control-0.3.0-alpha.jar` reached `Sound engine started` with 49 loaded mods in clean Fabric API setup and with 408 loaded mods in the full OneClient `v2.0.682` 1.21.11 mod set (including `control 0.3.0-alpha`, Hotwire `0.9.8.1-beta.2`, OneConfig `1.12.0`, Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, fabric-language-kotlin `1.14.4`). Hotwire logged `H or /hotwire opens it`; AsyncLogger configured. No `InvalidMixinException`, `Mixin prepare for mod control failed`, `FAILED during PREPARE` or `MixinApplyError` for Control occurred. The full set includes Polydium but no VulkanMod jar; this verifies startup only, not interactive Vulkan rendering.
+- Packaging guard remains: `withSourcesJar()` is disabled and `ProductionJarPackagingTest` (4 unit tests) verifies the production JAR contains all declared mixin classes (including `GameRendererMixin`), expanded version/client entrypoint, no `.java` entries, and `build/libs` contains no `-sources.jar` or `-dev.jar`. `build/libs` contains only `control-0.3.0-alpha.jar` locally.
+- Historical 0.1.1-alpha root cause: the reported OneClient startup crash was caused by installing `control-0.1.0-alpha-sources.jar` (no compiled classes). That crash was reproduced in isolated launches and fixed by disabling sources JAR output. `control-0.1.1-alpha.jar`, `control-0.2.0-alpha.jar`, `control-0.2.1-alpha.jar` and `control-0.3.0-alpha.jar` all start normally in the same isolated production environment.
+- Local logs (not tracked; contain local paths) are in `artifacts/phase4/prod-clean.log` and `artifacts/phase4/prod-oneclient-full.log`; 0.2.0/0.2.1 evidence archived locally in `artifacts/phase4-0.2.0/` and `artifacts/phase4-0.2.1/`.
 
 ## Optional integrations
 

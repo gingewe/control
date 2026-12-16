@@ -3,6 +3,7 @@
 	"package": "com.gingewe.control.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
+		"GameRendererMixin",
 		"KeyboardHandlerMixin",
 		"KeyboardInputMixin",
 		"KeyMappingMixin"

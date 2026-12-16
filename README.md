@@ -6,18 +6,18 @@ Control is an independent, client-side utility suite for **Minecraft Java Editio
 
 Control is inspired by Microsoft PowerToys, OneConfig, OneClient and Hotwire. Those projects are **inspiration and compatibility targets only**. Control is original code, has no mandatory dependency on them and does not bundle or copy their code or assets.
 
-> **Status:** `0.2.1-alpha` is a local alpha for owner testing. No public binary release is published. Build the mod from source with the instructions below.
+> **Status:** `0.3.0-alpha` is a local alpha for owner testing. No public binary release is published. Build the mod from source with the instructions below.
 
 ## Highlights
 
 | Feature | What it does |
 | --- | --- |
-| **Control Home** | Nine-page dark dashboard: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings and About. Global search, keyboard navigation, accents and reduced motion. |
+| **Control Home** | Nine-page graphite/charcoal dashboard: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings and About. Global search without automatic focus stealing, original icons, customizable accents, reduced motion and direct enable controls on disabled pages. |
 | **Input Scope** *(experimental, off by default)* | Shows where an armed `Space` or `E` press is observed to travel in Minecraft. Bounded trace, text-entry guard, never records characters or cancels input. |
 | **Inspector** | Shows the previous screen and its widgets, resolves keybind origins, separates confirmed, potential and context-separated conflicts, and rebinds one selected key or mouse button. Includes free-key suggestions. |
 | **Quick Actions** | Searchable palette for Control pages, local copy actions, vanilla settings screens, keybinds and mod config screens through Mod Menu when installed. |
-| **Pack X-Ray** | Inspects the block under the crosshair through blockstate, model and texture resource stacks. Shows the winning pack and shadowed candidates, with bounded texture previews and honest notes. Resource-pack inspection only, not hidden world data. |
-| **Performance Lab** *(opt-in, off by default)* | Bounded live FPS/frame-time and tick sampling, 1% and 5% lows, JVM memory, manual A/B sessions with duration-normalized comparison, environment notes and sanitized local diagnostics. |
+| **Pack X-Ray** | Inspects the block under the crosshair through blockstate, model and texture resource stacks. Shows the winning pack and shadowed candidates, with bounded multi-color texture previews (fixed 1.21.11 `blit` UV range in 0.3.0) and honest notes. Resource-pack inspection only, not hidden world data. |
+| **Performance Lab** *(opt-in, off by default)* | Per-frame `GameRenderer` hook sampling, bounded live FPS/frame-time and tick graph (600 frames / 200 ticks), whole-recording benchmark statistics with active/elapsed time and frame count, paused-state reporting, A/B comparison, environment notes and sanitized local diagnostics. |
 | **Change Receipt** | Saves a local baseline of installed mods and supported Minecraft settings, shows exact differences and copies a sanitized, non-causal support report. Never changes mods or settings. |
 
 Detailed feature notes, limits and verification results are in the [documentation index](docs/README.md).
@@ -42,7 +42,7 @@ No public JAR is released yet. Build it locally:
 gradlew.bat build
 ```
 
-Install **only** `build/libs/control-0.2.1-alpha.jar` in your Minecraft `mods` folder. The build intentionally does not create a sources JAR: a JAR with a mod metadata file and mixin configs but no compiled classes is treated as a broken mod by Fabric Loader. `build/libs` must contain only the production JAR.
+Install **only** `build/libs/control-0.3.0-alpha.jar` in your Minecraft `mods` folder. The build intentionally does not create a sources JAR: a JAR with a mod metadata file and mixin configs but no compiled classes is treated as a broken mod by Fabric Loader. `build/libs` must contain only the production JAR.
 
 ## Usage
 
@@ -50,18 +50,18 @@ Install **only** `build/libs/control-0.2.1-alpha.jar` in your Minecraft `mods` f
 - Existing saved hotkeys are preserved. A custom binding already saved in vanilla `options.txt` takes priority over stale Control configuration.
 - `I` arms Input Scope for 5 seconds when that experimental module is enabled.
 - `Ctrl+K` opens Quick Actions from any Control Home page.
-- In Control Home: type to search, `Tab` switches focus, `Up`/`Down` moves or scrolls, `Enter` activates, `Left`/`Right` switches pages and `Esc` closes or cancels. Mouse click and wheel scrolling are supported.
+- In Control Home: type to search (search never takes focus automatically on page open or switch), `Tab` toggles search focus, `Up`/`Down` moves or scrolls, `Enter` activates, `Left`/`Right` switches pages and `Esc` closes or cancels. Mouse click and wheel scrolling are supported.
 
 ## Compatibility summary
 
-Verified in isolated Minecraft instances on 2026-12-15. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) and [docs/TESTING.md](docs/TESTING.md) for versions and exact results.
+Verified in isolated Minecraft instances on 2026-12-16. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) and [docs/TESTING.md](docs/TESTING.md) for versions and exact results.
 
 | Environment | Status |
 | --- | --- |
-| Clean Fabric 1.21.11 | Verified: 333 automated client checks and 71 unit tests pass. |
-| Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 345 automated client checks pass, including real Mod Menu and Iris config-screen navigation. |
-| Isolated OneClient `v2.0.682` 1.21.11 mod set (408 loaded mods) | Production JAR startup verified with Hotwire, OneConfig, Polydium, Sodium and Iris loaded; no Control mixin errors. Interactive gameplay remains manual. |
-| VulkanMod / Polydium runtime | VulkanMod was not available for runtime testing. Caution notes are research-based only; no compatibility claim is made. |
+| Clean Fabric 1.21.11 | Verified: 368 automated client checks and 75 unit tests pass. |
+| Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 380 automated client checks pass, including real Mod Menu and Iris config-screen navigation and four-color Pack X-Ray preview pixel checks. |
+| Isolated OneClient `v2.0.682` 1.21.11 mod set (408 loaded mods) | Production JAR (`control-0.3.0-alpha.jar`) startup verified with Hotwire, OneConfig, Polydium, Sodium and Iris loaded; no Control mixin errors. Interactive gameplay in OneClient remains manual. |
+| VulkanMod / Polydium runtime | VulkanMod was not available in the isolated runtime harness (Polydium loaded in startup only). Caution notes are research-based only; owner Vulkan/Polydium testing remains manual and no runtime compatibility claim is made. |
 
 Optional integrations are detected only when the other mod is installed and never become required dependencies. OneClient and other launchers or modpacks are shown as **Unknown** because Fabric does not expose reliable launcher metadata; Control does not guess a mod ID.
 
@@ -89,15 +89,15 @@ Start with the [documentation index](docs/README.md):
 ```bash
 ./gradlew build                  # compile, unit tests and remapped production JAR
 ./gradlew runClient              # local development client
-./gradlew runClientGameTest      # isolated 333-check client suite in a flat test world
-./gradlew runClientGameTest -PcontrolCompatMods   # optional 345-check compatibility suite
+./gradlew runClientGameTest      # isolated 368-check client suite in a flat test world
+./gradlew runClientGameTest -PcontrolCompatMods   # optional 380-check compatibility suite
 ```
 
 GitHub Actions runs `./gradlew build --console=plain` on Java 21 and verifies that the single artifact is a production JAR containing the mod metadata, mixin config, license and entry point, with no source files. CI does not upload a release or publish to Modrinth. Client game tests require a display/GPU and are run locally.
 
 ## Known limitations
 
-- `0.2.1-alpha` is for owner testing. Human visual/interactive checks in a normal client and OneClient remain open; see [docs/TESTING.md](docs/TESTING.md).
+- `0.3.0-alpha` is for owner testing. Human visual/interactive checks in a normal client and OneClient (including Vulkan/Polydium) remain open; see [docs/TESTING.md](docs/TESTING.md).
 - Pack X-Ray reports resource-pack candidates only; it does not show atlas stitching, animated `.mcmeta` frames, shader overrides or rendered models. Multipart selection is conservative and labeled.
 - Performance Lab records local observations only. It does not optimize the game, change graphics settings or claim FPS gains without measured benchmarks.
 - Input Scope remains experimental and disabled by default until a human manual pass and product decision.
