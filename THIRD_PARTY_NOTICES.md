@@ -30,4 +30,12 @@ Design inspiration (no code or assets used):
 - OneClient — https://polyfrost.org/projects/oneclient
 - Hotwire — https://modrinth.com/mod/irenehotwire
 
+## License review summary
+
+- Control's own source code, UI drawing, icons, translations and documentation are original work by the Control project and are released under the MIT License (`LICENSE`).
+- The build packages the MIT license inside the production JAR as `LICENSE_control`; no third-party JARs, native libraries, mod code or assets are bundled.
+- OneConfig, OneClient, Hotwire and PowerToys are inspiration and compatibility targets only. Control does not depend on, bundle, copy or link their code or assets. Hotwire's modified PolyForm Strict license was reviewed for research; Control does not copy or use Hotwire code or its API.
+- Optional integration and compatibility mods are separate downloads under their own licenses and remain optional. Test-only mods are not distributed with Control.
+- NoxPhone+ research found no verified sufficient reuse license for its code, assets, fonts, audio or native components; none are used in Control, Lens or Swift.
+
 Minecraft is a trademark of Mojang Studios. Control is not affiliated with Mojang or Microsoft.

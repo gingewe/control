@@ -1,158 +1,112 @@
 # Control
 
-Control is a standalone, client-side Minecraft Java Edition utility suite for Fabric, inspired by Microsoft PowerToys, OneConfig and Hotwire. It gives players a single, fast place to toggle and configure small utilities without replacing the game client.
+[![Build](https://github.com/gingewe/control/actions/workflows/build.yml/badge.svg?branch=dev)](https://github.com/gingewe/control/actions/workflows/build.yml)
 
-- Mod ID: `control`
-- Version: `0.2.1-alpha`
-- Java package: `com.gingewe.control`
-- Target: Minecraft `1.21.11` (Fabric), Java 21, official Mojang mappings
-- License: MIT
-- Environment: client only, no server installation required
+Control is an independent, client-side utility suite for **Minecraft Java Edition 1.21.11** on **Fabric**. It gives players one native dashboard for small diagnostic tools: inspecting keybinds and screens, finding out which resource pack supplies a block, recording local performance observations and comparing mod or setting changes without touching the server or the player's account.
 
-## Alpha features
+Control is inspired by Microsoft PowerToys, OneConfig, OneClient and Hotwire. Those projects are **inspiration and compatibility targets only**. Control is original code, has no mandatory dependency on them and does not bundle or copy their code or assets.
 
-Control Home is a native Minecraft-rendered, dark dashboard with an icon sidebar, global search, keyboard command palette, rounded panels, scroll indicators, custom accent colors and a reduced-motion option.
+> **Status:** `0.2.1-alpha` is a local alpha for owner testing. No public binary release is published. Build the mod from source with the instructions below.
 
-Pages: **Overview**, **Modules**, **Inspector**, **Quick Actions**, **Pack X-Ray**, **Performance Lab**, **Change Receipt**, **Settings**, **About**.
+## Highlights
 
-Default hotkey: `F10` opens Control Home in gameplay (rebindable). `/control` is always available as a client fallback command. Existing `config/control.json` files keep their stored hotkey; the old default `H` conflicted with Hotwire in the owner's OneClient setup and is no longer used as a default. A custom binding already saved in vanilla `options.txt` now takes precedence at startup over a stale `control.json` value.
+| Feature | What it does |
+| --- | --- |
+| **Control Home** | Nine-page dark dashboard: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings and About. Global search, keyboard navigation, accents and reduced motion. |
+| **Input Scope** *(experimental, off by default)* | Shows where an armed `Space` or `E` press is observed to travel in Minecraft. Bounded trace, text-entry guard, never records characters or cancels input. |
+| **Inspector** | Shows the previous screen and its widgets, resolves keybind origins, separates confirmed, potential and context-separated conflicts, and rebinds one selected key or mouse button. Includes free-key suggestions. |
+| **Quick Actions** | Searchable palette for Control pages, local copy actions, vanilla settings screens, keybinds and mod config screens through Mod Menu when installed. |
+| **Pack X-Ray** | Inspects the block under the crosshair through blockstate, model and texture resource stacks. Shows the winning pack and shadowed candidates, with bounded texture previews and honest notes. Resource-pack inspection only, not hidden world data. |
+| **Performance Lab** *(opt-in, off by default)* | Bounded live FPS/frame-time and tick sampling, 1% and 5% lows, JVM memory, manual A/B sessions with duration-normalized comparison, environment notes and sanitized local diagnostics. |
+| **Change Receipt** | Saves a local baseline of installed mods and supported Minecraft settings, shows exact differences and copies a sanitized, non-causal support report. Never changes mods or settings. |
 
-### Overview and global search
+Detailed feature notes, limits and verification results are in the [documentation index](docs/README.md).
 
-- Dashboard cards for modules, keybinds, environment and Performance Lab state.
-- Global search from Overview (modules, actions, keybinds) with keyboard selection.
-- Quick links to Inspector, Pack X-Ray, Performance Lab and Command Palette.
+## Requirements and installation
 
-### Input Scope (experimental, disabled by default)
+- Minecraft Java Edition **1.21.11**
+- Fabric Loader **0.20.1** or newer
+- **Fabric API** `0.141.7+1.21.11` (the only additional required dependency)
+- Java **21**
+- Client only; do not install on a server
 
-Input Scope shows where a key press is observed to travel in Minecraft 1.21.11.
-
-- Default hotkey: `I` arms tracing for 5 seconds.
-- Observed keys/actions: `Space` (Jump) and `E` (Inventory); `F` and `Q` are listed as action-only, not instrumented.
-- Shows a bounded overlay with observed stages and explicit "not observed" stages; fixed line buffers avoid per-frame allocations.
-- Admits different observed routes in gameplay and in the inventory screen.
-- Text-entry screens (including nested recipe-book focus changes) immediately disarm tracing and drop a pending trace.
-- Records only key labels, screen class names and stage facts. It never records characters, chat, passwords or OS-wide input.
-- Never cancels, remaps, duplicates or synthesizes input.
-
-### Inspector
-
-- Shows the previous screen: title, class, reliably resolved source mod and supported standard widgets.
-- Lists registered key mappings with confirmed conflicts, potential conflicts and context-separated bindings kept separate. Vanilla debug (F3) and spectator-only bindings are context-marked; debug/spectator keys sharing a normal key are potential, not confirmed.
-- Resolves originating mod names from reliable metadata when available, otherwise displays Unknown. Unknown `key.<modid>.*` bindings are not mislabeled as vanilla.
-- Search by name, category, key, category id or origin; filter All / Conflicts / Potential / Context.
-- Direct rebind of one selected binding (keyboard or mouse), plus suggested free keys; suggestions never change other mods' bindings automatically.
-
-### Quick Actions
-
-A searchable command palette for:
-
-- Control pages and local utility actions (copy version info, copy support report, copy performance diagnostics, clear Input Scope trace).
-- Vanilla settings screens (Options, Video, Sound, Controls, Key Binds, Mouse, Accessibility, Chat, Skin Customization).
-- Registered keybinds (opens Inspector filtered to the match).
-- Installed mod metadata; opens a mod's config screen through Mod Menu when available (verified with Mod Menu's Mods list and Iris's config screen).
-
-It cannot run shell commands or arbitrary server commands.
-
-### Pack X-Ray
-
-Resource-pack inspection for the block under your crosshair (never hidden world data):
-
-- Resolves blockstate variants (including conservative multipart selection), model parent chains and texture variables; child model textures override parent values.
-- Shows winning and overridden pack candidates for blockstate, model and texture resources, with readable pack names (folder resource packs use their `pack.mcmeta` description).
-- Loads bounded texture previews via `NativeImage` + `DynamicTexture` (LRU 24 entries, PNG header dimension check, 512 px max), released on eviction, reload and shutdown.
-- Caches reports and invalidates them on resource reload (`cacheGeneration()`).
-- Labels complex, missing or unsupported resources honestly in Notes; verified with vanilla stone/grass, multipart `oak_fence`, multi-variant `oak_log` and a real custom resource-pack override.
-
-### Performance Lab (opt-in, disabled by default)
-
-- Bounded frame-time and client-tick sampling only while enabled; disabled means no sampling. Screen-open pauses are skipped rather than recorded as huge frames.
-- Current FPS, average FPS, 1% low (p99 frame time) and 5% low (p95 frame time), spike highlighting, JVM memory, and frame-time graph.
-- Manual benchmark sessions with labels, local persistence (`config/control-benchmarks.json`), A/B selection and duration-normalized before/after comparison (spike rate per minute).
-- Safe renderer/hardware info, detected optimization mods and local compatibility caution notes for known risky stacks (for example VulkanMod with Sodium/Iris); no automatic graphics-setting changes.
-- Local, privacy-reviewed diagnostic copy (aggregate timing, environment, optimization mod names and sessions; no player, server, world, chat, token or path data).
-
-### Change Receipt
-
-- Save a local baseline of installed mods, versions, supported Minecraft settings and environment labels (`config/control-baseline.json`).
-- Compare current mods and supported settings; show added, removed, updated mods and changed settings with exact transitions.
-- Preview and copy a sanitized support report that states observed differences without claiming a mod or setting caused a crash.
-- Rejected malformed/empty/oversized/future baseline files are backed up as `control-baseline.json.corrupt`, never rewritten, and shown with a recovery notice until a new baseline is saved.
-- Never installs, deletes or rolls back mods.
-
-### Configuration
-
-- Local config file: `config/control.json` in the Fabric config directory.
-- Config versioning, safe defaults, atomic save where supported, 256 KB size cap.
-- Malformed or newer files are backed up as `control.json.corrupt` and replaced with defaults.
-- Rebindable Control Home and Input Scope hotkeys (keyboard or mouse in Settings/Inspector), accent color (blue/violet/teal/amber/rose), reduced motion, and module flags (Performance Lab off by default).
-- `Fabric API` remains the only additional required runtime dependency; OneConfig, PolyCompose, Kotlin, Polydium, Hotwire and Mod Menu stay optional and guarded.
-
-## Build and run
-
-Windows PowerShell or cmd:
-
-```bat
-gradlew.bat build
-gradlew.bat runClient
-```
-
-Git Bash:
+No public JAR is released yet. Build it locally:
 
 ```bash
+# Git Bash, Linux or macOS
 ./gradlew build
-./gradlew test
-./gradlew runClientGameTest
-./gradlew runClientGameTest -PcontrolCompatMods
-./gradlew runClient
 ```
 
-The Gradle runtime must be a Java 21 JVM. The built mod targets Java 21.
+```bat
+:: Windows cmd or PowerShell
+gradlew.bat build
+```
 
-The alpha JAR is written to `build/libs/control-0.2.1-alpha.jar`. Install only this file in your Minecraft `mods` folder. The build does not produce a `-sources.jar`: earlier `-sources.jar` files contain `fabric.mod.json` and mixin configs without compiled classes, so Fabric Loader treats them as a broken mod and crashes during Mixin `PREPARE`.
+Install **only** `build/libs/control-0.2.1-alpha.jar` in your Minecraft `mods` folder. The build intentionally does not create a sources JAR: a JAR with a mod metadata file and mixin configs but no compiled classes is treated as a broken mod by Fabric Loader. `build/libs` must contain only the production JAR.
 
-`./gradlew test` runs 71 unit tests, including `ProductionJarPackagingTest`, which checks the real remapped production JAR for all declared mixin classes, an expanded version, no `.java` entries and no `-sources.jar` or `-dev.jar` in `build/libs`.
+## Usage
 
-`runClientGameTest` runs the real client in an isolated flat test world (`build/run/clientGameTest`) with 333 automated checks in clean Fabric (46 screenshots). `-PcontrolCompatMods` enables an optional isolated compatibility run with Sodium, Iris, ImmediatelyFast and Mod Menu (345 checks, 48 screenshots). Both write screenshots to `artifacts/phase4/` (local test evidence, not tracked in Git). See `TESTING.md` for isolated production JAR results, including the full OneClient 1.21.11 mod set (408 loaded mods, including Hotwire and OneConfig).
+- `F10` opens Control Home in gameplay (rebindable). `/control` is always available as a client-side fallback command.
+- Existing saved hotkeys are preserved. A custom binding already saved in vanilla `options.txt` takes priority over stale Control configuration.
+- `I` arms Input Scope for 5 seconds when that experimental module is enabled.
+- `Ctrl+K` opens Quick Actions from any Control Home page.
+- In Control Home: type to search, `Tab` switches focus, `Up`/`Down` moves or scrolls, `Enter` activates, `Left`/`Right` switches pages and `Esc` closes or cancels. Mouse click and wheel scrolling are supported.
 
-## Keyboard controls in Control Home
+## Compatibility summary
 
-- Type to search the current page or global Overview search.
-- `Ctrl+K` opens Quick Actions (command palette) from any page.
-- `Tab` switches focus between search and the list.
-- `Up` / `Down` moves the selection or scrolls scrollable pages when search is not focused.
-- `Enter` activates the selected module/action or rebinds a selected keybind.
-- `Left` / `Right` switches sidebar pages when search is not focused.
-- `Esc` closes Control Home (or cancels a rebind / closes the palette).
-- Mouse click, wheel scrolling and sidebar/page buttons are supported.
+Verified in isolated Minecraft instances on 2026-12-15. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) and [docs/TESTING.md](docs/TESTING.md) for versions and exact results.
 
-## Known limitations in 0.2.1-alpha
+| Environment | Status |
+| --- | --- |
+| Clean Fabric 1.21.11 | Verified: 333 automated client checks and 71 unit tests pass. |
+| Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 345 automated client checks pass, including real Mod Menu and Iris config-screen navigation. |
+| Isolated OneClient `v2.0.682` 1.21.11 mod set (408 loaded mods) | Production JAR startup verified with Hotwire, OneConfig, Polydium, Sodium and Iris loaded; no Control mixin errors. Interactive gameplay remains manual. |
+| VulkanMod / Polydium runtime | VulkanMod was not available for runtime testing. Caution notes are research-based only; no compatibility claim is made. |
 
-- Pack X-Ray is resource-pack inspection only. It cannot show final atlas stitching, animated `.mcmeta` frames, shader pack overrides or rendered output. Multipart/complex model selection is conservative and labeled.
-- Performance Lab numbers are local observations only. No optimization, FPS claim or graphics-setting change is performed automatically; real benchmark runs remain manual.
-- Change Receipt compares supported mod metadata and selected Minecraft options only; it does not diagnose crash causes.
-- Launcher and modpack identity are shown as Unknown because Fabric does not expose reliable metadata; Control does not guess an OneClient mod id.
-- Input Scope remains experimental and disabled by default. Only Space/E routes are instrumented; F/Q are action-only.
-- VulkanMod was not available for runtime testing; compatibility notes are research-based cautions, not runtime claims.
-- OneClient compatibility was verified by isolated production startup with the full mod set, not by launching the owner's personal installation.
+Optional integrations are detected only when the other mod is installed and never become required dependencies. OneClient and other launchers or modpacks are shown as **Unknown** because Fabric does not expose reliable launcher metadata; Control does not guess a mod ID.
 
-## Research documents
+## Privacy and safety
 
-- `docs/research/2026-12-15-competitive-landscape.md` — competing mods, Fabric 1.21.11 APIs, optional integrations, renderer/optimizer compatibility.
-- `docs/research/2026-12-15-lens-research.md` — original clean-room smart-glasses HUD design and NoxPhone+ reuse/licensing review (separate project; not implemented in Control).
-- `docs/research/2026-12-15-swift-research.md` — independent optimizer research, established coverage and reproducible experiment protocol (separate project; not implemented in Control).
+Control has no accounts, telemetry, analytics, relay servers, network calls, token access or shell execution. All data stays local. Configuration, baselines and benchmark sessions use validated atomic saves with bounded sizes and `.corrupt` recovery. Pack X-Ray and change reports read local game metadata only; clipboard use happens only when the player presses a copy button.
 
-## Documentation
+Input Scope never records typed characters, chat, passwords or OS-wide input. It traces only while explicitly armed, auto-disarms after 5 seconds and stops immediately in text-entry screens. Read [SECURITY.md](SECURITY.md) for the full model.
 
-- `ARCHITECTURE.md` — code layout and technical contracts
-- `DEVELOPMENT.md` — environment, commands and workflow
-- `TESTING.md` — automated results and remaining manual checks
-- `COMPATIBILITY.md` — verified versions and mod compatibility results
-- `SECURITY.md` — privacy and safety model
-- `PACK_XRAY.md` — Pack X-Ray implementation and limits
-- `PERFORMANCE_LAB.md` — Performance Lab architecture and status
-- `ROADMAP.md`, `BACKLOG.md` — planned work and known gaps
-- `CHANGELOG.md` — milestone history
-- `THIRD_PARTY_NOTICES.md` — dependencies and licenses
-- `AGENTS.md` — instructions for coding agents
-- `HANDOFF.md` — current state for the next session
+## Development and documentation
+
+Start with the [documentation index](docs/README.md):
+
+- [Development guide](docs/DEVELOPMENT.md) — toolchain, commands and workflow
+- [Architecture](docs/ARCHITECTURE.md) — source layout and technical contracts
+- [Testing](docs/TESTING.md) — automated results and checks awaiting a human tester
+- [Compatibility](docs/COMPATIBILITY.md) — verified versions and limits
+- [Pack X-Ray](docs/PACK_XRAY.md) and [Performance Lab](docs/PERFORMANCE_LAB.md) — implementation details and limits
+- [Roadmap](docs/ROADMAP.md) and [Backlog](docs/BACKLOG.md) — future work and known gaps
+- [Research overview](docs/research/README.md) — competitor findings, Lens and Swift summaries, opportunities, architecture and milestones
+- [Changelog](CHANGELOG.md), [security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md)
+
+### Build and checks
+
+```bash
+./gradlew build                  # compile, unit tests and remapped production JAR
+./gradlew runClient              # local development client
+./gradlew runClientGameTest      # isolated 333-check client suite in a flat test world
+./gradlew runClientGameTest -PcontrolCompatMods   # optional 345-check compatibility suite
+```
+
+GitHub Actions runs `./gradlew build --console=plain` on Java 21 and verifies that the single artifact is a production JAR containing the mod metadata, mixin config, license and entry point, with no source files. CI does not upload a release or publish to Modrinth. Client game tests require a display/GPU and are run locally.
+
+## Known limitations
+
+- `0.2.1-alpha` is for owner testing. Human visual/interactive checks in a normal client and OneClient remain open; see [docs/TESTING.md](docs/TESTING.md).
+- Pack X-Ray reports resource-pack candidates only; it does not show atlas stitching, animated `.mcmeta` frames, shader overrides or rendered models. Multipart selection is conservative and labeled.
+- Performance Lab records local observations only. It does not optimize the game, change graphics settings or claim FPS gains without measured benchmarks.
+- Input Scope remains experimental and disabled by default until a human manual pass and product decision.
+- VulkanMod and Polydium compatibility notes are research-based cautions, not runtime guarantees.
+
+## License
+
+Control is licensed under the [MIT License](LICENSE). Copyright (c) 2026 gingewe. The license text is included in the built JAR as `LICENSE_control`.
+
+Dependencies, optional integrations, test-only mods and research references are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No code or assets from NoxPhone+, its upstream or any competing mod were copied.
+
+Minecraft is a trademark of Mojang Studios. Control is not affiliated with Mojang or Microsoft.

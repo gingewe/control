@@ -1,10 +1,21 @@
 name: build
 
-on: [pull_request, push]
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: checkout repository
         uses: actions/checkout@v6
@@ -19,8 +30,40 @@ jobs:
         run: chmod +x ./gradlew
       - name: build and test
         run: ./gradlew build --console=plain
-      - name: capture build artifacts
+      - name: verify production JAR packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t jars < <(find build/libs -maxdepth 1 -type f -name '*.jar' | sort)
+          if [ "${#jars[@]}" -ne 1 ]; then
+            echo "Expected exactly one JAR in build/libs, found ${#jars[@]}:" >&2
+            printf '  %s\n' "${jars[@]}" >&2
+            exit 1
+          fi
+          jar_file="${jars[0]}"
+          case "$jar_file" in
+            *-sources.jar|*-dev.jar)
+              echo "Non-production JAR found in build/libs: $jar_file" >&2
+              exit 1
+              ;;
+          esac
+          jar_listing="$(jar tf "$jar_file")"
+          for entry in fabric.mod.json control.client.mixins.json LICENSE_control com/gingewe/control/client/ControlClient.class; do
+            if ! printf '%s\n' "$jar_listing" | grep -Fxq "$entry"; then
+              echo "Missing required entry '$entry' in $jar_file" >&2
+              exit 1
+            fi
+          done
+          if printf '%s\n' "$jar_listing" | grep -Eq '\.java$'; then
+            echo "Source files found in production JAR: $jar_file" >&2
+            exit 1
+          fi
+          echo "Verified production JAR: $jar_file"
+          sha256sum "$jar_file"
+      - name: capture production JAR
         uses: actions/upload-artifact@v7
         with:
-          name: Artifacts
-          path: build/libs/
+          name: control-production-jar
+          path: build/libs/control-*.jar
+          if-no-files-found: error
+          retention-days: 14

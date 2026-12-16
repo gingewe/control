@@ -68,13 +68,25 @@ Git Bash on Windows:
 
 ## Repository layout
 
-See `ARCHITECTURE.md`. Keep pure logic in `src/main/java` (no Minecraft imports) so it stays unit-testable. Client-only code stays in `src/client/java`. Automated in-game checks live in `src/gametest/java` (test mod `control-test`) and must only run against the isolated test world. Mixins stay in `src/client/java/com/gingewe/control/client/mixin` and must be narrow and non-canceling unless explicitly justified.
+See `ARCHITECTURE.md`. Public documentation is indexed in `docs/README.md`; the root `README.md` is user-facing. Local-only state (`artifacts/`, `build/`, `run/`, `.agents/memory/`) is ignored.
+
+### Continuous integration
+
+`.github/workflows/build.yml` runs on pull requests and pushes with Java 21 (Temurin) on Ubuntu 24.04:
+
+1. Validates the Gradle wrapper and runs `./gradlew build --console=plain` (compile, 71 unit tests including `ProductionJarPackagingTest`, remapped production JAR).
+2. Verifies packaging in `build/libs`: exactly one JAR, not a `-sources.jar` or `-dev.jar`, required entries (`fabric.mod.json`, `control.client.mixins.json`, `LICENSE_control`, `com/gingewe/control/client/ControlClient.class`), no `.java` files, and prints the SHA-256 checksum.
+3. Uploads the single production JAR as the `control-production-jar` workflow artifact with `if-no-files-found: error` and a 14-day retention.
+
+The workflow has read-only `contents` permission and never publishes a release or Modrinth version. Client GameTest suites need a display/GPU and are not run in GitHub Actions; run them locally in isolated instances as described above.
+
+Keep pure logic in `src/main/java` (no Minecraft imports) so it stays unit-testable. Client-only code stays in `src/client/java`. Automated in-game checks live in `src/gametest/java` (test mod `control-test`) and must only run against the isolated test world. Mixins stay in `src/client/java/com/gingewe/control/client/mixin` and must be narrow and non-canceling unless explicitly justified.
 
 ## Workflow
 
 - Work on branch `dev`. Authorized remote: `https://github.com/gingewe/control.git` (push `dev` only; never publish or merge to `main` without approval, never force-push). Repository-local identity is `gingewe <298371868+gingewe@users.noreply.github.com>`; do not change global Git settings or GitHub privacy settings.
 - Keep local agent memory and caches out of Git: `.agents/memory/`, `.serena/`, `.cloud-attachments/`, `.freebuff/` and `run/` are ignored. `artifacts/` holds local review screenshots/logs for the owner on disk only (excluded via `.git/info/exclude`); do not commit local-path logs.
-- After meaningful work: run `./gradlew build`, `./gradlew runClientGameTest` (and `-PcontrolCompatMods` when compatibility, config, hotkeys, mixins or UI behavior changed), update `.agents/memory/MEMORY.md` (local), `HANDOFF.md`, and the relevant docs. Never report unperformed checks as passed.
+- After meaningful work: run `./gradlew build`, `./gradlew runClientGameTest` (and `-PcontrolCompatMods` when compatibility, config, hotkeys, mixins or UI behavior changed), update `.agents/memory/MEMORY.md` (local), `docs/HANDOFF.md`, and the relevant docs. Never report unperformed checks as passed.
 - Do not commit generated JARs; they live in `build/libs/`.
 
 ## Milestone log

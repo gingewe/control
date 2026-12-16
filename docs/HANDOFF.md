@@ -1,10 +1,18 @@
 # Handoff — Control
 
-Updated: 2026-12-15 by Freebuff (0.2.1-alpha audit/research milestone)
+Updated: 2026-12-16 by Freebuff (repository documentation cleanup)
+
+## Current checkpoint after documentation cleanup
+
+- Control `0.2.1-alpha` code and JAR are unchanged and preserved for owner testing (latest feature/test commit `dce20b5` on `dev`).
+- Development docs moved from the repository root into `docs/`; added `docs/README.md` index and `docs/research/README.md` research summary. Root now holds the user-facing `README.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md` and agent rules `AGENTS.md`.
+- `.github/workflows/build.yml` now has read-only permissions, timeout/concurrency, an explicit production JAR packaging verification step and a named single-JAR artifact upload. Packaging check verified locally against the existing 0.2.1 JAR; successful 0.2.1 tests were not rerun for a docs-only change.
+- Licensing reviewed: MIT for original Control code/assets, `LICENSE_control` packaged in the JAR, no third-party code/assets bundled, OneConfig/OneClient/Hotwire/PowerToys inspiration-only, no NoxPhone+ reuse.
+- Remaining work is owner manual testing listed in `TESTING.md`; do not add a major feature before that feedback.
 
 ## Objective
 
-Deliver Control `0.2.1-alpha` from checkpoint `4b0ac3e` on `dev` for Minecraft 1.21.11 (Fabric, Java 21): research competitors/APIs/renderers, audit and fix correctness/performance/security/UI issues, verify isolated automated tests and production startup, write separate Lens/Swift research docs, update docs/memory/handoff, scan for secrets and push normally to `dev`. No public release; owner's personal OneClient/Minecraft untouched.
+Deliver Control `0.2.1-alpha` from checkpoint `4b0ac3e` on `dev` for Minecraft 1.21.11 (Fabric, Java 21): research competitors/APIs/renderers, audit and fix correctness/performance/security/UI issues, verify isolated automated tests and production startup, write separate Lens/Swift research docs, update docs/memory/handoff, scan for secrets and push normally to `dev`. Subsequent documentation cleanup organizes public docs under `docs/` and verifies CI packaging without changing the mod. No public release; owner's personal OneClient/Minecraft untouched.
 
 ## Completed work (0.2.1-alpha)
 

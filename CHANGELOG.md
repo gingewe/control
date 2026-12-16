@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — repository documentation cleanup (2026-12-16)
+
+No mod code or behavior changed. Control `0.2.1-alpha` remains the current build for owner testing.
+
+- Reorganized public repository documentation: development, architecture, testing, compatibility, feature and planning docs moved from the root into `docs/` with a documentation index (`docs/README.md`); added a user-facing root `README.md` with build, use, compatibility, privacy, independence and license sections.
+- Added `docs/research/README.md` summarizing competitor, Lens and Swift research, strongest opportunities, recommended architecture, reusable licensed components and practical milestones.
+- Strengthened `.github/workflows/build.yml`: read-only permissions, concurrency/timeout, CI packaging verification (exactly one JAR in `build/libs`, no `-sources`/`-dev` JAR, required `fabric.mod.json`, mixin config, license and client entrypoint present, no `.java` entries, SHA-256 printed) and explicit artifact `control-production-jar` with `if-no-files-found: error`.
+- Reviewed licensing and notices: Control remains MIT with `LICENSE_control` packaged in the JAR; documented that OneConfig, OneClient, Hotwire and PowerToys are inspiration/compatibility targets only, and that no NoxPhone+ or optimizer code/assets were copied.
+
 ## 0.2.1-alpha — Research, correctness fixes and verification (2026-12-15)
 
 ### Added

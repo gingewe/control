@@ -2,6 +2,10 @@
 
 A successful build is not proof that a feature works in game. Results below separate what actually ran from what is still manual.
 
+## Repository documentation cleanup (2026-12-16)
+
+No mod code, mixins, resources or game-test assertions changed after these results. The documentation/CI cleanup commit moved development docs under `docs/`, added the README and research overview, and updated `.github/workflows/build.yml`. CI packaging checks were verified locally against the existing `build/libs/control-0.2.1-alpha.jar` (single JAR, required metadata/mixin/license/entrypoint entries, no `.java` entries, SHA-256 printed). GitHub Actions will run the same build and packaging verification on the pushed `dev` commit; successful 0.2.1 unit/game-test runs were not repeated for a documentation-only change.
+
 ## Automated checks (run 2026-12-15)
 
 Commands (Git Bash, Windows 11):
