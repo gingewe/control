@@ -25,7 +25,7 @@ Candidate build for owner testing from `0.3.1-alpha` (commit `2d539b0`). The ver
 - Clean Fabric Client GameTest: **377 checks passed**, exit 0, **50 screenshots** in local `artifacts/phase4/screenshots/`; reviewed `12d-home-receipt-health.png` (health card, summary and issue lines visible after partial scroll).
 - Compatibility Client GameTest (Sodium `0.8.15+mc1.21.11`, Iris `1.10.8+mc1.21.11`, ImmediatelyFast `1.14.4+1.21.11`, Mod Menu `17.0.1`): **389 checks passed**, exit 0, **52 screenshots** in local `artifacts/phase4/compat-screenshots/`.
 - Isolated production startup with `control-0.3.2-alpha.jar`: clean Fabric API 49 mods `STARTUP_OK`; VulkanMod `0.6.8+1.21.11` 63 mods `STARTUP_OK`; full OneClient `v2.0.682` set 408 mods `STARTUP_OK`; no Control mixin errors. Interactive VulkanMod UI remains unverified.
-- GitHub Actions `build` workflow on `2d539b0` (`dev`): run `49804001006`, success. Dependabot PRs #1–#4 remain open for owner decision; Dependabot alerts are disabled for the repository (owner must enable in GitHub settings). The Dependabot Gradle update job failed with a generic annotation after opening PRs #2–#4; the exact failing dependency is not visible in the available logs.
+- GitHub Actions `build` workflow on `2d539b0` (`dev`): run `49804001006`, success; run `49927636156` for `3b81f9a` (`dev`), success. Dependabot PRs #1–#4 remain open for owner decision; Dependabot alerts are disabled for the repository (owner must enable in GitHub settings). The Dependabot Gradle update job failed with a generic annotation after opening PRs #2–#4; the exact failing dependency is not visible in the available logs.
 
 ### Not yet verified
 

@@ -28,7 +28,7 @@ Updated: 2026-12-16 by Freebuff (`0.3.2-alpha` candidate from `0.3.1-alpha`, com
 
 ### CI, dependencies and repository hygiene
 
-- Verified GitHub Actions `build` workflow on `2d539b0` (`dev`): run `49804001006`, job `153443189227`, conclusion **success**.
+- Verified GitHub Actions `build` workflow on `2d539b0` (`dev`): run `49804001006`, job `153443189227`, conclusion **success**; and on `3b81f9a` (`dev`): run `49927636156`, conclusion **success**.
 - Open Dependabot PRs (owner decision, left open): #1 actions group (checkout 6.1.0→7.0.1, setup-java 5.7.0→6.3.0), #2 Reflect 1.6.2→1.6.4, #3 gson 2.13.2→2.15.0, #4 gradle-wrapper 9.8.2→9.9.4; all `MERGEABLE`; PR #4 build runs succeeded. Do not bump Gson to 2.15.0: 2.13.2 matches Minecraft 1.21.11. Do not download Gradle 9.9.4 locally without need.
 - Dependabot `github_actions` update run `49804017735` succeeded; `gradle` update run `49804018669` failed with a generic annotation after opening PRs #2–#4; the exact failing dependency is not visible in available logs.
 - `GITHUB_LIST_REPOSITORY_DEPENDABOT_ALERTS` returned 403: **Dependabot alerts are disabled for this repository**. Owner must enable them in GitHub repository settings; CI cannot.
