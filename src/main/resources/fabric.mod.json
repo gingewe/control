@@ -12,6 +12,7 @@
 		"sources": "https://github.com/gingewe/control"
 	},
 	"license": "MIT",
+	"icon": "assets/control/icon.png",
 	"environment": "client",
 	"entrypoints": {
 		"client": [

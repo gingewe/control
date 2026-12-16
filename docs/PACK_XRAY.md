@@ -1,8 +1,10 @@
 # Pack X-Ray — implementation and limits
 
-Status: implemented and verified in `0.3.0-alpha`. Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
+Status: implemented and verified in `0.3.1-alpha` (0.3.0 preview fix retained). Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
 
 `0.3.0-alpha` fix: the preview was rendered as a solid color because `GuiGraphics.blit` takes `(u0, u1, v0, v1)` on 1.21.11, and the old call passed `0, 0, 1, 1` (zero-width U range). `UiDraw.preview` now passes `(0.0F, 1.0F, 0.0F, 1.0F)`; the fix is verified by rendered screenshot pixel checks, not only texture registration.
+
+`0.3.1-alpha` hardening: `PackXrayTextureCache` requires a valid PNG signature/IHDR before decode (`Texture preview requires a PNG file.`) and caches only successful previews, so malformed non-PNG files cannot allocate before rejection and failed previews cannot evict usable ones.
 
 ## Verified Minecraft 1.21.11 APIs
 
@@ -34,7 +36,7 @@ Client:
 - `PackXrayService.targetBlock(client)` reads the current `BlockHitResult` and returns the block id under the crosshair (null when nothing is targeted).
 - `PackXrayService.inspectBlock(client, blockId)` reads the blockstate JSON, resolves models through `ModelResolver` using the client `ResourceManager`, builds candidates for blockstate/model/texture stacks with pack id/name, winning flag and stack index, and caches reports keyed to the current resource manager (max 64). `clearCache()` increments `cacheGeneration()`.
 - `BlockReport` fields: blockId, registered, modelPath, modelCandidates, textureCandidates, supported, blockstatePath, variantKey, blockstateCandidates, modelChain, textureRoles, notes.
-- `PackXrayTextureCache` loads PNG bytes from the candidate stack resource with limits (4 MB file / 512 px display max), validates PNG dimensions from IHDR before decoding, registers a `DynamicTexture`, keeps a bounded 24-entry access-order LRU cache, and releases textures on eviction, clear and resource reload/shutdown. Failed decode/registration closes its own image/texture; registered textures are released only through cache removal.
+- `PackXrayTextureCache` loads bytes from the candidate stack resource with limits (4 MB file / 512 px display max), requires a valid PNG signature/IHDR before decoding, registers a `DynamicTexture`, caches only successful previews in a bounded 24-entry access-order LRU, and releases textures on eviction, clear and resource reload/shutdown. Failed decode/registration closes its own image/texture and is not cached; registered textures are released only through cache removal.
 - Control Home → Pack X-Ray page (graphite redesign in 0.3.0): toolbar with target + `Inspect target` primary button, summary/status, reload notice, Notes card (reserved space for the "more lines" row), Model and resource packs card (dynamic height, block, blockstate variant, blockstate pack candidates, model path, model pack candidates, model chain), Textures and preview card (texture tabs by role, larger preview box drawn via `UiDraw.preview`, selected texture/pack/PNG size, candidate list with WIN/OVERRIDDEN labels and selected marker). The page records the rendered preview bounds (`xrayPreviewBoxX/Y/W/H`) for pixel verification. Derived wrapped note/chain lines are cached per report/width and reset on inspect. Page scrolls; all inspection is on demand (no render/tick hot path). When the module is disabled, the page shows a direct `Enable Pack X-Ray` control; when resources reload, cached report/preview are cleared and the user is prompted to inspect again.
 
 ## Verified behavior
@@ -50,6 +52,7 @@ Client:
   - **Rendered pixel regression (0.3.0)**: after scrolling to the preview card, the test captures `05c-home-pack-xray-override-details.png`, maps the recorded preview bounds from GUI coordinates to screenshot pixels, samples the four quadrant centers and asserts red, green, blue and yellow pixel values plus four distinct quantized colors. This verifies actual multi-colored rendered output, not just successful texture registration.
   - After removing the pack and reloading, vanilla wins again and the override texture is no longer a winning texture.
 - Resource reload in GameTest increments `PackXrayService.cacheGeneration()` and keeps the client stable.
+- 0.3.1 PNG precheck/no-error-cache change is covered by the existing four-color PNG override GameTest (preview still renders); a dedicated non-PNG fixture GameTest is a follow-up.
 - Screenshots reviewed: `05b-home-pack-xray-target`, `05c-home-pack-xray-override-details`.
 
 ## Limitations
@@ -58,7 +61,7 @@ Client:
 - Does not show final atlas stitching, animated `.mcmeta` frames, shader pack overrides (Iris), GPU model rendering, or the rendered output after mods. It reports resource candidates only.
 - Multipart/weighted blockstates show one representative part/model with notes instead of rendering or enumerating all combinations.
 - Pack overlays and pack filters are handled inside vanilla resource loading for returned stacks; Control labels pack ids and folder descriptions from `PackRepository`.
-- Previews are limited to 4 MB / 512 px; unreadable/oversized textures show an explanatory error instead of a preview.
+- Previews are limited to 4 MB / 512 px; non-PNG, unreadable or oversized textures show an explanatory error instead of a preview, and failed previews are not cached.
 
 ## Recommended next steps
 

@@ -1,6 +1,6 @@
 # Compatibility
 
-## Verified build environment (2026-12-16, 0.3.0-alpha)
+## Verified build environment (2026-12-16, 0.3.1-alpha)
 
 | Component | Version | Status |
 | --- | --- | --- |
@@ -31,55 +31,63 @@ Everything else uses documented Fabric APIs: `KeyBindingHelper`, `ClientTickEven
 
 No rendering pipeline, model, shader, chunk or entity code is modified; `GameRenderer` is only observed at HEAD for frame timing. The UI uses simple `GuiGraphics` fills, scissors and text plus `NativeImage`/`DynamicTexture` previews registered through the vanilla `TextureManager`; no framebuffer passes, blur effects or continuous idle animations are added.
 
-## Compatibility test results (2026-12-16, 0.3.0-alpha)
+## Compatibility test results (2026-12-16, 0.3.1-alpha)
 
 Method: isolated Fabric Client GameTest instance (`./gradlew runClientGameTest -PcontrolCompatMods`, run directory `build/run/clientGameTest`, never the personal client). Screenshots are in local `artifacts/phase4/compat-screenshots/`.
 
 | Component | Version tested | Result |
 | --- | --- | --- |
-| Clean Fabric 1.21.11 | Control only (plus its Fabric API dependency) | **368 checks passed**; 49 screenshots in `artifacts/phase4/screenshots/` |
+| Clean Fabric 1.21.11 | Control only (plus its Fabric API dependency) | **368 checks passed**; 49 screenshots in `artifacts/phase4/screenshots/`; 76 unit tests pass |
 | Sodium | `0.8.15+mc1.21.11` (release) | **380 checks passed** together with the mods below; rendering, resource reload, screenshots, Pack X-Ray override four-color rendered preview pixels, Performance Lab full-session stats and keybind list work; no conflict |
 | Iris | `1.10.8+mc1.21.11` (release) | Loaded with Sodium; resource reload/UI work; real Iris config screen `net.irisshaders.iris.gui.screen.ShaderPackScreen` opened through Control Quick Actions → `Open config: Iris` and closed with Esc back to Control Home; no default confirmed keybind overlaps |
 | ImmediatelyFast | `1.14.4+1.21.11` (release) | Loaded with Iris compatibility initialized; 380 checks passed. Needs Reflect library on the dev classpath (see note below) |
 | Mod Menu | `17.0.1` (release) + Text Placeholder API `2.8.2+1.21.10` | Detected; bridge `available()` true; configurable mods list includes `iris`; real `com.terraformersmc.modmenu.gui.ModsScreen` opened through Quick Actions and closed with Esc back to Control Home; unknown id and missing config path rejected with feedback |
-| Hotwire | `0.9.8.1-beta.2+mc1.21.1-1.21.11` | Dev classpath limitation: nested `hotwire-core.jar` language adapter `hotwire_part` (`dev.moon.hotwire.fabric.EarlyPart`) is not exposed on the Loom dev classpath and the nested jar is intermediary-mapped, so it is not in the Gradle compat run. Loaded in isolated full OneClient production launch with `control-0.3.0-alpha.jar`; logged `H or /hotwire opens it`, startup reached `Sound engine started`, no Control mixin errors. Synthetic GameTest checks confirm Control `H` vs Hotwire `H` is a confirmed conflict and Control `F10` vs Hotwire `H` is clean; owner's reported H conflict addressed by F10 default + `/control` fallback; in-game rebind interaction remains manual |
-| OneConfig | `1.12.0` | Loaded in the isolated full OneClient production launch with `control-0.3.0-alpha.jar`; startup reached `Sound engine started`, no Control mixin errors. Optional integration remains guarded; no hard dependency |
-| Polydium | `1.4.43` | Loaded in the isolated full OneClient production launch with `control-0.3.0-alpha.jar`; startup reached `Sound engine started`. Research notes: Polydium/VulkanMod coexistence unverified, no Polydium+Iris claim; interactive owner Vulkan/Polydium check remains manual |
-| OneClient `v2.0.682` 1.21.11 mod set | 147 Modrinth mods (408 loaded mods incl. nested Fabric API modules) | **Production JAR startup verified**: `control-0.3.0-alpha.jar` loaded with Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, OneConfig `1.12.0`, Hotwire `0.9.8.1-beta.2`, fabric-language-kotlin `1.14.4` and the rest of the mod set; AsyncLogger configured, reached `Sound engine started`; no Control mixin errors. Personal installation untouched; interactive gameplay remains unverified |
-| VulkanMod | Not available | Not runtime-tested; no compatibility claim made. The isolated 1.21.11 production mod set has no VulkanMod jar; owner testing in OneClient with Vulkan is the remaining manual check. Research: Sodium lists VulkanMod incompatible; Iris FAQ says Vulkan mods are incompatible/crash; mods calling OpenGL directly (including some UI helpers) may break. Control's `EnvironmentCompatibility` adds a caution note when VulkanMod is detected alongside known-conflicting mods |
+| Hotwire | `0.9.8.1-beta.2+mc1.21.1-1.21.11` | Dev classpath limitation: nested `hotwire-core.jar` language adapter `hotwire_part` (`dev.moon.hotwire.fabric.EarlyPart`) is not exposed on the Loom dev classpath and the nested jar is intermediary-mapped, so it is not in the Gradle compat run. Loaded in isolated full OneClient production launch with `control-0.3.1-alpha.jar`; logged `H or /hotwire opens it`, startup reached `Sound engine started`, no Control mixin errors. Synthetic GameTest checks confirm Control `H` vs Hotwire `H` is a confirmed conflict and Control `F10` vs Hotwire `H` is clean; in-game rebind interaction remains manual |
+| OneConfig | `1.12.0` | Loaded in the isolated full OneClient production launch with `control-0.3.1-alpha.jar`; startup reached `Sound engine started`, no Control mixin errors. In the isolated VulkanMod + Polydium run, OneConfig downloaded sound assets from GitHub at startup (third-party behavior; Control adds no networking). Optional integration remains guarded; no hard dependency |
+| Polydium | `1.4.43` | Loaded in the isolated full OneClient production launch with `control-0.3.1-alpha.jar`; startup reached `Sound engine started`. **Polydium declares a conflict with any version of VulkanMod**; isolated VulkanMod + Polydium startup failed (see VulkanMod row). No Polydium+Iris claim; interactive owner check remains manual |
+| OneClient `v2.0.682` 1.21.11 mod set | 147 Modrinth mods (408 loaded mods incl. nested Fabric API modules) | **Production JAR startup verified**: `control-0.3.1-alpha.jar` loaded with Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, OneConfig `1.12.0`, Hotwire `0.9.8.1-beta.2`, fabric-language-kotlin `1.14.4` and the rest of the mod set; AsyncLogger configured, reached `Sound engine started`; no Control mixin errors. Personal installation untouched; interactive gameplay remains unverified |
+| VulkanMod | `0.6.8+1.21.11` (SHA-512 verified from Modrinth) | **Isolated production startup verified** with Fabric API + Control: 63 loaded mods including `control 0.3.1-alpha` and `vulkanmod 0.6.8+1.21.11`, reached `Sound engine started`, no Control mixin errors. **Interactive VulkanMod UI/gameplay rendering is not verified.** Research: Sodium/Iris are documented incompatible with VulkanMod; mods calling OpenGL directly may break. Control's `EnvironmentCompatibility` reports verified startup and unverified interactive UI |
+| VulkanMod + Polydium | VulkanMod `0.6.8+1.21.11` + Polydium `1.4.43` (+ OneConfig `1.12.0`, fabric-language-kotlin `1.14.4`, Polycompose `3.2.1`, AsyncLogger `2.2.3`) | **FAILED**: Fabric Loader warned that Polydium conflicts with any version of VulkanMod; startup crashed inside VulkanMod `Device.getUnsupportedExtensions` with `OutOfMemoryError: Out of stack space` (173 loaded mods). Not a Control mixin failure. Do not combine VulkanMod + Polydium; `EnvironmentCompatibility` reports the conflict/failure |
 
-Additional runtime modifications observed in the compatibility run: Iris update check skipped (no update index), Mod Menu update checker ran, ImmediatelyFast detected Iris and enabled compatibility, Sodium applied NVIDIA driver workarounds (environment-specific, no Control involvement). No Control mixin errors or Control exceptions were logged in clean, compat or production runs.
+Additional runtime modifications observed in compatibility/production runs: Iris update check skipped (no update index), Mod Menu update checker ran, ImmediatelyFast detected Iris and enabled compatibility, Sodium applied NVIDIA driver workarounds (environment-specific, no Control involvement). In the full OneClient set, StackDeobfuscator fetched yarn mappings; in the VulkanMod + Polydium run, OneConfig downloaded sound assets. These are third-party mod behaviors; Control itself adds no networking. No Control mixin errors or Control exceptions were logged in clean, compat or production runs.
 
-Dev-run notes: ImmediatelyFast nests `net.lenni0451:Reflect:1.6.2` as a jar-in-jar; the Fabric dev classpath did not expose it, so the optional Gradle compat configuration adds `runtimeOnly "net.lenni0451:Reflect:1.6.2"`. Hotwire is intentionally not in that configuration (see table). Control does not bundle, compile against or require Reflect, Sodium, Iris, ImmediatelyFast, Mod Menu, Hotwire, OneConfig, Polydium or Kotlin.
+Dev-run notes: ImmediatelyFast nests `net.lenni0451:Reflect:1.6.2` as a jar-in-jar; the Fabric dev classpath did not expose it, so the optional Gradle compat configuration adds `runtimeOnly \"net.lenni0451:Reflect:1.6.2\"`. Hotwire is intentionally not in that configuration (see table). Control does not bundle, compile against or require Reflect, Sodium, Iris, ImmediatelyFast, Mod Menu, Hotwire, OneConfig, Polydium, Kotlin, Polycompose, AsyncLogger or VulkanMod.
 
-## Research findings relevant to compatibility (2026-12-15)
+## Research findings relevant to compatibility (2026-12-15 and 2026-12-16)
 
 - Fabric API 1.21.11 has no public contextual-conflict API comparable to 26.4's `KeyMappingContext`; Inspector's confirmed/potential/context labels are honest heuristics.
 - Vanilla hidden mod packs appear as "Fabric Mods"; Pack X-Ray identifies the winning provider and shadowed candidates from the resource stack.
 - Sodium + Iris versions must be paired; Control shows compatibility notes when both are loaded (without claiming to test every pairing).
 - VulkanMod + Sodium/Iris are documented incompatible upstream; Control never changes renderer or graphics settings and only adds caution notes.
+- Polydium `1.4.43` declares a conflict with any version of VulkanMod; isolated startup with both failed in VulkanMod device enumeration. Treat the pair as unsupported.
+- VulkanMod `0.6.8+1.21.11` is the current 1.21.11 release at research time; it replaces the renderer and may conflict with mods making direct OpenGL calls or renderer mixins. Control uses standard `GuiGraphics`/`Screen` APIs and narrow non-rendering mixins, but interactive VulkanMod UI rendering is still unverified.
 - ImmediatelyFast + VulkanMod compatibility is version-dependent upstream; VulkanMod wiki is dated 2024 and needs fresh runtime testing.
-- Popular clients (Lunar, Dawn/Feather, custom launchers) have no authoritative arbitrary-mod compatibility list; Control makes no claim. See `docs/research/2026-12-15-competitive-landscape.md`.
+- Popular clients (Lunar, Dawn/Feather, custom launchers) have no authoritative arbitrary-mod compatibility list; Control makes no claim. See `docs/research/2026-12-15-competitive-landscape.md` and `docs/research/2026-12-16-competitive-and-vulkan.md`.
 
-## Production JAR startup verification (2026-12-16, 0.3.0-alpha)
+## Production JAR startup verification (2026-12-16, 0.3.1-alpha)
 
-- `control-0.3.0-alpha.jar` reached `Sound engine started` with 49 loaded mods in clean Fabric API setup and with 408 loaded mods in the full OneClient `v2.0.682` 1.21.11 mod set (including `control 0.3.0-alpha`, Hotwire `0.9.8.1-beta.2`, OneConfig `1.12.0`, Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, fabric-language-kotlin `1.14.4`). Hotwire logged `H or /hotwire opens it`; AsyncLogger configured. No `InvalidMixinException`, `Mixin prepare for mod control failed`, `FAILED during PREPARE` or `MixinApplyError` for Control occurred. The full set includes Polydium but no VulkanMod jar; this verifies startup only, not interactive Vulkan rendering.
-- Packaging guard remains: `withSourcesJar()` is disabled and `ProductionJarPackagingTest` (4 unit tests) verifies the production JAR contains all declared mixin classes (including `GameRendererMixin`), expanded version/client entrypoint, no `.java` entries, and `build/libs` contains no `-sources.jar` or `-dev.jar`. `build/libs` contains only `control-0.3.0-alpha.jar` locally.
-- Historical 0.1.1-alpha root cause: the reported OneClient startup crash was caused by installing `control-0.1.0-alpha-sources.jar` (no compiled classes). That crash was reproduced in isolated launches and fixed by disabling sources JAR output. `control-0.1.1-alpha.jar`, `control-0.2.0-alpha.jar`, `control-0.2.1-alpha.jar` and `control-0.3.0-alpha.jar` all start normally in the same isolated production environment.
-- Local logs (not tracked; contain local paths) are in `artifacts/phase4/prod-clean.log` and `artifacts/phase4/prod-oneclient-full.log`; 0.2.0/0.2.1 evidence archived locally in `artifacts/phase4-0.2.0/` and `artifacts/phase4-0.2.1/`.
+- `control-0.3.1-alpha.jar` reached `Sound engine started` with:
+  - 49 loaded mods in clean Fabric API setup;
+  - 63 loaded mods with VulkanMod `0.6.8+1.21.11` + Fabric API;
+  - 408 loaded mods in the full OneClient `v2.0.682` 1.21.11 mod set (including `control 0.3.1-alpha`, Hotwire `0.9.8.1-beta.2`, OneConfig `1.12.0`, Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`, fabric-language-kotlin `1.14.4`). Hotwire logged `H or /hotwire opens it`; AsyncLogger configured.
+- VulkanMod + Polydium failed as described above; no Control mixin error occurred. OneConfig downloaded sound assets from GitHub during that run.
+- No `InvalidMixinException`, `Mixin prepare for mod control failed`, `FAILED during PREPARE` or `MixinApplyError` for Control occurred in any run.
+- Packaging guard: `withSourcesJar()` is disabled and `ProductionJarPackagingTest` (4 unit tests) verifies the production JAR contains all declared mixin classes (including `GameRendererMixin`), expanded version/client entrypoint, icon entry `assets/control/icon.png`, no `.java` entries, and exactly one JAR in `build/libs` (no `-sources.jar`/`-dev.jar`). `build/libs` contains only `control-0.3.1-alpha.jar` locally.
+- Preserved 0.3.0 JAR: `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` (SHA-256 `575391b10bd22e50d0d41f3e78b0c5b5b2f2513fc2689a9bf7f47d3cd2c0d476`). Historical 0.1.1-alpha root cause: the reported OneClient startup crash was caused by installing `control-0.1.0-alpha-sources.jar` (no compiled classes); fixed by disabling sources JAR output.
+- Local logs (not tracked; contain local paths) are under `artifacts/phase5/` (`prod-031-clean.out`, `prod-031-vulkan.out`, `prod-031-vulkan-polydium.out`, `prod-031-oneclient-full.out`, `vulkan-030.out`).
 
 ## Optional integrations
 
 | Mod | Detection | Integration | Status |
 | --- | --- | --- | --- |
-| Mod Menu (`modmenu`) | `FabricLoader.isModLoaded("modmenu")` | Reflective calls to documented public API: `ModMenuApi.createModsScreen(Screen)`, `ModMenu.hasConfigScreen(String)`, `ModMenu.getConfigScreen(String, Screen)` | Implemented and runtime-tested against Mod Menu 17.0.1; real Mods/Iris screen opening and Esc return verified in compat GameTest |
+| Mod Menu (`modmenu`) | `FabricLoader.isModLoaded(\"modmenu\")` | Reflective calls to documented public API: `ModMenuApi.createModsScreen(Screen)`, `ModMenu.hasConfigScreen(String)`, `ModMenu.getConfigScreen(String, Screen)` | Implemented and runtime-tested against Mod Menu 17.0.1; real Mods/Iris screen opening and Esc return verified in compat GameTest |
 | Sodium | Component detection in About/Overview and optimization mod list | None needed | Runtime-tested in isolated compat instance |
 | Iris | Component detection in About/Overview; Mod Menu config screen | None beyond Mod Menu public API | Runtime-tested in isolated compat instance; real config screen navigation verified |
 | ImmediatelyFast | Component detection in About/Overview and optimization mod list | None needed | Runtime-tested in isolated compat instance |
 | Hotwire | Component detection in About; optional Hotwire entry in optional components list | None needed; Control does not assume its keybinds; default F10 + `/control` fallback avoids the reported H conflict | Loaded and startup-verified in isolated full OneClient set; synthetic conflict checks; in-game interaction manual |
-| OneConfig | Component detection in About | None needed | Loaded and startup-verified in isolated full OneClient set |
-| Polydium | Component detection in About | None needed | Loaded and startup-verified in isolated full OneClient set |
-| VulkanMod | Component detection in About; compatibility caution notes | None needed; no graphics changes | Not runtime-tested; research-based notes only |
+| OneConfig | Component detection in About | None needed | Loaded and startup-verified in isolated full OneClient set; downloads sound assets at startup (third-party behavior) |
+| Polydium | Component detection in About | None needed | Loaded and startup-verified in isolated full OneClient set; declares conflict with VulkanMod |
+| VulkanMod | Component detection in About; compatibility caution notes | None needed; no graphics changes | Startup verified in isolation with `0.6.8+1.21.11`; interactive UI rendering unverified; Polydium conflict noted |
 | OneClient | Launcher/modpack shown as Unknown (Fabric does not expose reliable metadata); **no assumed `oneclient` mod id** | None | Full modpack startup verified in isolated production launch; About no longer claims OneClient is missing or installed |
 
 Optional mods are never required. About lists each optional component separately with detected version or "not detected (optional)"; Fabric API is shown as the required dependency. Launcher and modpack identity display Unknown because Fabric does not expose them reliably; Control does not guess modpack identity from mod list contents.
@@ -92,5 +100,5 @@ Optional mods are never required. About lists each optional component separately
 
 - Automated compatibility coverage is a real in-game client run but not a full renderer benchmark; no FPS or shader-pack performance claims are made.
 - GUI scale changes and resource reload are covered automatically in the isolated test; interactive resizing, external voice overlays and mouse interaction remain manual follow-ups (see `TESTING.md`).
-- VulkanMod was not available for testing; no runtime compatibility claim is made.
+- VulkanMod startup is verified in isolation, but interactive VulkanMod UI/gameplay rendering is not. VulkanMod + Polydium is not supported (Polydium declares conflict; isolated startup failed).
 - Owner personal OneClient installation was not launched; production startup was tested in an isolated instance with the full mod set.

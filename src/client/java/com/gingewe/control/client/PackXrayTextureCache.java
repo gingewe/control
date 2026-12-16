@@ -46,7 +46,11 @@ public final class PackXrayTextureCache {
 			return cached;
 		}
 		Preview loaded = load(client, candidate, key);
-		put(client, key, loaded);
+		if (loaded.ok()) {
+			// Do not cache failures: they would evict usable previews and hide a
+			// later fix until the next resource reload.
+			put(client, key, loaded);
+		}
 		return loaded;
 	}
 
@@ -70,8 +74,11 @@ public final class PackXrayTextureCache {
 			// Check PNG dimensions from the header before decoding so a small compressed
 			// file cannot allocate a huge NativeImage first.
 			long[] headerSize = pngDimensions(bytes);
-			if (headerSize != null && (headerSize[0] <= 0 || headerSize[1] <= 0
-					|| headerSize[0] > MAX_PREVIEW_DIMENSION || headerSize[1] > MAX_PREVIEW_DIMENSION)) {
+			if (headerSize == null) {
+				return error("Texture preview requires a PNG file.");
+			}
+			if (headerSize[0] <= 0 || headerSize[1] <= 0
+					|| headerSize[0] > MAX_PREVIEW_DIMENSION || headerSize[1] > MAX_PREVIEW_DIMENSION) {
 				return error("Texture is too large for preview (" + headerSize[0] + "x" + headerSize[1] + ").");
 			}
 			image = NativeImage.read(new ByteArrayInputStream(bytes));

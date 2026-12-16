@@ -140,6 +140,18 @@ class ConfigStoreTest {
 	}
 
 	@Test
+	void veryLargeConfigSkipsUnboundedBackupCopy() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{\"configVersion\":1}" + " ".repeat(1024 * 1024 + 64), StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertTrue(result.recovered());
+		assertNotNull(result.message());
+		assertTrue(result.message().contains("Backup skipped"));
+		assertEquals("key.keyboard.f10", result.config().controlHotkey);
+		assertFalse(Files.exists(tempDir.resolve("control.json.corrupt")), "a multi-megabyte config must not be copied as backup");
+	}
+
+	@Test
 	void legacyConfigKeepsSavedBindingAndGetsNewDefaults() throws Exception {
 		Path file = tempDir.resolve("control.json");
 		Files.writeString(file, "{\"configVersion\": 1, \"controlHotkey\": \"key.keyboard.h\", \"inputScopeHotkey\": \"key.keyboard.i\"}", StandardCharsets.UTF_8);

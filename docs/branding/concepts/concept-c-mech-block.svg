@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512" role="img" aria-label="Control logo concept">
+  <rect x="3" y="3" width="26" height="26" rx="4.2" fill="#0D0E10"/>
+  <rect x="4.2" y="4.2" width="23.6" height="23.6" rx="3.2" fill="#232832"/>
+  <rect x="6" y="5.6" width="20" height="4" rx="1.6" fill="#B9C8FF"/>
+  <rect x="6" y="24.6" width="20" height="1.8" rx="0.9" fill="#343B4A"/>
+  <rect x="5.2" y="14.0" width="3.2" height="1.4" fill="#70747E"/>
+  <rect x="23.6" y="14.0" width="3.2" height="1.4" fill="#70747E"/>
+  <rect x="5.2" y="17.0" width="3.2" height="1.4" fill="#70747E"/>
+  <rect x="23.6" y="17.0" width="3.2" height="1.4" fill="#70747E"/>
+  <rect x="5.2" y="20.0" width="3.2" height="1.4" fill="#70747E"/>
+  <rect x="23.6" y="20.0" width="3.2" height="1.4" fill="#70747E"/>
+  <circle cx="6.6" cy="12" r="0.9" fill="#DCE4FF"/>
+  <circle cx="25.4" cy="12" r="0.9" fill="#DCE4FF"/>
+  <circle cx="16" cy="17" r="7.6" fill="#0F1115"/>
+  <circle cx="16" cy="17" r="7.25" fill="none" stroke="#6C8CFF" stroke-width="0.7"/>
+  <path d="M 19.45 13.29 A 5.60 5.60 0 1 1 12.55 13.29 L 14.03 15.18 A 3.20 3.20 0 1 0 17.97 15.18 Z" fill="#F3F6FF" fill-rule="evenodd"/>
+    <path d="M 14.55 8.60 H 17.45 V 16.60 H 14.55 Z" fill="#F3F6FF"/>
+</svg>

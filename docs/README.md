@@ -1,10 +1,11 @@
 # Control documentation
 
-This folder contains the development, verification and research documentation for Control `0.3.0-alpha`. User-facing setup and an overview live in the root [README](../README.md).
+This folder contains the development, verification, branding and research documentation for Control `0.3.1-alpha`. User-facing setup and an overview live in the root [README](../README.md).
 
 ## Project and design
 
 - [Architecture](ARCHITECTURE.md) — source layout, data flow and technical contracts
+- [Branding and logo concepts](BRANDING.md) — original logo concepts, selected Core Cube mark and asset paths
 - [Roadmap](ROADMAP.md) — completed milestone and future work
 - [Backlog](BACKLOG.md) — known gaps and manual follow-ups
 - [Changelog](../CHANGELOG.md) — full milestone history
@@ -14,6 +15,8 @@ This folder contains the development, verification and research documentation fo
 ## Development and verification
 
 - [Development guide](DEVELOPMENT.md) — toolchain, commands, workflow and 1.21.11 API notes
+- [Tooling and capabilities](TOOLING.md) — local skills, RTK, Serena/MCP, Freebuff tools and workflow notes
+- [Audit 2026-12-16](AUDIT_2026-12-16.md) — focused correctness, performance, security, privacy and compatibility audit
 - [Testing](TESTING.md) — automated results, production startup checks and human test checklist
 - [Compatibility](COMPATIBILITY.md) — verified versions, mixin list and optional integrations
 - [Pack X-Ray](PACK_XRAY.md) — implementation, verification and limits
@@ -26,6 +29,7 @@ This folder contains the development, verification and research documentation fo
 - [Competitive landscape and integration research](research/2026-12-15-competitive-landscape.md)
 - [Lens smart-glasses research](research/2026-12-15-lens-research.md)
 - [Swift optimizer research](research/2026-12-15-swift-research.md)
+- [Competitive utilities and VulkanMod follow-up (2026-12-16)](research/2026-12-16-competitive-and-vulkan.md)
 
 ## Repository rules
 

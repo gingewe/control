@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512" role="img" aria-label="Control logo concept">
+  <polygon points="16.00,1.45 30.12,8.08 30.12,23.92 16.00,30.55 1.88,23.92 1.88,8.08" fill="#0D0E10"/>
+  <polygon points="16.00,2.40 29.20,8.60 16.00,16.00 2.80,8.60" fill="#B9C8FF"/>
+  <polygon points="2.80,8.60 16.00,16.00 16.00,29.60 2.80,23.40" fill="#6C8CFF"/>
+  <polygon points="16.00,16.00 29.20,8.60 29.20,23.40 16.00,29.60" fill="#3F57BE"/>
+  <circle cx="16" cy="16.1" r="9.9" fill="#0F1115"/>
+  <circle cx="16" cy="16.1" r="9.55" fill="none" stroke="#2C3350" stroke-width="0.7"/>
+  <path d="M 20.49 11.55 A 7.30 7.30 0 1 1 11.51 11.55 L 13.35 13.91 A 4.30 4.30 0 1 0 18.65 13.91 Z" fill="#F3F6FF" fill-rule="evenodd"/>
+    <path d="M 14.25 7.20 H 17.75 V 16.20 H 14.25 Z" fill="#F3F6FF"/>
+</svg>

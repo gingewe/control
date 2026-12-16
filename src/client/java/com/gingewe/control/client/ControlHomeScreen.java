@@ -55,6 +55,18 @@ public final class ControlHomeScreen extends Screen {
 	private static final int KEY_BACKSPACE = 259;
 	private static final DateTimeFormatter UTC_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT)
 			.withZone(ZoneOffset.UTC);
+	private static final ControlPage[] PAGES = ControlPage.values();
+	private static final String[] OVERVIEW_CARD_LABELS = {"MODULES", "KEYBINDS", "ENVIRONMENT", "PERFORMANCE"};
+	private static final String[] OVERVIEW_NAV_LABELS = {"Inspector", "Pack X-Ray", "Performance", "Command Palette"};
+	private static final ControlPage[] OVERVIEW_NAV_TARGETS = {ControlPage.INSPECTOR, ControlPage.PACK_XRAY,
+			ControlPage.PERFORMANCE, ControlPage.QUICK_ACTIONS};
+	private static final String[] PERF_CARD_LABELS = {"AVERAGE FPS", "1% LOW", "5% LOW", "JVM MEMORY"};
+	private static final String[] PERF_CARD_SUBS = {"", "p99 frame time", "p95 frame time", "used / max"};
+	private static final String PERF_LIMITS = "Measurements: client render-thread frame intervals (includes vsync and FPS-limit waits), client tick duration and whole-JVM memory. No GPU timing, server tick or per-mod breakdown. Paused screens are excluded.";
+	private static final String PERF_NON_RECORDING_NOTE = "Session stats cover the full recording; cards and graph show only the last "
+			+ PerformanceLabService.FRAME_CAPACITY + " frames.";
+	private static final String PERF_CAP_LINE = "Live window: " + PerformanceLabService.FRAME_CAPACITY + " frames / "
+			+ PerformanceLabService.TICK_CAPACITY + " ticks";
 
 	private record Hit(int x, int y, int w, int h, int clipTop, int clipBottom, Runnable action) {
 	}
@@ -84,12 +96,13 @@ public final class ControlHomeScreen extends Screen {
 	private ControlPage page;
 	private final Map<ControlPage, String> queries = new EnumMap<>(ControlPage.class);
 	private final List<Hit> hits = new ArrayList<>();
-	private final Map<String, List<String>> wrapCache = new LinkedHashMap<>(32, 0.75F, true) {
+	private final Map<String, Map<Integer, List<String>>> wrapCache = new LinkedHashMap<>(32, 0.75F, true) {
 		@Override
-		protected boolean removeEldestEntry(Map.Entry<String, List<String>> eldest) {
+		protected boolean removeEldestEntry(Map.Entry<String, Map<Integer, List<String>>> eldest) {
 			return size() > 160;
 		}
 	};
+	private String versionLabel = "";
 	private UiTheme theme;
 	private int bodyClipTop;
 	private int bodyClipBottom = Integer.MAX_VALUE;
@@ -160,6 +173,8 @@ public final class ControlHomeScreen extends Screen {
 	private String perfLow5Text = "--";
 	private String perfMemoryText = "--";
 	private String perfTickText = "--";
+	private String perfTickLine = "Client tick avg -- (p95 0.00 ms)";
+	private final String[] perfCardValues = {"--", "--", "--", "--"};
 	private String perfCurrentSub = "Enable sampling to measure";
 	private String perfWindowSub = "No samples yet";
 	private int perfCurrentFps;
@@ -215,6 +230,7 @@ public final class ControlHomeScreen extends Screen {
 	protected void init() {
 		wrapCache.clear();
 		theme = UiTheme.current();
+		versionLabel = "v" + ControlClient.get().modVersion();
 		int contentX = contentX();
 		int contentW = contentWidth();
 		int searchW = searchWidth(contentW);
@@ -665,13 +681,13 @@ public final class ControlHomeScreen extends Screen {
 		int pad = 9;
 		int markSize = 22;
 		UiDraw.rounded(g, x + pad, y + 11, markSize, markSize, theme.accentDim);
-		UiDraw.icon(g, UiDraw.Icon.OVERVIEW, x + pad + 7, y + 18, 9, theme.accent);
+		drawBrandMark(g, x + pad + 3, y + 14, 16);
 		int brandX = x + pad + markSize + 7;
 		g.drawString(this.font, UiDraw.ellipsize(this.font, "Control", x + w - brandX - 6), brandX, y + 12, theme.text, true);
-		g.drawString(this.font, UiDraw.ellipsize(this.font, "v" + control.modVersion(), x + w - brandX - 6), brandX, y + 23, theme.faint, false);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, versionLabel, x + w - brandX - 6), brandX, y + 23, theme.faint, false);
 		g.fill(x + pad, y + 41, x + w - pad, y + 42, theme.border);
 
-		ControlPage[] pages = ControlPage.values();
+		ControlPage[] pages = PAGES;
 		int navTop = y + 48;
 		int navBottom = y + h - 8;
 		int available = Math.max(pages.length, navBottom - navTop);
@@ -903,13 +919,23 @@ public final class ControlHomeScreen extends Screen {
 
 	private List<String> cachedWrap(String text, int width) {
 		int safeWidth = Math.max(1, width);
-		String key = safeWidth + "|" + (text == null ? "" : text);
-		List<String> cached = wrapCache.get(key);
+		String key = text == null ? "" : text;
+		Map<Integer, List<String>> byWidth = wrapCache.get(key);
+		if (byWidth == null) {
+			byWidth = new LinkedHashMap<>(4);
+			wrapCache.put(key, byWidth);
+		}
+		List<String> cached = byWidth.get(safeWidth);
 		if (cached == null) {
-			cached = List.copyOf(UiDraw.wrap(this.font, text, safeWidth));
-			wrapCache.put(key, cached);
+			cached = List.copyOf(UiDraw.wrap(this.font, key, safeWidth));
+			byWidth.put(safeWidth, cached);
 		}
 		return cached;
+	}
+
+	private void drawBrandMark(GuiGraphics g, int x, int y, int size) {
+		UiDraw.brand(g, x, y, size, theme.accentText, theme.accent, UiDraw.shade(theme.accent, 0.62F),
+				theme.input, theme.text);
 	}
 
 	private int drawWrapped(GuiGraphics g, String text, int x, int y, int width, int color, int bottom, int maxLines) {
@@ -1614,8 +1640,8 @@ public final class ControlHomeScreen extends Screen {
 		String heroIntro = "No accounts, telemetry, backend, relay or paid APIs. Fabric API is the only additional required dependency.";
 		int heroH = 40 + wrappedHeight(heroIntro, tw) + 8;
 		UiDraw.card(g, x, cy, w, heroH, theme.panel, theme.border);
-		UiDraw.icon(g, UiDraw.Icon.OVERVIEW, tx, cy + 11, 10, theme.accent);
-		g.drawString(this.font, "Control " + control.modVersion(), tx + 16, cy + 11, theme.text, true);
+		drawBrandMark(g, tx, cy + 7, 16);
+		g.drawString(this.font, "Control " + control.modVersion(), tx + 22, cy + 11, theme.text, true);
 		String tagline = "Independent client-side Fabric mod";
 		g.drawString(this.font, UiDraw.ellipsize(this.font, tagline, tw), tx, cy + 26, theme.accentText, false);
 		int ty = cy + 40;
@@ -1739,37 +1765,44 @@ public final class ControlHomeScreen extends Screen {
 		int gap = 8;
 		int cardW = Math.max(40, (w - gap * (cols - 1)) / cols);
 		int cardH = 52;
-		String[] labels = {"MODULES", "KEYBINDS", "ENVIRONMENT", "PERFORMANCE"};
-		String[] values = {ovModules, ovKeys, ovStatus, ovPerf};
-		String[] subs = {ovModulesSub, ovKeysSub, ovStatusSub, ovPerfSub};
 		for (int i = 0; i < 4; i++) {
 			int row = i / cols;
 			int col = i % cols;
 			int cx = x + col * (cardW + gap);
 			int cyCard = cy + row * (cardH + gap);
+			String value = switch (i) {
+				case 0 -> ovModules;
+				case 1 -> ovKeys;
+				case 2 -> ovStatus;
+				default -> ovPerf;
+			};
+			String sub = switch (i) {
+				case 0 -> ovModulesSub;
+				case 1 -> ovKeysSub;
+				case 2 -> ovStatusSub;
+				default -> ovPerfSub;
+			};
 			UiDraw.card(g, cx, cyCard, cardW, cardH, theme.panel, theme.border);
 			g.fill(cx + 10, cyCard + 9, cx + 15, cyCard + 10, theme.accent);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, labels[i], cardW - 20), cx + 10, cyCard + 9, theme.faint, false);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, values[i], cardW - 20), cx + 10, cyCard + 21, theme.text, true);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, subs[i], cardW - 20), cx + 10, cyCard + 37, theme.muted, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, OVERVIEW_CARD_LABELS[i], cardW - 20), cx + 10, cyCard + 9, theme.faint, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, value, cardW - 20), cx + 10, cyCard + 21, theme.text, true);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, sub, cardW - 20), cx + 10, cyCard + 37, theme.muted, false);
 		}
 		int rows = (4 + cols - 1) / cols;
 		cy += rows * (cardH + gap) + 1;
 
 		int navCols = w >= 300 ? 4 : 2;
-		String[] navLabels = {"Inspector", "Pack X-Ray", "Performance", "Command Palette"};
-		ControlPage[] navTargets = {ControlPage.INSPECTOR, ControlPage.PACK_XRAY, ControlPage.PERFORMANCE, ControlPage.QUICK_ACTIONS};
-		int navRows = (navLabels.length + navCols - 1) / navCols;
+		int navRows = (OVERVIEW_NAV_LABELS.length + navCols - 1) / navCols;
 		int navH = navRows * 26 + 12;
 		UiDraw.card(g, x, cy, w, navH, theme.panel, theme.border);
 		int navW = Math.max(36, (tw - gap * (navCols - 1)) / navCols);
-		for (int i = 0; i < navLabels.length; i++) {
+		for (int i = 0; i < OVERVIEW_NAV_LABELS.length; i++) {
 			int row = i / navCols;
 			int col = i % navCols;
 			int bx = tx + col * (navW + gap);
 			int by = cy + 8 + row * 26;
-			drawButton(g, navLabels[i], bx, by, navW, 20, mouseX, mouseY, false);
-			final ControlPage target = navTargets[i];
+			drawButton(g, OVERVIEW_NAV_LABELS[i], bx, by, navW, 20, mouseX, mouseY, false);
+			final ControlPage target = OVERVIEW_NAV_TARGETS[i];
 			hit(bx, by, navW, 20, () -> switchPage(target));
 		}
 		cy += navH + 8;
@@ -2265,6 +2298,11 @@ public final class ControlHomeScreen extends Screen {
 			perfTickText = "--";
 			perfCurrentSub = "Sampling disabled";
 			perfWindowSub = "Opt-in Performance Lab";
+			perfTickLine = "Client tick avg -- (p95 0.00 ms)";
+			perfCardValues[0] = "--";
+			perfCardValues[1] = "--";
+			perfCardValues[2] = "--";
+			perfCardValues[3] = "--";
 			perfRecording = false;
 			perfRecordingPaused = false;
 			perfRecordingSamples = 0L;
@@ -2281,6 +2319,12 @@ public final class ControlHomeScreen extends Screen {
 			perfLow5Text = perfFrames.samples() > 0 ? String.format(Locale.ROOT, "%.1f", perfFrames.low5Fps()) : "--";
 			perfMemoryText = perfUsedMb + " / " + perfMaxMb + " MB";
 			perfTickText = perfTicks.samples() > 0 ? String.format(Locale.ROOT, "%.2f ms", perfTicks.avgMs()) : "--";
+			perfTickLine = "Client tick avg " + perfTickText + " (p95 "
+					+ String.format(Locale.ROOT, "%.2f", perfTicks.p95Ms()) + " ms)";
+			perfCardValues[0] = perfAvgText;
+			perfCardValues[1] = perfLow1Text;
+			perfCardValues[2] = perfLow5Text;
+			perfCardValues[3] = perfMemoryText;
 			perfCurrentSub = "current " + perfCurrentFps + " fps";
 			perfWindowSub = perfFrames.samples() > 0
 					? String.format(Locale.ROOT, "Window: %.1f s / %d frames", perfFrames.windowSeconds(), perfFrames.samples())
@@ -2363,19 +2407,17 @@ public final class ControlHomeScreen extends Screen {
 		int cols = w >= 310 ? 4 : 2;
 		int cardW = Math.max(40, (w - gap * (cols - 1)) / cols);
 		int cardH = 50;
-		String[] labels = {"AVERAGE FPS", "1% LOW", "5% LOW", "JVM MEMORY"};
-		String[] values = {perfAvgText, perfLow1Text, perfLow5Text, perfMemoryText};
-		String[] subs = {perfCurrentSub, "p99 frame time", "p95 frame time", "used / max"};
 		for (int i = 0; i < 4; i++) {
 			int row = i / cols;
 			int col = i % cols;
 			int cx = x + col * (cardW + gap);
 			int cyCard = cy + row * (cardH + gap);
+			String sub = i == 0 ? perfCurrentSub : PERF_CARD_SUBS[i];
 			UiDraw.card(g, cx, cyCard, cardW, cardH, theme.panel, theme.border);
 			g.fill(cx + 10, cyCard + 9, cx + 14, cyCard + 10, theme.accent);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, labels[i], cardW - 20), cx + 10, cyCard + 8, theme.faint, false);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, values[i], cardW - 20), cx + 10, cyCard + 20, theme.text, true);
-			g.drawString(this.font, UiDraw.ellipsize(this.font, subs[i], cardW - 20), cx + 10, cyCard + 36, theme.muted, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, PERF_CARD_LABELS[i], cardW - 20), cx + 10, cyCard + 8, theme.faint, false);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, perfCardValues[i], cardW - 20), cx + 10, cyCard + 20, theme.text, true);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, sub, cardW - 20), cx + 10, cyCard + 36, theme.muted, false);
 		}
 		int rows = (4 + cols - 1) / cols;
 		cy += rows * (cardH + gap) + 1;
@@ -2425,8 +2467,7 @@ public final class ControlHomeScreen extends Screen {
 		int tickH = 52;
 		UiDraw.card(g, x, cy, w, tickH, theme.panel, theme.border);
 		UiDraw.cardTitle(g, this.font, "Tick and memory", tx, cy + 9, theme.accent);
-		String tickLine = "Client tick avg " + perfTickText + " (p95 " + String.format(Locale.ROOT, "%.2f", perfTicks.p95Ms()) + " ms)";
-		g.drawString(this.font, UiDraw.ellipsize(this.font, tickLine, tw), tx, cy + 24, theme.text, false);
+		g.drawString(this.font, UiDraw.ellipsize(this.font, perfTickLine, tw), tx, cy + 24, theme.text, false);
 		double memFraction = perfMaxMb > 0 ? perfUsedMb / (double) perfMaxMb : 0.0;
 		int barW = Math.min(tw, 120);
 		UiDraw.bar(g, tx, cy + 38, barW, 5, memFraction, theme.panelAlt, theme.accent);
@@ -2434,11 +2475,10 @@ public final class ControlHomeScreen extends Screen {
 		if (tx + barW + 8 + this.font.width(memLine) <= tx + tw) {
 			g.drawString(this.font, memLine, tx + barW + 8, cy + 37, theme.muted, false);
 		}
-		String capLine = "Live window: " + PerformanceLabService.FRAME_CAPACITY + " frames / " + PerformanceLabService.TICK_CAPACITY + " ticks";
 		if (w >= 300) {
-			int capW = this.font.width(capLine);
+			int capW = this.font.width(PERF_CAP_LINE);
 			if (capW + 100 < tw) {
-				g.drawString(this.font, capLine, x + w - 12 - capW, cy + 9, theme.faint, false);
+				g.drawString(this.font, PERF_CAP_LINE, x + w - 12 - capW, cy + 9, theme.faint, false);
 			}
 		}
 		cy += tickH + 8;
@@ -2510,18 +2550,17 @@ public final class ControlHomeScreen extends Screen {
 			status2 = perfRecordingPausedNote;
 			status2Y = by + 49;
 		} else {
-			status2 = "Session stats cover the full recording; cards and graph show only the last " + PerformanceLabService.FRAME_CAPACITY + " frames.";
+			status2 = PERF_NON_RECORDING_NOTE;
 			status2Y = by + 38;
 		}
 		drawWrapped(g, status2, tx, status2Y, tw, (recording && perfRecordingPaused) ? theme.warn : theme.muted,
 				cy + controlsH - 4, 2);
 		cy += controlsH + 8;
 
-		String limits = "Measurements: client render-thread frame intervals (includes vsync and FPS-limit waits), client tick duration and whole-JVM memory. No GPU timing, server tick or per-mod breakdown. Paused screens are excluded.";
-		int limitsH = 23 + wrappedHeight(limits, tw) + 6;
+		int limitsH = 23 + wrappedHeight(PERF_LIMITS, tw) + 6;
 		UiDraw.card(g, x, cy, w, limitsH, theme.panel, theme.border);
 		UiDraw.cardTitle(g, this.font, "Measurement notes", tx, cy + 9, theme.muted);
-		drawWrapped(g, limits, tx, cy + 23, tw, theme.muted, cy + limitsH - 5, 5);
+		drawWrapped(g, PERF_LIMITS, tx, cy + 23, tw, theme.muted, cy + limitsH - 5, 5);
 		cy += limitsH + 8;
 
 		if (perfSessionRows.size() >= 2 && !perfComparison.isEmpty()) {
@@ -3023,9 +3062,8 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private void cyclePage(int direction) {
-		ControlPage[] pages = ControlPage.values();
-		int next = (this.page.ordinal() + direction + pages.length) % pages.length;
-		switchPage(pages[next]);
+		int next = (this.page.ordinal() + direction + PAGES.length) % PAGES.length;
+		switchPage(PAGES[next]);
 	}
 
 	@Override

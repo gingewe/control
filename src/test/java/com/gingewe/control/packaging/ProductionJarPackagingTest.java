@@ -51,6 +51,8 @@ class ProductionJarPackagingTest {
 			assertEquals(expectedVersion, metadata.get("version").getAsString());
 			assertFalse(metadata.get("version").getAsString().contains("${"), "version placeholder was not expanded");
 			assertEquals("client", metadata.get("environment").getAsString());
+			assertEquals("assets/control/icon.png", metadata.get("icon").getAsString());
+			assertTrue(entryNames(zip).contains("assets/control/icon.png"), "mod icon missing from production JAR");
 
 			JsonArray clientEntrypoints = metadata.getAsJsonObject("entrypoints").getAsJsonArray("client");
 			assertFalse(clientEntrypoints.isEmpty(), "client entrypoint list is empty");
@@ -120,13 +122,21 @@ class ProductionJarPackagingTest {
 
 		Path libs = jar.getParent();
 		List<String> sourcesJars = new ArrayList<>();
+		List<String> allJars = new ArrayList<>();
 		try (var stream = Files.list(libs)) {
 			stream.map(p -> p.getFileName().toString())
-					.filter(name -> name.endsWith("-sources.jar") || name.endsWith("-dev.jar"))
-					.forEach(sourcesJars::add);
+				.filter(name -> name.endsWith(".jar"))
+				.forEach(name -> {
+					allJars.add(name);
+					if (name.endsWith("-sources.jar") || name.endsWith("-dev.jar")) {
+						sourcesJars.add(name);
+					}
+				});
 		}
 		assertTrue(sourcesJars.isEmpty(),
 				"build/libs must not contain installable-looking sources/dev JARs: " + sourcesJars);
+		assertEquals(List.of(jar.getFileName().toString()), allJars,
+				"build/libs must contain only the current production JAR");
 	}
 
 	private static Set<String> entryNames(ZipFile zip) {

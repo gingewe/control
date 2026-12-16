@@ -35,6 +35,76 @@ public final class UiDraw {
 		OVERVIEW, MODULES, INSPECTOR, COMMAND, CUBE, PULSE, RECEIPT, GEAR, INFO, SEARCH, POWER, PLAY, STOP
 	}
 
+	/**
+	 * Control's original isometric power-block mark on a 16x16 grid
+	 * (t = top face, l = left face, r = right face, c = core, g = power glyph).
+	 */
+	private static final String[] BRAND_MASK = {
+			"................",
+			".......tt.......",
+			".....tttttt.....",
+			"...tttcggcttt...",
+			".ltttccggcctttr.",
+			".lllcccggcccrrr.",
+			".llccggggggccrr.",
+			".llcggcggcggcrr.",
+			".llcggccccggcrr.",
+			".llcggccccggcrr.",
+			".lllggccccggrrr.",
+			".llllgccccgrrrr.",
+			"...lllccccrrr...",
+			".....lllrrr.....",
+			".......lr.......",
+			"................"
+	};
+
+	/** Draws the original isometric power-block logo in the given accent colors. */
+	public static void brand(GuiGraphics g, int x, int y, int size, int topColor, int leftColor, int rightColor,
+			int coreColor, int glyphColor) {
+		if (size <= 0) {
+			return;
+		}
+		for (int row = 0; row < BRAND_MASK.length; row++) {
+			String line = BRAND_MASK[row];
+			int y0 = y + row * size / BRAND_MASK.length;
+			int y1 = y + (row + 1) * size / BRAND_MASK.length;
+			if (y1 <= y0) {
+				continue;
+			}
+			for (int col = 0; col < line.length(); col++) {
+				char cell = line.charAt(col);
+				if (cell == '.') {
+					continue;
+				}
+				int color = switch (cell) {
+					case 't' -> topColor;
+					case 'l' -> leftColor;
+					case 'r' -> rightColor;
+					case 'c' -> coreColor;
+					case 'g' -> glyphColor;
+					default -> 0;
+				};
+				if (color == 0) {
+					continue;
+				}
+				int x0 = x + col * size / line.length();
+				int x1 = x + (col + 1) * size / line.length();
+				if (x1 > x0) {
+					g.fill(x0, y0, x1, y1, color);
+				}
+			}
+		}
+	}
+
+	/** Darkens an ARGB fill while keeping its alpha. */
+	public static int shade(int color, float factor) {
+		int a = color >>> 24;
+		int r = Math.max(0, Math.min(255, (int) (((color >> 16) & 0xFF) * factor)));
+		int gr = Math.max(0, Math.min(255, (int) (((color >> 8) & 0xFF) * factor)));
+		int b = Math.max(0, Math.min(255, (int) ((color & 0xFF) * factor)));
+		return (a << 24) | (r << 16) | (gr << 8) | b;
+	}
+
 	private UiDraw() {
 	}
 
@@ -172,10 +242,10 @@ public final class UiDraw {
 		int u = Math.max(1, size / 9);
 		switch (icon) {
 			case OVERVIEW -> {
-				px(g, x, y, u, 0, 0, 4, 4, color);
-				px(g, x, y, u, 5, 0, 4, 4, color);
-				px(g, x, y, u, 0, 5, 4, 4, color);
-				px(g, x, y, u, 5, 5, 4, 4, color);
+				// Three-panel dashboard layout, not four equal squares.
+				px(g, x, y, u, 0, 0, 5, 9, color);
+				px(g, x, y, u, 6, 0, 3, 4, color);
+				px(g, x, y, u, 6, 5, 3, 4, color);
 			}
 			case MODULES -> {
 				px(g, x, y, u, 0, 1, 9, 2, color);

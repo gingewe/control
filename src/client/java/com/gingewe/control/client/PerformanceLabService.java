@@ -194,7 +194,8 @@ public final class PerformanceLabService {
 	}
 
 	public boolean startSession(String label) {
-		if (!active) {
+		if (!active || recordingSession) {
+			// Starting while a recording is already in progress would silently discard it.
 			return false;
 		}
 		String clean = label == null ? "" : label.replaceAll("[\\p{Cntrl}]", " ").trim();

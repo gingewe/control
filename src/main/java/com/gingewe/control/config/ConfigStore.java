@@ -18,6 +18,7 @@ import java.nio.file.StandardOpenOption;
 public final class ConfigStore {
 	public static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 	private static final long MAX_FILE_BYTES = 256 * 1024L;
+	private static final long MAX_BACKUP_BYTES = 1024 * 1024L;
 
 	private ConfigStore() {
 	}
@@ -102,14 +103,21 @@ public final class ConfigStore {
 	private static LoadResult recoverLarge(Path file) {
 		String message = "Config file is too large; defaults loaded.";
 		String backupName = null;
+		boolean tooLargeToBackUp = false;
 		try {
-			Path backup = file.resolveSibling(file.getFileName() + ".corrupt");
-			Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
-			backupName = backup.getFileName().toString();
+			if (Files.size(file) > MAX_BACKUP_BYTES) {
+				tooLargeToBackUp = true;
+			} else {
+				Path backup = file.resolveSibling(file.getFileName() + ".corrupt");
+				Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+				backupName = backup.getFileName().toString();
+			}
 		} catch (IOException | RuntimeException ignored) {
 			// Backup is best effort; defaults are still returned.
 		}
-		String fullMessage = backupName != null ? message + " Backup saved as " + backupName + "." : message;
+		String fullMessage = backupName != null
+				? message + " Backup saved as " + backupName + "."
+				: (tooLargeToBackUp ? message + " Backup skipped because the file exceeds 1 MB." : message);
 		return new LoadResult(new ControlConfig(), true, fullMessage);
 	}
 

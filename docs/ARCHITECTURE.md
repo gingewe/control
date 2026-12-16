@@ -18,9 +18,9 @@ src/main/java/com/gingewe/control/     Pure Java logic (no Minecraft classes)
 
 src/client/java/com/gingewe/control/client/   Minecraft/Fabric client integration
   ControlClient          entry point, events, hotkeys, modules, services, actions, config wiring
-  ControlHomeScreen      native-rendered UI (9 pages: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings, About)
+  ControlHomeScreen      native-rendered UI (9 pages: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings, About); static labels/nav arrays, cached performance values, nested wrap cache
   ControlPage            sidebar pages + fromKey()
-  UiTheme, UiDraw        accent palettes and lightweight drawing/icon/text helpers
+  UiTheme, UiDraw        accent palettes and lightweight drawing/icon/text helpers; 16×16 Core Cube brand mask (`brand`), `shade`, three-panel Overview icon
   InputScopeOverlayRenderer  bounded HUD/screen overlay
   TextEntryGuard         conservative text-entry screen detection
   ScreenInspector        previous-screen and widget inspection
@@ -30,8 +30,8 @@ src/client/java/com/gingewe/control/client/   Minecraft/Fabric client integratio
   ModMenuIntegration     optional reflective bridge to Mod Menu's public API
   EnvironmentInfo        safe renderer/component/optimization-mod reporting, compatibility notes (launcher/modpack Unknown)
   PackXrayService        targeted block -> blockstate/model/texture candidates; cache + cacheGeneration()
-  PackXrayTextureCache   bounded 24-entry LRU NativeImage/DynamicTexture preview cache (512 px max, PNG header check) with cleanup
-  PerformanceLabService  opt-in bounded live sampling + bounded full-session accumulator, sessions, snapshots, sanitized diagnostics
+  PackXrayTextureCache   bounded 24-entry LRU NativeImage/DynamicTexture preview cache (512 px max, PNG signature/IHDR precheck, caches only successful previews) with cleanup
+  PerformanceLabService  opt-in bounded live sampling + bounded full-session accumulator, sessions, snapshots, sanitized diagnostics; rejects duplicate startSession while recording
   	ChangeReceiptService   baseline load/save and current capture
   ToggleableModule       ControlModule implementation backed by a listener
 
@@ -46,7 +46,7 @@ src/client/java/com/gingewe/control/client/mixin/
   KeyboardInputMixin     observes KeyboardInput.tick() at HEAD (reads key.jump state)
 
 src/client/resources/control.client.mixins.json   client mixin config
-src/main/resources/fabric.mod.json, assets/control/lang/en_us.json
+src/main/resources/fabric.mod.json (declares icon assets/control/icon.png), assets/control/icon.png, assets/control/lang/en_us.json
 src/test/java/com/gingewe/control/...              JUnit 6 tests for pure logic
 ```
 
@@ -101,13 +101,13 @@ Bounds and privacy:
 
 Native `GuiGraphics` rendering only: no browser, Electron, PolyCompose or extra UI library.
 
-- Theme: original premium graphite/charcoal palette (`UiDraw`/`UiTheme`, `AccentPalette` keys `blue`/`violet`/`teal`/`amber`/`rose` and default `blue` preserved with graphite-compatible tints). Flat dark gradient background; panels use a 3-step rounded corner helper (`UiDraw.rounded/card/cardTitle`); original code-drawn 9x9 icon masks (including search, power, play, stop) and simple bars. No framebuffer passes, blur effects or continuous idle animations. The bottom shortcut strip, cramped sidebar footer and page counters were removed in 0.3.0.
+- Theme: original premium graphite/charcoal palette (`UiDraw`/`UiTheme`, `AccentPalette` keys `blue`/`violet`/`teal`/`amber`/`rose` and default `blue` preserved with graphite-compatible tints). Flat dark gradient background; panels use a 3-step rounded corner helper (`UiDraw.rounded/card/cardTitle`); original code-drawn 9x9 icon masks (including search, power, play, stop) and simple bars. 0.3.1 adds the original Core Cube brand mark (`UiDraw.brand` with a 16×16 mask, tinted by the active accent) in the sidebar and About hero, and changes the Overview icon to a three-panel dashboard layout. No framebuffer passes, blur effects or continuous idle animations. The bottom shortcut strip, cramped sidebar footer and page counters were removed in 0.3.0.
 - Sidebar: 9 pages with icons, brand mark and version; nav item height fits all pages at small heights and labels shorten gracefully (`Receipt`, `Performance`, `Actions`) when narrow. Page switch underline uses a short 200 ms ease-out unless reduced motion is on.
 - Content header: title/subtitle and a native `EditBox` search field on searchable pages. Search never receives automatic focus on page open, page switch or unrelated/row clicks. Tab toggles focus; typing or backspace auto-focuses search for intentional keyboard input; clicking the field focuses it and clicking elsewhere blurs it. Control draws its own placeholder whenever the search box is empty with spacing for the icon and caret (muted while focused).
 - Disabled module pages (Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt) show an explanation card and a direct primary `Enable <Module>` button that enables and persists the module, refreshes its data and shows feedback.
 - Responsive layout at logical sizes down to 427x240 (854x480 scale 2 / 1280x720 auto scale 3) and 640x360 auto: two/one-column thresholds, compact module rows showing all six modules with short labels/subtitles where needed, dynamic card heights, bottom-up controls, ellipsized labels, visible page scrollbar and list scrollbars, compact Inspector route/title text at narrow widths.
 - Scrollable pages (Overview, Pack X-Ray, Performance Lab, Change Receipt, Settings, About) use `beginScroll`/`endScroll` with scissor and scrollbar; lists support mouse click, wheel, Up/Down, Enter activation and scroll-to-selection.
-- `ControlHomeScreen` rebuilds caches only on open, page switch, search change, toggle or rebind, not every frame; wrapped text/key-value heights use a bounded 160-entry access-order `wrapCache`, Pack X-Ray derived note/chain lines are cached per report/width, and renderer summary comes from the cached `RendererInfo`.
+- `ControlHomeScreen` rebuilds caches only on open, page switch, search change, toggle or rebind, not every frame; wrapped text/key-value heights use a bounded 160-entry access-order `wrapCache` with nested text/width keys (no composite key allocation), Pack X-Ray derived note/chain lines are cached per report/width, renderer summary comes from the cached `RendererInfo`, and 0.3.1 removes per-frame label/nav arrays and tick-line formatting on the performance page and Overview.
 - Rebinding captures the next key press in `keyPressed` or mouse button in `mouseClicked`, applies it to the matching `KeyMapping` (`key.mouse.*` supported), calls `KeyMapping.resetMapping()` so vanilla click dispatch uses the new key, and saves `options.txt` and config. Inspector rebinds one selected entry through `KeybindCollector.rebind` and syncs Control hotkeys if the changed binding is Control's.
 - External hotkey changes made in vanilla Controls are detected on tick and copied back to `control.json`; `/control` opens Control Home regardless of keybinds.
 
@@ -127,7 +127,7 @@ The screen captures `previousScreen` (the screen open before Control Home) for I
 
 `PackXrayService` is on-demand only: `targetBlock(client)` reads the current `BlockHitResult`; `inspectBlock(client, blockId)` resolves blockstate/model/texture resource stacks through `ResourceManager.getResource/getResourceStack`, identifies the winner by matching `getResource` source pack id (stack order is lowest priority first), maps pack ids to labels (`PackRepository` titles, or `pack.mcmeta` description for `file/` folder/zip packs), builds a `BlockReport` with blockstate candidates, model chain, texture roles/candidates and notes, and caches reports (max 64) keyed to the current resource manager. `clearCache()` increments `cacheGeneration()` on resource reload.
 
-`PackXrayTextureCache` loads PNG bytes from the candidate stack resource (max 4 MB file, PNG IHDR check before decode, 512 px display max), decodes with `NativeImage`, registers a `DynamicTexture` through `TextureManager`, keeps a max 24-entry access-order LRU cache, and releases textures on eviction, clear/reload and shutdown (only closing an image/texture on failed decode or registration). UI draws previews through `UiDraw.preview` → `GuiGraphics.blit(Identifier, x, y, x + w, y + h, 0.0F, 1.0F, 0.0F, 1.0F)`; on 1.21.11 the four floats are `(u0, u1, v0, v1)`, so the old `0, 0, 1, 1` call sampled a zero-width U column and rendered a solid color. No render/tick calls. Details and limitations: `PACK_XRAY.md`.
+`PackXrayTextureCache` loads bytes from the candidate stack resource (max 4 MB file), requires a valid PNG signature/IHDR before decode (`Texture preview requires a PNG file.`), decodes with `NativeImage` (512 px display max), registers a `DynamicTexture` through `TextureManager`, caches only successful previews in a max 24-entry access-order LRU, and releases textures on eviction, clear/reload and shutdown (only closing an image/texture on failed decode or registration). UI draws previews through `UiDraw.preview` → `GuiGraphics.blit(Identifier, x, y, x + w, y + h, 0.0F, 1.0F, 0.0F, 1.0F)`; on 1.21.11 the four floats are `(u0, u1, v0, v1)`, so the old `0, 0, 1, 1` call sampled a zero-width U column and rendered a solid color. No render/tick calls. Details and limitations: `PACK_XRAY.md`.
 
 ## Performance Lab
 
@@ -136,9 +136,9 @@ Pure Java (`src/main/java/com/gingewe/control/perf`):
 - `SampleBuffer` bounded ring (live window: 600 frames / 200 ticks); `SampleAccumulator` bounded fixed histogram (about 872 KB for both accumulators, allocated only while a manual session records) tracks whole-recording count, active duration, mean, percentiles and spikes; `FrameStats` computes average FPS and nearest-rank lows: 1% low = p99 frame time, 5% low = p95; spike threshold `max(2 × median, 33.34 ms)`.
 - `TickStats` computes average/p95 tick ms.
 - `BenchmarkSession` (includes `windowSeconds` active time, `elapsedSeconds` wall-clock duration and `samples`), `BenchmarkComparison` (observed differences only; spike comparison is duration-normalized spike rate per minute), `SessionStore` (max 12, atomic JSON at `config/control-benchmarks.json`), `PerformanceExport` (sanitized local JSON with privacy note and optional compatibility notes; no player/server/world/chat/token/path fields).
-- `EnvironmentCompatibility` derives local caution notes from loaded mod IDs/versions (VulkanMod conflicts, Sodium/Iris pairing, old ImmediatelyFast on VulkanMod) without runtime claims.
+- `EnvironmentCompatibility` derives local caution notes from loaded mod IDs/versions (VulkanMod with Sodium/Iris, VulkanMod + Polydium conflict/failed isolated startup, Sodium/Iris pairing, ImmediatelyFast on VulkanMod, verified VulkanMod isolated startup with unverified interactive UI) without claiming interactive rendering.
 
-Client (`PerformanceLabService`): active only when enabled; `GameRendererMixin` calls `ControlClient.onRenderFrame()` once per rendered frame and feeds frame intervals into the bounded live ring plus the bounded session accumulator while recording; client tick events sample tick duration; `PerformanceLabService.usedMemoryMb()/maxMemoryMb()` read runtime memory; snapshots computed only on UI refresh (throttled 500 ms, immediate on recording/pause state change). Page shows cards, live frame-time graph (spikes highlighted), tick/memory, manual benchmark start/stop/reset/clear with recording label, active/elapsed duration, frame count and pause state, measurement notes, A/B saved sessions with comparison, environment/optimization mods from `EnvironmentInfo`, and copy diagnostics. It never changes graphics settings and contains no optimizer.
+Client (`PerformanceLabService`): active only when enabled; `GameRendererMixin` calls `ControlClient.onRenderFrame()` once per rendered frame and feeds frame intervals into the bounded live ring plus the bounded session accumulator while recording; client tick events sample tick duration; `PerformanceLabService.usedMemoryMb()/maxMemoryMb()` read runtime memory; snapshots computed only on UI refresh (throttled 500 ms, immediate on recording/pause state change); `startSession` returns false while a recording is already active. Page shows cards, live frame-time graph (spikes highlighted), tick/memory, manual benchmark start/stop/reset/clear with recording label, active/elapsed duration, frame count and pause state, measurement notes, A/B saved sessions with comparison, environment/optimization mods from `EnvironmentInfo`, and copy diagnostics. It never changes graphics settings and contains no optimizer.
 
 ## Change Receipt
 
@@ -166,7 +166,7 @@ This keeps Control independent of any specific Mod Menu or mapping version and a
 
 - Path: `<Fabric config dir>/control.json`.
 - `ControlConfig.CURRENT_VERSION = 1`; fields: hotkeys (defaults Control Home `key.keyboard.f10`, Input Scope arm `key.keyboard.i`), module flags (`inputScopeEnabled=false`, `inspectorEnabled=true`, `quickActionsEnabled=true`, `packXrayEnabled=true`, `performanceLabEnabled=false`, `changeReceiptEnabled=true`), `accentColor` (blue default; validated against palette keys), `reducedMotion=false`. Existing files keep their stored hotkeys, including legacy `H`/`O` values; deleting the file yields F10. At startup `HotkeyPreference.choose` prefers a custom binding already saved in `options.txt` over a stale config value.
-- `ConfigStore.load` returns defaults when missing, repairs invalid field values, and recovers from malformed JSON, empty files, files over 256 KB or newer config versions by copying the original to `control.json.corrupt` and returning defaults.
+- `ConfigStore.load` returns defaults when missing, repairs invalid field values, and recovers from malformed JSON, empty files, files over 256 KB or newer config versions by copying the original to `control.json.corrupt` and returning defaults; 0.3.1 skips the `.corrupt` copy when the original exceeds 1 MB and reports the skip.
 - `ConfigStore.save` writes to `control.json.tmp` then moves with `ATOMIC_MOVE` when supported, falling back to a normal replace move. Saves run after each change and on client stop.
 
 ## Build and version notes
@@ -174,5 +174,5 @@ This keeps Control independent of any specific Mod Menu or mapping version and a
 - Loom plugin `net.fabricmc.fabric-loom-remap` 1.17.21 (1.21.11 is obfuscated). Loom 1.18+ requires a Java 25 Gradle JVM, so 1.17.21 is the newest line that runs on Java 21.
 - Gradle wrapper 9.8.2, Fabric Loader 0.20.1, Fabric API 0.141.7+1.21.11, official Mojang mappings via `loom.officialMojangMappings()`.
 - `splitEnvironmentSourceSets()` is used: only the client entrypoint exists; `fabric.mod.json` declares `environment: client`.
-- Loom 1.17 remaps mixin annotations directly in the production JAR. Verified in `control-0.1.1-alpha.jar`, `control-0.2.0-alpha.jar` and `control-0.2.1-alpha.jar`: `KeyboardHandlerMixin` targets `net/minecraft/class_309` / `method_1466`, `KeyMappingMixin` targets `net/minecraft/class_3675$class_306` / `method_1416`.
-- `withSourcesJar()` is intentionally disabled. A sources JAR contains `fabric.mod.json` and mixin configs but no compiled classes, so Fabric Loader registers it as a broken mod and crashes during Mixin `PREPARE`. Only `build/libs/control-<version>.jar` (the remapped production JAR) is installable. `ProductionJarPackagingTest` (3 unit tests, run after `remapJar`) verifies the JAR contains all declared mixin classes, has an expanded version and client entrypoint, contains no `.java` files, and that `build/libs` contains no `-sources.jar` or `-dev.jar`.
+- Loom 1.17 remaps mixin annotations directly in the production JAR. Verified in `control-0.1.1-alpha.jar`, `control-0.2.0-alpha.jar`, `control-0.2.1-alpha.jar`, `control-0.3.0-alpha.jar` and `control-0.3.1-alpha.jar`: `KeyboardHandlerMixin` targets `net/minecraft/class_309` / `method_1466`, `KeyMappingMixin` targets `net/minecraft/class_3675$class_306` / `method_1416`.
+- `withSourcesJar()` is intentionally disabled. A sources JAR contains `fabric.mod.json` and mixin configs but no compiled classes, so Fabric Loader registers it as a broken mod and crashes during Mixin `PREPARE`. Only `build/libs/control-<version>.jar` (the remapped production JAR) is installable. `ProductionJarPackagingTest` (4 unit tests, run after `remapJar`) verifies the JAR contains all declared mixin classes, has an expanded version and client entrypoint, contains the mod icon entry, contains no `.java` files, and that `build/libs` contains exactly one production JAR (no `-sources.jar` or `-dev.jar`).

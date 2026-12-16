@@ -17,14 +17,15 @@ Input Scope is the only feature that observes input. Its safeguards are enforced
 
 ## Other data handling
 
-- Configuration is stored locally at `<config dir>/control.json`. It contains only hotkey names, module toggles, accent key, reduced-motion flag and config version. Malformed, empty, oversized (over 256 KB) or unsupported files are copied to `control.json.corrupt` locally and replaced with safe defaults. Saves use a validated atomic temp-file replace.
+- Configuration is stored locally at `<config dir>/control.json`. It contains only hotkey names, module toggles, accent key, reduced-motion flag and config version. Malformed, empty, oversized (over 256 KB) or unsupported files are copied to `control.json.corrupt` locally and replaced with safe defaults; 0.3.1 skips the `.corrupt` copy when the original exceeds 1 MB to avoid an unbounded local copy. Saves use a validated atomic temp-file replace.
 - `/control` is a local client command; it does not execute shell or server commands. Quick Actions cannot execute shell commands, server commands or arbitrary code; only explicitly registered local handlers run.
 - Clipboard use is limited to explicit local actions: copy Control version info, copy support report, copy performance diagnostics. No clipboard content is read.
 - Installed mod metadata (mod ids, names, versions) is read locally through Fabric Loader for display/search/comparison only.
-- Pack X-Ray reads local resource-pack JSON/PNG files on demand in memory only. Texture previews are created through `NativeImage`/`DynamicTexture` with size limits (4 MB file / PNG IHDR dimension check before decode / 512 px display max) and a bounded 24-entry LRU cache, and are released on eviction, resource reload and client shutdown. It never reads world chunks beyond the block under the crosshair, never reveals hidden world information, performs no network access and writes no resource contents to disk.
+- Pack X-Ray reads local resource-pack JSON/PNG files on demand in memory only. Texture previews are created through `NativeImage`/`DynamicTexture` with size limits (4 MB file / PNG signature and IHDR dimension check before decode / 512 px display max); only successful previews are cached in a bounded 24-entry LRU, and textures are released on eviction, resource reload and client shutdown. It never reads world chunks beyond the block under the crosshair, never reveals hidden world information, performs no network access and writes no resource contents to disk.
 - Performance Lab is opt-in and disabled by default. It records only local aggregate timing/memory samples in bounded buffers, local benchmark sessions (`config/control-benchmarks.json`, max 12, atomic), environment labels (renderer/backend/vendor/version, Java/OS/window/scale/graphics preset), detected optimization mod names/versions and local compatibility caution text. Diagnostic export includes aggregate timing, environment labels, optimization mod names and local sessions; it explicitly excludes player names, server addresses, world names, chat, tokens and filesystem paths. No upload happens.
 - Change Receipt stores a local baseline (`config/control-baseline.json`, 1 MB cap and atomic save) of mod metadata, supported Minecraft client options and environment labels. Malformed, empty or future-schema baseline files are rejected, backed up as `.corrupt`, and never rewritten; the UI shows a recovery notice until a new baseline is saved. The support report is sanitized (no paths, player/server/world/chat/token data), makes no causal crash claim and is only copied to the clipboard when the user presses the copy button. Control never installs, deletes or rolls back mods.
 - Launcher and modpack identity are shown as Unknown; Control does not guess a mod id or inspect launcher files.
+- Control itself has no network code. Optional third-party mods loaded alongside Control may make their own network requests (for example, OneConfig downloaded sound assets and StackDeobfuscator fetched mappings during isolated production tests); those are outside Control and not initiated by it.
 
 ## Command execution limits
 
@@ -36,6 +37,12 @@ Input Scope is the only feature that observes input. Its safeguards are enforced
 
 - One narrow reflective bridge exists in `ModMenuIntegration`, limited to three public Mod Menu methods and only attempted when Mod Menu is loaded. This avoids compile-time coupling to a specific Mod Menu or mapping version.
 - Fabric API remains the only additional required runtime dependency. Gson ships with Minecraft 1.21.11 (declared explicitly for tests/build) and test-only JUnit is not bundled. Mod Menu, Sodium, Iris, ImmediatelyFast, Hotwire, OneConfig, Polydium and Kotlin are optional; none are bundled or required. No native libraries or downloaded executable extensions are added.
+
+## Repository and CI hygiene
+
+- GitHub Actions are pinned to full commit SHAs with version comments; checkout uses `persist-credentials: false`; the Gradle wrapper is validated; Dependabot is configured for GitHub Actions and Gradle.
+- CI scans tracked files for local user paths and credential patterns and verifies the production JAR contains the expected metadata, mixin config, license, icon and entry point with no `.java` files.
+- No secrets, tokens or local user paths are committed; local logs and screenshots stay under ignored `artifacts/`.
 
 ## Reporting
 

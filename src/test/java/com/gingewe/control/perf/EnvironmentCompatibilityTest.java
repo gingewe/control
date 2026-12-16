@@ -23,11 +23,13 @@ class EnvironmentCompatibilityTest {
 	}
 
 	@Test
-	void unverifiedVulkanCombinationsAreCautionedNotClaimedBroken() {
+	void vulkanCombinationsReportVerifiedStartupAndKnownConflicts() {
 		List<String> notes = EnvironmentCompatibility.notes(Set.of("vulkanmod", "polydium", "immediatelyfast"));
-		assertTrue(notes.stream().anyMatch(note -> note.contains("unverified")));
+		assertTrue(notes.stream().anyMatch(note -> note.contains("Polydium declares a conflict with VulkanMod")));
+		assertTrue(notes.stream().anyMatch(note -> note.contains("failed in an isolated harness")));
 		assertTrue(notes.stream().anyMatch(note -> note.contains("depends on the exact versions")));
-		assertTrue(notes.stream().anyMatch(note -> note.contains("not been runtime-tested")));
+		assertTrue(notes.stream().anyMatch(note -> note.contains("startup with VulkanMod 0.6.8+1.21.11 was verified")));
+		assertTrue(notes.stream().anyMatch(note -> note.contains("interactive UI rendering is not verified")));
 	}
 
 	@Test

@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.3.1-alpha — Branding, focused audit, VulkanMod startup and tooling (2026-12-16)
+
+Candidate build for owner testing from `0.3.0-alpha` (commit `ada72eb`). The verified `0.3.0-alpha` JAR is preserved locally at `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` (SHA-256 `575391b10bd22e50d0d41f3e78b0c5b5b2f2513fc2689a9bf7f47d3cd2c0d476`). No public release.
+
+### Added (branding)
+
+- Original **Core Cube** logo: isometric voxel cube with inset dark core and power glyph. Replaces the Windows-like four-square mark; no Windows, PowerToys, Minecraft or other proprietary logo/texture was copied.
+- Three original concepts in `docs/branding/concepts/`: **A. Core Cube** (selected), **B. Power Prism** (cube + lightning bolt) and **C. Mech Block** (front-facing beveled technical block), each as SVG and 32/128/512 PNG exports plus icon variants. Selected production assets: `docs/branding/control-logo.svg`, `control-logo-{64,128,256,512}.png`, `control-logo-lockup.svg`, `control-icon-128.png`.
+- Mod icon `src/main/resources/assets/control/icon.png` (128×128 opaque graphite tile), declared as `"icon": "assets/control/icon.png"` in `fabric.mod.json`.
+- In-game brand mark: `UiDraw.brand(...)` with a 16×16 `BRAND_MASK` and `UiDraw.shade(...)`, tinted by the active accent; used in the sidebar brand box and About hero. `Icon.OVERVIEW` changed from four equal squares to a three-panel dashboard layout.
+- `docs/BRANDING.md` documents concepts, selection rationale, assets and implementation. A Freebuff design board with the three concepts and selected usage was created; Figma was not connected in this environment.
+
+### Fixed (focused audit)
+
+- **Pack X-Ray preview hardening**: `PackXrayTextureCache` now requires a valid PNG signature/IHDR before decode (`Texture preview requires a PNG file.`) and caches only successful previews, so malformed non-PNG files cannot allocate before rejection and failed previews cannot evict usable ones.
+- **Config recovery bound**: `ConfigStore` skips copying a `.corrupt` backup when the original file exceeds 1 MB (`Backup skipped because the file exceeds 1 MB.`), preventing an unbounded local copy; regression test `ConfigStoreTest.veryLargeConfigSkipsUnboundedBackupCopy`.
+- **Performance Lab session guard**: `PerformanceLabService.startSession` returns false when a recording is already active instead of silently clearing it.
+- **Render-path allocations**: Control Home performance page uses static labels/nav arrays, cached tick line and card values; Overview uses static `PAGES` and switch-selected values; wrapped-text cache uses nested text/width keys without per-lookup composite strings. These affect only the open Control Home screen, not gameplay HUD or frame sampling.
+- **VulkanMod compatibility notes**: `EnvironmentCompatibility` now distinguishes verified isolated startup with VulkanMod `0.6.8+1.21.11` from unverified interactive UI rendering. VulkanMod + Polydium reports that Polydium declares a conflict with VulkanMod and that startup with the pair failed in an isolated harness (see Verified).
+
+### Changed (CI, dependencies and repository hygiene)
+
+- `.github/workflows/build.yml`: all actions pinned to full commit SHAs with version comments (`actions/checkout` v6, `gradle/actions/wrapper-validation` v6, `actions/setup-java` v5, `actions/upload-artifact` v7); `persist-credentials: false`; packaging check also requires `assets/control/icon.png`; new repository-hygiene step scans tracked files for local user paths and credential patterns.
+- Added `.github/dependabot.yml` for weekly GitHub Actions and Gradle updates.
+- `ProductionJarPackagingTest` now checks the mod icon entry and that `build/libs` contains exactly one JAR.
+- Added `docs/AUDIT_2026-12-16.md`, `docs/TOOLING.md` and `docs/research/2026-12-16-competitive-and-vulkan.md`; updated documentation index and cross-links.
+
+### Verified
+
+- `./gradlew build --console=plain`: success; **76 unit tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/test/TEST-*.xml`); only `build/libs/control-0.3.1-alpha.jar` in `build/libs` (SHA-256 `0f217b6f017427c5f2115f9b217d62b8e32d8fc6d408dd475ad884dd02e417b2`).
+- Clean Fabric Client GameTest: **368 checks passed**, exit 0, **49 screenshots** in local `artifacts/phase4/screenshots/`; reviewed sidebar/About brand mark screenshots.
+- Compatibility Client GameTest (Sodium `0.8.15+mc1.21.11`, Iris `1.10.8+mc1.21.11`, ImmediatelyFast `1.14.4+1.21.11`, Mod Menu `17.0.1`): **380 checks passed**, exit 0, **51 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- Isolated production startup with `control-0.3.1-alpha.jar`:
+  - Clean Fabric API: 49 loaded mods, `STARTUP_OK` at `Sound engine started`.
+  - VulkanMod `0.6.8+1.21.11` (SHA-512 verified from Modrinth) + Fabric API: 63 loaded mods including `control 0.3.1-alpha` and `vulkanmod 0.6.8+1.21.11`, `STARTUP_OK` at `Sound engine started`; no Control mixin errors. Startup/mixin application only; interactive VulkanMod UI rendering remains unverified.
+  - Full OneClient `v2.0.682` 1.21.11 mod set: 408 loaded mods including `control 0.3.1-alpha`, Hotwire `0.9.8.1-beta.2`, OneConfig `1.12.0`, Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`; `STARTUP_OK` at `Sound engine started`; no Control mixin errors.
+  - VulkanMod + Polydium `1.4.43` (with OneConfig `1.12.0`, fabric-language-kotlin `1.14.4`, Polycompose `3.2.1`, AsyncLogger `2.2.3`): **failed**. Fabric Loader warned that Polydium conflicts with any version of VulkanMod; startup then crashed inside VulkanMod's device enumeration (`OutOfMemoryError: Out of stack space` at `Device.getUnsupportedExtensions`). This is a third-party incompatibility, not a Control mixin failure. OneConfig also downloaded sound assets from GitHub during the isolated run (third-party behavior; Control adds no networking).
+- Logs are local under `artifacts/phase5/` (`prod-031-*.out`, `gametest-*-final.out`); 0.3.0 VulkanMod startup log is `artifacts/phase5/vulkan-030.out`.
+
+### Not yet verified
+
+- Interactive VulkanMod UI/gameplay rendering (Control Home, Pack X-Ray previews, Performance Lab) — startup only was verified. VulkanMod + Polydium is not a supported combination (Polydium declares a conflict).
+- Owner manual pass in personal OneClient with Vulkan/Polydium; real gameplay benchmark sessions/noise floor; live Hotwire rebind; external voice overlay; normal-client mouse/fullscreen pass.
+- Figma design workflow (Figma not connected); Serena Java language server inactive (no symbol-level Serena use).
+
 ## 0.3.0-alpha — Owner feedback fixes, graphite redesign and verification (2026-12-16)
 
 ### Fixed

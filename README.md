@@ -6,21 +6,21 @@ Control is an independent, client-side utility suite for **Minecraft Java Editio
 
 Control is inspired by Microsoft PowerToys, OneConfig, OneClient and Hotwire. Those projects are **inspiration and compatibility targets only**. Control is original code, has no mandatory dependency on them and does not bundle or copy their code or assets.
 
-> **Status:** `0.3.0-alpha` is a local alpha for owner testing. No public binary release is published. Build the mod from source with the instructions below.
+> **Status:** `0.3.1-alpha` is a local candidate for owner testing. No public binary release is published. Build the mod from source with the instructions below.
 
 ## Highlights
 
 | Feature | What it does |
 | --- | --- |
-| **Control Home** | Nine-page graphite/charcoal dashboard: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings and About. Global search without automatic focus stealing, original icons, customizable accents, reduced motion and direct enable controls on disabled pages. |
+| **Control Home** | Nine-page graphite/charcoal dashboard: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings and About. Original **Core Cube** brand mark and mod icon, global search without automatic focus stealing, original icons, customizable accents, reduced motion and direct enable controls on disabled pages. |
 | **Input Scope** *(experimental, off by default)* | Shows where an armed `Space` or `E` press is observed to travel in Minecraft. Bounded trace, text-entry guard, never records characters or cancels input. |
 | **Inspector** | Shows the previous screen and its widgets, resolves keybind origins, separates confirmed, potential and context-separated conflicts, and rebinds one selected key or mouse button. Includes free-key suggestions. |
 | **Quick Actions** | Searchable palette for Control pages, local copy actions, vanilla settings screens, keybinds and mod config screens through Mod Menu when installed. |
-| **Pack X-Ray** | Inspects the block under the crosshair through blockstate, model and texture resource stacks. Shows the winning pack and shadowed candidates, with bounded multi-color texture previews (fixed 1.21.11 `blit` UV range in 0.3.0) and honest notes. Resource-pack inspection only, not hidden world data. |
+| **Pack X-Ray** | Inspects the block under the crosshair through blockstate, model and texture resource stacks. Shows the winning pack and shadowed candidates, with bounded multi-color texture previews (fixed 1.21.11 `blit` UV range in 0.3.0; PNG-only precheck and no error-preview caching in 0.3.1) and honest notes. Resource-pack inspection only, not hidden world data. |
 | **Performance Lab** *(opt-in, off by default)* | Per-frame `GameRenderer` hook sampling, bounded live FPS/frame-time and tick graph (600 frames / 200 ticks), whole-recording benchmark statistics with active/elapsed time and frame count, paused-state reporting, A/B comparison, environment notes and sanitized local diagnostics. |
 | **Change Receipt** | Saves a local baseline of installed mods and supported Minecraft settings, shows exact differences and copies a sanitized, non-causal support report. Never changes mods or settings. |
 
-Detailed feature notes, limits and verification results are in the [documentation index](docs/README.md).
+Detailed feature notes, limits and verification results are in the [documentation index](docs/README.md). Branding assets and logo concepts are in [docs/BRANDING.md](docs/BRANDING.md).
 
 ## Requirements and installation
 
@@ -42,7 +42,7 @@ No public JAR is released yet. Build it locally:
 gradlew.bat build
 ```
 
-Install **only** `build/libs/control-0.3.0-alpha.jar` in your Minecraft `mods` folder. The build intentionally does not create a sources JAR: a JAR with a mod metadata file and mixin configs but no compiled classes is treated as a broken mod by Fabric Loader. `build/libs` must contain only the production JAR.
+Install **only** `build/libs/control-0.3.1-alpha.jar` in your Minecraft `mods` folder. The build intentionally does not create a sources JAR: a JAR with a mod metadata file and mixin configs but no compiled classes is treated as a broken mod by Fabric Loader. `build/libs` must contain only the production JAR.
 
 ## Usage
 
@@ -58,16 +58,17 @@ Verified in isolated Minecraft instances on 2026-12-16. See [docs/COMPATIBILITY.
 
 | Environment | Status |
 | --- | --- |
-| Clean Fabric 1.21.11 | Verified: 368 automated client checks and 75 unit tests pass. |
+| Clean Fabric 1.21.11 | Verified: 368 automated client checks and 76 unit tests pass. |
 | Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 380 automated client checks pass, including real Mod Menu and Iris config-screen navigation and four-color Pack X-Ray preview pixel checks. |
-| Isolated OneClient `v2.0.682` 1.21.11 mod set (408 loaded mods) | Production JAR (`control-0.3.0-alpha.jar`) startup verified with Hotwire, OneConfig, Polydium, Sodium and Iris loaded; no Control mixin errors. Interactive gameplay in OneClient remains manual. |
-| VulkanMod / Polydium runtime | VulkanMod was not available in the isolated runtime harness (Polydium loaded in startup only). Caution notes are research-based only; owner Vulkan/Polydium testing remains manual and no runtime compatibility claim is made. |
+| Isolated OneClient `v2.0.682` 1.21.11 mod set (408 loaded mods) | Production JAR (`control-0.3.1-alpha.jar`) startup verified with Hotwire, OneConfig, Polydium, Sodium and Iris loaded; no Control mixin errors. Interactive gameplay in OneClient remains manual. |
+| VulkanMod `0.6.8+1.21.11` | Isolated production startup verified with Fabric API + Control (63 loaded mods, reached `Sound engine started`, no Control mixin errors). Interactive VulkanMod UI/gameplay rendering is not verified. |
+| VulkanMod + Polydium | Not compatible in the isolated test: Polydium `1.4.43` declares a conflict with any VulkanMod version, and startup with the pair failed inside VulkanMod device enumeration. Use one renderer/optimizer stack at a time; no compatibility claim is made. |
 
 Optional integrations are detected only when the other mod is installed and never become required dependencies. OneClient and other launchers or modpacks are shown as **Unknown** because Fabric does not expose reliable launcher metadata; Control does not guess a mod ID.
 
 ## Privacy and safety
 
-Control has no accounts, telemetry, analytics, relay servers, network calls, token access or shell execution. All data stays local. Configuration, baselines and benchmark sessions use validated atomic saves with bounded sizes and `.corrupt` recovery. Pack X-Ray and change reports read local game metadata only; clipboard use happens only when the player presses a copy button.
+Control has no accounts, telemetry, analytics, relay servers, network calls, token access or shell execution. All data stays local. Configuration, baselines and benchmark sessions use validated atomic saves with bounded sizes and `.corrupt` recovery; config backup copies are skipped above 1 MB. Pack X-Ray and change reports read local game metadata only; clipboard use happens only when the player presses a copy button.
 
 Input Scope never records typed characters, chat, passwords or OS-wide input. It traces only while explicitly armed, auto-disarms after 5 seconds and stops immediately in text-entry screens. Read [SECURITY.md](SECURITY.md) for the full model.
 
@@ -77,6 +78,9 @@ Start with the [documentation index](docs/README.md):
 
 - [Development guide](docs/DEVELOPMENT.md) — toolchain, commands and workflow
 - [Architecture](docs/ARCHITECTURE.md) — source layout and technical contracts
+- [Branding and logo concepts](docs/BRANDING.md) — original Core Cube mark and assets
+- [Audit 2026-12-16](docs/AUDIT_2026-12-16.md) — focused correctness, performance, security, privacy and compatibility audit
+- [Tooling and capabilities](docs/TOOLING.md) — local skills, RTK, Serena/MCP and Freebuff workflow notes
 - [Testing](docs/TESTING.md) — automated results and checks awaiting a human tester
 - [Compatibility](docs/COMPATIBILITY.md) — verified versions and limits
 - [Pack X-Ray](docs/PACK_XRAY.md) and [Performance Lab](docs/PERFORMANCE_LAB.md) — implementation details and limits
@@ -93,15 +97,15 @@ Start with the [documentation index](docs/README.md):
 ./gradlew runClientGameTest -PcontrolCompatMods   # optional 380-check compatibility suite
 ```
 
-GitHub Actions runs `./gradlew build --console=plain` on Java 21 and verifies that the single artifact is a production JAR containing the mod metadata, mixin config, license and entry point, with no source files. CI does not upload a release or publish to Modrinth. Client game tests require a display/GPU and are run locally.
+GitHub Actions runs `./gradlew build --console=plain` on Java 21, validates the Gradle wrapper, verifies that the single artifact is a production JAR containing the mod metadata, mixin config, license, icon and entry point, with no source files, and scans tracked files for local user paths and credential patterns. Actions are pinned to full commit SHAs and Dependabot is configured for Actions and Gradle. CI does not upload a release or publish to Modrinth. Client game tests require a display/GPU and are run locally.
 
 ## Known limitations
 
-- `0.3.0-alpha` is for owner testing. Human visual/interactive checks in a normal client and OneClient (including Vulkan/Polydium) remain open; see [docs/TESTING.md](docs/TESTING.md).
+- `0.3.1-alpha` is a candidate for owner testing. Human visual/interactive checks in a normal client and OneClient (including Vulkan/Polydium) remain open; see [docs/TESTING.md](docs/TESTING.md).
 - Pack X-Ray reports resource-pack candidates only; it does not show atlas stitching, animated `.mcmeta` frames, shader overrides or rendered models. Multipart selection is conservative and labeled.
 - Performance Lab records local observations only. It does not optimize the game, change graphics settings or claim FPS gains without measured benchmarks.
 - Input Scope remains experimental and disabled by default until a human manual pass and product decision.
-- VulkanMod and Polydium compatibility notes are research-based cautions, not runtime guarantees.
+- VulkanMod startup is verified in isolation, but interactive VulkanMod rendering is not. Polydium declares a conflict with VulkanMod; the pair failed isolated startup and is not claimed compatible.
 
 ## License
 
