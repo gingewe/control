@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.3.6-alpha — Navigation reorganization: Tools hub, favorites, sidebar shortcuts and Diagnostics (2026-12-17)
+
+Candidate build for owner testing from `0.3.5-alpha` (commit `b1dc1f2`). The `0.3.5-alpha` build directory JAR was overwritten before archiving; a local archive copy rebuilt from commit `b1dc1f2` is at `artifacts/phase5-0.3.5/control-0.3.5-alpha.jar` (SHA-256 `4849681c69dcf5c0dffb5de2f1bd308beabb8fe9bb643438aa3ec1ad3135774b`). Earlier archived JARs remain unchanged. No public release.
+
+### Navigation
+
+- **Minimal primary sidebar**: Overview, Tools, Diagnostics, Performance Lab, Settings and About. Tool pages (`Modules`, `Inspector`, `Quick Actions`, `Pack X-Ray`, `Sound`) stay reachable from Tools, Quick Actions, deep links and optional sidebar shortcuts. Performance Lab remains a top-level entry.
+- **Central Tools page** (`ControlPage.TOOLS`): six searchable tool cards (Inspector, Quick Actions, Pack X-Ray, Sound Inspector, Input Scope, Modules) with category/status line, description, icon, star favorite toggle and pin sidebar-shortcut toggle. `All`/`Favorites N` filter chips, `Up`/`Down` selection, `Enter`/click open, and Input Scope opens Modules filtered to Input Scope.
+- **Favorites and optional sidebar shortcuts**: `favoriteTools` (max 8) and `sidebarShortcuts` (max 4) persist in `control.json`; pinned tools appear under **SHORTCUTS** in the sidebar. Both lists start empty, so the default sidebar stays minimal.
+- **Diagnostics**: `ControlPage.RECEIPT` is now titled **Diagnostics** with subtitle **Change Receipt and Mod Health**. Change Receipt and Mod Health remain on one scrollable page; if Change Receipt is disabled, Mod Health stays available below its disabled card.
+- **Preserved routes and actions**: all existing `ControlPage` names, `/control open <page>` routes, `fromKey` aliases (`actions`, `xray`, `packxray`, `perf`, `sounds`, `mixer`), Quick Action ids, hotkeys and module settings remain. Added aliases `diagnostics`, `health`, `mod_health`, `modhealth`, `change_receipt`, `home`, `performance_lab`, `sound_inspector`; added Quick Actions `control.open_tools` and `control.open_diagnostics`.
+- **Original UI additions**: code-drawn `TOOLS`, `DIAGNOSTICS`, `STAR` and `PIN` icons; Tools page uses the existing scroll container, wrap cache and native fills/text. No new mixins, dependencies, networking, framebuffers or per-frame allocations.
+
+### Configuration version 3
+
+- `ControlConfig.CURRENT_VERSION = 3` adds `favoriteTools` and `sidebarShortcuts` (empty by default).
+- Version-1 configs still enable Sound Inspector and migrate without a recovery message; version-2 configs keep explicit module flags (including `soundInspectorEnabled = false`) and migrate with empty navigation lists.
+- Invalid, duplicate or over-limit tool ids are sanitized; repaired files report the standard invalid-config message.
+
+### Tests and verification
+
+- Unit tests: **122 total, 0 failures, 0 errors, 0 skipped**. Added `ConfigStoreTest` coverage for version-2→3 migration, invalid/duplicate/over-limit tool sanitization and null lists.
+- Clean Fabric Client GameTest: **524 checks passed**, exit 0, **70 screenshots** in local `artifacts/phase4/screenshots/`.
+- Compatibility GameTest (Sodium `0.8.15`, Iris `1.10.8`, ImmediatelyFast `1.14.4`, Mod Menu `17.0.1`): **536 checks passed**, exit 0, **72 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- New GameTest checks cover: Tools page six-card list, search filtering, card click, keyboard selection/Enter, favorite toggle and persistence, pin shortcut toggle and persistence, Favorites filter, sidebar shortcut click, unpin/unfavorite cleanup, Diagnostics title/subtitle grouping, deep-link aliases, Quick Action entries, primary-page arrow cycling, module toggles and on-disk navigation-list parity.
+- Screenshot review: Tools default/favorited/pinned/favorites-filter at 427x240, Tools at 640x360, 854x480 and 1280x720, Diagnostics, and compat pinned-shortcut view. Shortened the Tools subtitle and status labels after narrow-width review.
+- `./gradlew build --console=plain` succeeded; only `build/libs/control-0.3.6-alpha.jar` in `build/libs` (SHA-256 `30f1baf6b1a50d14ea7020e89f30d9e3309f4e7cbccab2c01fedaee3a3f716bf`).
+- Docs: added `docs/NAVIGATION.md`; updated README, AGENTS, HANDOFF, TESTING, ARCHITECTURE, COMPATIBILITY, ROADMAP, BACKLOG, DEVELOPMENT and docs index.
+
 ## 0.3.5-alpha — Sound Inspector, vanilla channel mixer and next-capability research (2026-12-17)
 
 Candidate build for owner testing from `0.3.4-alpha` (commit `9b65da3`). The `0.3.4-alpha` build directory JAR was superseded before archiving; a local archive copy rebuilt from commit `9b65da3` is at `artifacts/phase5-0.3.4/control-0.3.4-alpha.jar` (SHA-256 `71cf71ca1a56a225344b933a9b9ee34e45659abd0f2b001fb3879be37ff1b99f`). Earlier archived JARs remain unchanged. No public release.

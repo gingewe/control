@@ -32,7 +32,8 @@ public final class UiDraw {
 	public static final int BUTTON_HOVER = 0xFF2F333A;
 
 	public enum Icon {
-		OVERVIEW, MODULES, INSPECTOR, COMMAND, CUBE, PULSE, RECEIPT, GEAR, INFO, SEARCH, POWER, PLAY, STOP, SOUND
+		OVERVIEW, TOOLS, DIAGNOSTICS, MODULES, INSPECTOR, COMMAND, CUBE, PULSE, RECEIPT, GEAR, INFO, SEARCH, POWER,
+		PLAY, STOP, SOUND, STAR, PIN
 	}
 
 	/**
@@ -366,6 +367,51 @@ public final class UiDraw {
 				px(g, x, y, u, 6, 2, 1, 1, color);
 				px(g, x, y, u, 7, 3, 1, 3, color);
 				px(g, x, y, u, 6, 6, 1, 1, color);
+			}
+			case TOOLS -> {
+				// Toolbox with handle and latch.
+				px(g, x, y, u, 3, 0, 3, 1, color);
+				px(g, x, y, u, 2, 1, 1, 1, color);
+				px(g, x, y, u, 6, 1, 1, 1, color);
+				px(g, x, y, u, 1, 2, 7, 1, color);
+				px(g, x, y, u, 0, 3, 1, 5, color);
+				px(g, x, y, u, 8, 3, 1, 5, color);
+				px(g, x, y, u, 1, 8, 7, 1, color);
+				px(g, x, y, u, 4, 4, 1, 3, color);
+			}
+			case DIAGNOSTICS -> {
+				// Rounded monitor with a pulse trace.
+				px(g, x, y, u, 1, 0, 7, 1, color);
+				px(g, x, y, u, 0, 1, 1, 7, color);
+				px(g, x, y, u, 8, 1, 1, 7, color);
+				px(g, x, y, u, 1, 8, 7, 1, color);
+				px(g, x, y, u, 2, 4, 1, 1, color);
+				px(g, x, y, u, 3, 3, 1, 2, color);
+				px(g, x, y, u, 4, 2, 1, 4, color);
+				px(g, x, y, u, 5, 3, 1, 2, color);
+				px(g, x, y, u, 6, 4, 1, 1, color);
+			}
+			case STAR -> {
+				px(g, x, y, u, 4, 0, 1, 2, color);
+				px(g, x, y, u, 3, 2, 3, 1, color);
+				px(g, x, y, u, 0, 3, 9, 1, color);
+				px(g, x, y, u, 1, 4, 7, 1, color);
+				px(g, x, y, u, 2, 5, 5, 1, color);
+				px(g, x, y, u, 2, 6, 2, 1, color);
+				px(g, x, y, u, 5, 6, 2, 1, color);
+				px(g, x, y, u, 1, 7, 2, 1, color);
+				px(g, x, y, u, 6, 7, 2, 1, color);
+				px(g, x, y, u, 0, 8, 1, 1, color);
+				px(g, x, y, u, 8, 8, 1, 1, color);
+			}
+			case PIN -> {
+				// Pushpin with a narrow point.
+				px(g, x, y, u, 3, 0, 3, 1, color);
+				px(g, x, y, u, 2, 1, 5, 2, color);
+				px(g, x, y, u, 3, 3, 3, 1, color);
+				px(g, x, y, u, 4, 4, 1, 2, color);
+				px(g, x, y, u, 3, 6, 3, 1, color);
+				px(g, x, y, u, 4, 7, 1, 2, color);
 			}
 		}
 	}

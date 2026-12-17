@@ -1,11 +1,12 @@
 # Roadmap
 
-## Alpha 0.3.5 (current candidate — 2026-12-17)
+## Alpha 0.3.6 (current candidate — 2026-12-17)
 
 | Item | Status |
 | --- | --- |
 | Fabric 1.21.11 scaffold, Java 21, Mojang mappings, Gradle wrapper | Done |
-| Baseline build and unit tests | Done (**120 unit tests**, including 10 `SoundResolverTest`, 4 `SoundMixerTest`, 13 `ConfigStoreTest` with version-2 migration/explicit-false tests, 3 `ProductionJarPackagingTest`, 4 `SampleAccumulatorTest`, 4 `TimedSampleWindowTest`, 3 `FrameHistoryTest`, 1 `OptimizationModCatalogTest`, 10 `ModHealthScannerTest`, 9 `ModelResolverTest`, 9 `ReceiptDiffTest`, 8 `PerformanceStatsTest` and 4 `SessionGuardTest` tests) |
+| Baseline build and unit tests | Done (**122 unit tests**, including 10 `SoundResolverTest`, 4 `SoundMixerTest`, 15 `ConfigStoreTest` with version-2→3 migration, explicit-false and navigation sanitization tests, 3 `ProductionJarPackagingTest`, 4 `SampleAccumulatorTest`, 4 `TimedSampleWindowTest`, 3 `FrameHistoryTest`, 1 `OptimizationModCatalogTest`, 10 `ModHealthScannerTest`, 9 `ModelResolverTest`, 9 `ReceiptDiffTest`, 8 `PerformanceStatsTest` and 4 `SessionGuardTest` tests) |
+| Navigation reorganization (Tools hub, favorites, sidebar shortcuts, Diagnostics) | Done (0.3.6): six-entry primary sidebar (Overview, Tools, Diagnostics, Performance Lab, Settings, About); `TOOLS` page with six searchable cards, `All`/`Favorites N` chips, star favorites (max 8) and optional pinned sidebar shortcuts (max 4); `RECEIPT` retitled Diagnostics grouping Change Receipt and Mod Health; all existing pages, deep links, Quick Actions, hotkeys and module settings preserved plus new aliases/actions; config v3 migration; clean 524 / compat 536 checks; `docs/NAVIGATION.md` |
 | Sound Inspector and vanilla channel mixer | Done (0.3.5): pure `SoundResolver`/`SoundMixer`, `SoundInspectorService`, 7th module `sound_inspector` (default enabled), 10th page `SOUND`, config v2 migration, read-only `sounds.json`/pack/.ogg explanation with override-pack GameTest, preview, 11-channel 5% mixer saved to `options.txt`; clean 479 / compat 491 checks; research in `docs/research/2026-12-17-next-capabilities.md`, feature doc `docs/SOUND_INSPECTOR.md` |
 | Mod Health false-positive fixes + expandable findings | Done: Loader-resolved metadata, installed vs active, breaks vs conflicts, async scan; owner manual pass 145 JARs / 405 mods / 0 errors / 0 warnings / 3 INFO overlaps; isolated probe 149 JARs / 407 mods / 0 errors / 0 warnings; `Show all N`/`Show less` wrapped expanded findings, scanner/truncation notes and atomic `ReportSnapshot` verified |
 | Performance Lab high-FPS graph, time-based live FPS, Minecraft Now and UI polish | Done (0.3.4): `TimedSampleWindow` 10 s / 8192-sample live window with honest `last X s` labels from actual `windowSeconds()`, five cards with separate `MINECRAFT NOW` (`1 s counter`), ms graph axis, responsive four-column/stacked comparison, scrollbar bounds/clamping, Polydium diagnostics, duplicate-start guard unit-tested via `SessionGuard`; clean 429 / compat 441 GameTest checks; owner 0.3.3 manual pass |
@@ -25,13 +26,13 @@
 | About/environment reporting (Unknown launcher/modpack, per-component detection incl. Hotwire, renderer fallback, compatibility notes) | Implemented; verified in clean and compatibility runs; 0.3.1 notes separate verified VulkanMod startup from unverified interactive UI and report the Polydium conflict |
 | Configuration persistence, recovery, rebindable hotkeys, accent/reduced motion | Implemented; unit-tested; on-disk persistence across disconnect/reconnect verified in game; 256 KB cap recovery tested; 0.3.1 skips `.corrupt` backup copies above 1 MB |
 | Mod Menu optional integration | Implemented through public API; real Mods screen and Iris `ShaderPackScreen` opened and returned in compat GameTest |
-| Fabric Client GameTest suite (isolated world, clean + compatibility runs) | Done — **479 clean checks / 491 compat checks**; **61 / 63 screenshots** in local `artifacts/phase4/` |
-| Local alpha JAR | Candidate built at `build/libs/control-0.3.5-alpha.jar` (SHA-256 `47d821498908abdd952d0e6b74ed9c0ab9fa4b756e1941dc46f3836811abbd49`); only this production JAR is in `build/libs`; `0.3.4-alpha` archive rebuilt from commit `9b65da3` at `artifacts/phase5-0.3.4/control-0.3.4-alpha.jar` (SHA-256 `71cf71ca1a56a225344b933a9b9ee34e45659abd0f2b001fb3879be37ff1b99f`); `0.3.3-alpha` preserved at `artifacts/phase5-0.3.3/`, `0.3.2-alpha` at `artifacts/phase5-0.3.2/`, `0.3.1-alpha` at `artifacts/phase5-0.3.1/` and `0.3.0-alpha` at `artifacts/phase4-0.3.0/` |
+| Fabric Client GameTest suite (isolated world, clean + compatibility runs) | Done — **524 clean checks / 536 compat checks**; **70 / 72 screenshots** in local `artifacts/phase4/` |
+| Local alpha JAR | Candidate built at `build/libs/control-0.3.6-alpha.jar` (SHA-256 `30f1baf6b1a50d14ea7020e89f30d9e3309f4e7cbccab2c01fedaee3a3f716bf`); only this production JAR is in `build/libs`; `0.3.5-alpha` archive rebuilt from commit `b1dc1f2` at `artifacts/phase5-0.3.5/control-0.3.5-alpha.jar` (SHA-256 `4849681c69dcf5c0dffb5de2f1bd308beabb8fe9bb643438aa3ec1ad3135774b`); `0.3.4-alpha` archive rebuilt from commit `9b65da3` at `artifacts/phase5-0.3.4/control-0.3.4-alpha.jar` (SHA-256 `71cf71ca1a56a225344b933a9b9ee34e45659abd0f2b001fb3879be37ff1b99f`); `0.3.3-alpha` preserved at `artifacts/phase5-0.3.3/`, `0.3.2-alpha` at `artifacts/phase5-0.3.2/`, `0.3.1-alpha` at `artifacts/phase5-0.3.1/` and `0.3.0-alpha` at `artifacts/phase4-0.3.0/` |
 | Production JAR startup in isolated environments | Verified for 0.3.3-alpha: full OneClient 1.21.11 mod set (408 mods; health probe 149 JARs / 407 mods / 0 errors / 0 warnings); 0.3.4 code isolated Polydium `1.4.43` lite Vulkan target reached world/sampling and ran overhead probes with no Control mixin errors; earlier 0.3.2 startup verified clean Fabric API (49 mods) and VulkanMod `0.6.8+1.21.11` (63 mods); no Control mixin errors. VulkanMod + Polydium failed (Polydium declares conflict; VulkanMod device enumeration error). Interactive VulkanMod UI remains manual |
 | Research: competitors, Fabric APIs, renderer/optimizer compatibility, Lens, Swift | Done: `docs/research/2026-12-15-*.md` and `docs/research/2026-12-16-competitive-and-vulkan.md`; Lens and Swift are separate future projects, not in Control |
 | Tooling review (skills, RTK, Serena/MCP, Freebuff) | Done: `docs/TOOLING.md`; Serena Java LSP inactive; Figma not connected |
 | Owner manual pass on `0.3.3-alpha` (OneClient `1.4.45` + Polydium + Vulkan) | Passed: Mod Health (145 JARs / 405 mods / 0 errors / 0 warnings / 3 INFO overlaps), Pack X-Ray, Change Receipt, benchmark recording, A/B comparison, diagnostic export |
-| Human manual pass on `0.3.5-alpha` and other manual items (normal client visual/interactive, audio preview/channel listening, voice overlay, real OneClient interaction, real benchmark runs, interactive VulkanMod UI) | Remaining manual follow-up (see `TESTING.md`) |
+| Human manual pass on `0.3.6-alpha` / `0.3.5-alpha` and other manual items (normal client visual/interactive, navigation/Tools/Diagnostics, audio preview/channel listening, voice overlay, real OneClient interaction, real benchmark runs, interactive VulkanMod UI) | Remaining manual follow-up (see `TESTING.md`) |
 
 ### Input Scope gate status
 
@@ -45,7 +46,7 @@ The original runtime gate was checked inside the isolated Minecraft client by `.
 
 Input Scope still stays labelled experimental and disabled by default until a human manual pass and explicit product decision.
 
-## Future work (not in 0.3.5-alpha)
+## Future work (not in 0.3.6-alpha)
 
 - Pack X-Ray follow-up: optional displayed enumeration of all blockstate variants/parts, transparent-layer fixtures, hidden mod pack descriptions where metadata is reliable.
 - Performance Lab follow-up: real benchmark protocol runs in representative scenes, broader overhead/noise-floor checks (other GPUs/stacks, long sessions, Control Home open), optional JFR/Spark guidance; optional integration API for the separate Swift optimizer.

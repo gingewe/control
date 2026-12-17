@@ -63,10 +63,30 @@ public final class ControlHomeScreen extends Screen {
 	private static final DateTimeFormatter UTC_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT)
 			.withZone(ZoneOffset.UTC);
 	private static final ControlPage[] PAGES = ControlPage.values();
+	private static final ControlPage[] PRIMARY_PAGES = ControlPage.primaryPages();
 	private static final String[] OVERVIEW_CARD_LABELS = {"MODULES", "KEYBINDS", "ENVIRONMENT", "PERFORMANCE"};
-	private static final String[] OVERVIEW_NAV_LABELS = {"Inspector", "Pack X-Ray", "Performance", "Command Palette"};
-	private static final ControlPage[] OVERVIEW_NAV_TARGETS = {ControlPage.INSPECTOR, ControlPage.PACK_XRAY,
+	private static final String[] OVERVIEW_NAV_LABELS = {"Tools", "Diagnostics", "Performance", "Command Palette"};
+	private static final ControlPage[] OVERVIEW_NAV_TARGETS = {ControlPage.TOOLS, ControlPage.RECEIPT,
 			ControlPage.PERFORMANCE, ControlPage.QUICK_ACTIONS};
+	private static final List<ToolEntry> TOOL_CATALOG = List.of(
+			new ToolEntry("inspector", "Inspector", "Inspector", "Keybinds",
+					"Inspect screens, keybind origins and conflicts, and rebind one key at a time.",
+					UiDraw.Icon.SEARCH, ControlPage.INSPECTOR, "inspector", false),
+			new ToolEntry("quick_actions", "Quick Actions", "Actions", "Palette",
+					"Search Control pages, vanilla settings, keybinds, installed mods and local actions.",
+					UiDraw.Icon.COMMAND, ControlPage.QUICK_ACTIONS, "quick_actions", false),
+			new ToolEntry("pack_xray", "Pack X-Ray", "Pack X-Ray", "Resources",
+					"Inspect winning resource-pack models and textures for the targeted block.",
+					UiDraw.Icon.CUBE, ControlPage.PACK_XRAY, "pack_xray", false),
+			new ToolEntry("sound_inspector", "Sound Inspector", "Sound", "Audio",
+					"Inspect sound events, files and pack layers, preview sounds and mix vanilla channels.",
+					UiDraw.Icon.SOUND, ControlPage.SOUND, "sound_inspector", false),
+			new ToolEntry("input_scope", "Input Scope", "Input Scope", "Experimental",
+					"Arm and trace Space, E, F or Q input routes for 5 seconds. Off by default.",
+					UiDraw.Icon.POWER, ControlPage.MODULES, "input_scope", true),
+			new ToolEntry("modules", "Modules", "Modules", "Manage",
+					"Enable, disable and configure Control modules, including Input Scope and Performance Lab.",
+					UiDraw.Icon.MODULES, ControlPage.MODULES, null, false));
 	private static final String[] PERF_CARD_LABELS = {"AVERAGE FPS", "MINECRAFT NOW", "1% LOW", "5% LOW", "JVM MEMORY"};
 	private static final String[] PERF_CARD_SUBS = {"", "1 s counter", "p99 in window", "p95 in window", "used / max"};
 	private static final String PERF_LIMITS = "Measurements: client render-thread frame intervals (includes vsync and FPS-limit waits), client tick duration and whole-JVM memory. No GPU timing, server tick or per-mod breakdown. Paused screens are excluded. Live cards use up to a "
@@ -87,6 +107,10 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private record PaletteResult(String title, String category, String description, Runnable action, boolean infoOnly) {
+	}
+
+	private record ToolEntry(String id, String name, String shortName, String category, String description,
+			UiDraw.Icon icon, ControlPage target, String moduleId, boolean experimental) {
 	}
 
 	private record SessionRow(BenchmarkSession session, String label, String metrics, String time, boolean before, boolean after) {
@@ -162,6 +186,32 @@ public final class ControlHomeScreen extends Screen {
 	private ScreenInspector.ScreenInfo screenInfo;
 	private List<ControlModule> allModules = List.of();
 	private List<ControlModule> visibleModules = List.of();
+	private List<ToolEntry> visibleTools = List.of();
+	private boolean toolsFavoritesOnly;
+	private int toolCard0X;
+	private int toolCard0Y;
+	private int toolCard0W;
+	private int toolCard0H;
+	private int toolFavorite0X;
+	private int toolFavorite0Y;
+	private int toolFavorite0W;
+	private int toolFavorite0H;
+	private int toolPin0X;
+	private int toolPin0Y;
+	private int toolPin0W;
+	private int toolPin0H;
+	private int toolsAllFilterX;
+	private int toolsAllFilterY;
+	private int toolsAllFilterW;
+	private int toolsAllFilterH;
+	private int toolsFavoritesFilterX;
+	private int toolsFavoritesFilterY;
+	private int toolsFavoritesFilterW;
+	private int toolsFavoritesFilterH;
+	private int sidebarShortcut0X;
+	private int sidebarShortcut0Y;
+	private int sidebarShortcut0W;
+	private int sidebarShortcut0H;
 	private List<KeybindEntry> allKeybinds = List.of();
 	private List<KeybindEntry> visibleKeybinds = List.of();
 	private List<KeybindConflict> conflicts = List.of();
@@ -432,6 +482,7 @@ public final class ControlHomeScreen extends Screen {
 		}
 		allModules = control.modules().filter("");
 		visibleModules = control.modules().filter(query(ControlPage.MODULES));
+		visibleTools = filterTools(control);
 		visibleKeybinds = filterKeybinds(KeybindInspector.filter(allKeybinds, query(ControlPage.INSPECTOR)));
 		if (this.page == ControlPage.QUICK_ACTIONS) {
 			rebuildPalette();
@@ -624,7 +675,7 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private static boolean pageHasSearch(ControlPage target) {
-		return target == ControlPage.OVERVIEW || target == ControlPage.MODULES
+		return target == ControlPage.OVERVIEW || target == ControlPage.TOOLS || target == ControlPage.MODULES
 				|| target == ControlPage.INSPECTOR || target == ControlPage.QUICK_ACTIONS
 				|| target == ControlPage.SOUND;
 	}
@@ -632,6 +683,7 @@ public final class ControlHomeScreen extends Screen {
 	private static String searchHint(ControlPage target) {
 		return switch (target) {
 			case OVERVIEW -> "Search Control";
+			case TOOLS -> "Search tools";
 			case MODULES -> "Search modules";
 			case INSPECTOR -> "Filter keybinds";
 			case QUICK_ACTIONS -> "Search actions";
@@ -643,6 +695,7 @@ public final class ControlHomeScreen extends Screen {
 	private int currentListSize() {
 		return switch (this.page) {
 			case OVERVIEW -> query(ControlPage.OVERVIEW).isBlank() ? 0 : overviewResults.size();
+			case TOOLS -> visibleTools.size();
 			case MODULES -> visibleModules.size();
 			case INSPECTOR -> visibleKeybinds.size();
 			case QUICK_ACTIONS -> paletteResults.size();
@@ -764,6 +817,7 @@ public final class ControlHomeScreen extends Screen {
 
 		switch (this.page) {
 			case OVERVIEW -> drawOverviewPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
+			case TOOLS -> drawToolsPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
 			case MODULES -> drawModulesPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
 			case INSPECTOR -> drawInspectorPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
 			case QUICK_ACTIONS -> drawQuickActionsPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
@@ -790,47 +844,94 @@ public final class ControlHomeScreen extends Screen {
 		g.drawString(this.font, UiDraw.ellipsize(this.font, versionLabel, x + w - brandX - 6), brandX, y + 23, theme.faint, false);
 		g.fill(x + pad, y + 41, x + w - pad, y + 42, theme.border);
 
-		ControlPage[] pages = PAGES;
+		List<ToolEntry> shortcuts = new ArrayList<>();
+		for (String id : control.config().sidebarShortcuts) {
+			ToolEntry tool = toolById(id);
+			if (tool != null) {
+				shortcuts.add(tool);
+			}
+		}
 		int navTop = y + 48;
 		int navBottom = y + h - 8;
-		int available = Math.max(pages.length, navBottom - navTop);
-		int itemGap = available >= pages.length * 20 ? 3 : 1;
-		int itemH = Math.max(8, Math.min(26, (available - itemGap * (pages.length - 1)) / pages.length));
+		int totalRows = PRIMARY_PAGES.length + (shortcuts.isEmpty() ? 0 : shortcuts.size() + 1);
+		int available = Math.max(totalRows, navBottom - navTop);
+		int itemGap = available >= totalRows * 20 ? 3 : 1;
+		int itemH = Math.max(8, Math.min(26, (available - itemGap * Math.max(0, totalRows - 1)) / Math.max(1, totalRows)));
 		int itemY = navTop;
-		for (ControlPage candidate : pages) {
+		for (ControlPage candidate : PRIMARY_PAGES) {
 			if (itemY + itemH > navBottom) {
 				break;
 			}
-			boolean selected = candidate == this.page;
-			boolean hover = inside(mouseX, mouseY, x + 6, itemY, w - 12, itemH);
-			if (selected) {
-				UiDraw.rounded(g, x + 6, itemY, w - 12, itemH, theme.accentDim);
-				g.fill(x + 6, itemY + 4, x + 8, itemY + itemH - 4, theme.accent);
-			} else if (hover) {
-				UiDraw.rounded(g, x + 6, itemY, w - 12, itemH, theme.panelAlt);
-			}
-			int textColor = selected ? theme.text : (hover ? theme.text : theme.muted);
-			int iconColor = selected ? theme.accent : (hover ? theme.text : theme.faint);
-			int iconSize = 9;
-			int iconY = itemY + Math.max(0, (itemH - iconSize) / 2);
-			UiDraw.icon(g, pageIcon(candidate), x + 12, iconY, iconSize, iconColor);
-			int labelX = x + 12 + iconSize + 6;
-			int labelMax = x + w - 10 - labelX;
+			boolean selected = candidate == this.page || (candidate == ControlPage.TOOLS && this.page.isToolPage());
 			String navLabel = candidate.title();
+			int labelMax = x + w - 10 - (x + 12 + 9 + 6);
 			if (this.font.width(navLabel) > labelMax) {
 				navLabel = switch (candidate) {
-					case RECEIPT -> "Receipt";
+					case RECEIPT -> "Diagnostics";
 					case PERFORMANCE -> "Performance";
 					case QUICK_ACTIONS -> "Actions";
 					default -> navLabel;
 				};
 			}
-			g.drawString(this.font, UiDraw.ellipsize(this.font, navLabel, labelMax),
-					labelX, itemY + Math.max(0, (itemH - 8) / 2), textColor, false);
 			final ControlPage target = candidate;
-			rawHit(x + 6, itemY, w - 12, itemH, () -> switchPage(target));
+			drawSidebarItem(g, x, itemY, w, itemH, pageIcon(candidate), navLabel, selected, mouseX, mouseY,
+					() -> switchPage(target));
 			itemY += itemH + itemGap;
 		}
+		if (!shortcuts.isEmpty()) {
+			if (itemY + itemH <= navBottom) {
+				g.drawString(this.font, UiDraw.ellipsize(this.font, "SHORTCUTS", w - 24), x + 12,
+						itemY + Math.max(0, (itemH - 8) / 2), theme.faint, false);
+				g.fill(x + 12, itemY + itemH - 2, x + w - 12, itemY + itemH - 1, theme.border);
+				itemY += itemH + itemGap;
+			}
+			sidebarShortcut0X = 0;
+			sidebarShortcut0Y = 0;
+			sidebarShortcut0W = 0;
+			sidebarShortcut0H = 0;
+			for (int i = 0; i < shortcuts.size(); i++) {
+				ToolEntry tool = shortcuts.get(i);
+				if (itemY + itemH > navBottom) {
+					break;
+				}
+				if (i == 0) {
+					sidebarShortcut0X = x + 6;
+					sidebarShortcut0Y = itemY;
+					sidebarShortcut0W = w - 12;
+					sidebarShortcut0H = itemH;
+				}
+				boolean selected = toolMatchesPage(tool);
+				drawSidebarItem(g, x, itemY, w, itemH, tool.icon(), tool.shortName(), selected, mouseX, mouseY,
+						() -> openTool(tool));
+				itemY += itemH + itemGap;
+			}
+		} else {
+			sidebarShortcut0X = 0;
+			sidebarShortcut0Y = 0;
+			sidebarShortcut0W = 0;
+			sidebarShortcut0H = 0;
+		}
+	}
+
+	private void drawSidebarItem(GuiGraphics g, int x, int itemY, int w, int itemH, UiDraw.Icon icon, String label,
+			boolean selected, int mouseX, int mouseY, Runnable action) {
+		boolean hover = inside(mouseX, mouseY, x + 6, itemY, w - 12, itemH);
+		if (selected) {
+			UiDraw.rounded(g, x + 6, itemY, w - 12, itemH, theme.accentDim);
+			g.fill(x + 6, itemY + 4, x + 8, itemY + itemH - 4, theme.accent);
+		} else if (hover) {
+			UiDraw.rounded(g, x + 6, itemY, w - 12, itemH, theme.panelAlt);
+		}
+		int textColor = selected ? theme.text : (hover ? theme.text : theme.muted);
+		int iconColor = selected ? theme.accent : (hover ? theme.text : theme.faint);
+		int iconSize = 9;
+		int iconY = itemY + Math.max(0, (itemH - iconSize) / 2);
+		UiDraw.icon(g, icon, x + 12, iconY, iconSize, iconColor);
+		int labelX = x + 12 + iconSize + 6;
+		int labelMax = x + w - 10 - labelX;
+		g.drawString(this.font, UiDraw.ellipsize(this.font, label, labelMax),
+				labelX, itemY + Math.max(0, (itemH - 8) / 2), textColor, false);
+		rawHit(x + 6, itemY, w - 12, itemH, action);
 	}
 
 	private static String moduleListSubtitle(ControlModule module) {
@@ -877,16 +978,111 @@ public final class ControlHomeScreen extends Screen {
 	private static UiDraw.Icon pageIcon(ControlPage target) {
 		return switch (target) {
 			case OVERVIEW -> UiDraw.Icon.OVERVIEW;
+			case TOOLS -> UiDraw.Icon.TOOLS;
 			case MODULES -> UiDraw.Icon.MODULES;
 			case INSPECTOR -> UiDraw.Icon.INSPECTOR;
 			case QUICK_ACTIONS -> UiDraw.Icon.COMMAND;
 			case PACK_XRAY -> UiDraw.Icon.CUBE;
 			case SOUND -> UiDraw.Icon.SOUND;
 			case PERFORMANCE -> UiDraw.Icon.PULSE;
-			case RECEIPT -> UiDraw.Icon.RECEIPT;
+			case RECEIPT -> UiDraw.Icon.DIAGNOSTICS;
 			case SETTINGS -> UiDraw.Icon.GEAR;
 			case ABOUT -> UiDraw.Icon.INFO;
 		};
+	}
+
+	private static ToolEntry toolById(String id) {
+		if (id == null) {
+			return null;
+		}
+		for (ToolEntry tool : TOOL_CATALOG) {
+			if (tool.id().equals(id)) {
+				return tool;
+			}
+		}
+		return null;
+	}
+
+	private List<ToolEntry> filterTools(ControlClient control) {
+		String needle = query(ControlPage.TOOLS).trim().toLowerCase(Locale.ROOT);
+		List<ToolEntry> result = new ArrayList<>();
+		for (ToolEntry tool : TOOL_CATALOG) {
+			if (toolsFavoritesOnly && !control.isToolFavorite(tool.id())) {
+				continue;
+			}
+			if (!needle.isEmpty() && !matchesTool(tool, needle)) {
+				continue;
+			}
+			result.add(tool);
+		}
+		return List.copyOf(result);
+	}
+
+	private static boolean matchesTool(ToolEntry tool, String needle) {
+		return contains(tool.id(), needle) || contains(tool.name(), needle) || contains(tool.shortName(), needle)
+				|| contains(tool.category(), needle) || contains(tool.description(), needle);
+	}
+
+	private ToolEntry selectedTool() {
+		if (selectedIndex < 0 || selectedIndex >= visibleTools.size()) {
+			return null;
+		}
+		return visibleTools.get(selectedIndex);
+	}
+
+	private boolean toolMatchesPage(ToolEntry tool) {
+		if ("input_scope".equals(tool.id())) {
+			return this.page == ControlPage.MODULES
+					&& query(ControlPage.MODULES).toLowerCase(Locale.ROOT).contains("input scope");
+		}
+		if ("modules".equals(tool.id())) {
+			return this.page == ControlPage.MODULES
+					&& !query(ControlPage.MODULES).toLowerCase(Locale.ROOT).contains("input scope");
+		}
+		return this.page == tool.target();
+	}
+
+	private void openTool(ToolEntry tool) {
+		if (tool == null) {
+			return;
+		}
+		ControlClient control = ControlClient.getOrNull();
+		if (control != null) {
+			control.clearFeedback();
+		}
+		if ("input_scope".equals(tool.id())) {
+			queries.put(ControlPage.MODULES, "Input Scope");
+			this.page = ControlPage.MODULES;
+			applyPageState();
+			return;
+		}
+		if ("modules".equals(tool.id())) {
+			queries.put(ControlPage.MODULES, "");
+		}
+		if (this.page == tool.target()) {
+			if ("modules".equals(tool.id())) {
+				applyPageState();
+			}
+			return;
+		}
+		this.page = tool.target();
+		applyPageState();
+	}
+
+	private void toggleFavorite(ToolEntry tool) {
+		ControlClient control = ControlClient.get();
+		control.toggleToolFavorite(tool.id());
+		control.setFeedback((control.isToolFavorite(tool.id()) ? "Favorited " : "Unfavorited ") + tool.name() + ".");
+		refreshCaches();
+	}
+
+	private void toggleShortcut(ToolEntry tool) {
+		ControlClient control = ControlClient.get();
+		control.toggleSidebarShortcut(tool.id());
+		boolean pinned = control.isSidebarShortcut(tool.id());
+		control.setFeedback((pinned ? "Pinned " : "Unpinned ") + tool.name()
+				+ (pinned ? " to sidebar." : " from sidebar."));
+		refreshCaches();
 	}
 
 	private int searchFieldX(int contentX, int contentW) {
@@ -1166,6 +1362,173 @@ public final class ControlHomeScreen extends Screen {
 		drawButton(g, label, disabledButtonX, disabledButtonY, buttonW, 21, mouseX, mouseY, true);
 		hit(disabledButtonX, disabledButtonY, buttonW, 21, () -> enableModuleFromPage(module));
 		return y + cardH;
+	}
+
+	// PAGE_TOOLS
+	private void drawToolsPage(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
+		ControlClient control = ControlClient.get();
+		toolCard0X = 0;
+		toolCard0Y = 0;
+		toolCard0W = 0;
+		toolCard0H = 0;
+		toolFavorite0X = 0;
+		toolFavorite0Y = 0;
+		toolFavorite0W = 0;
+		toolFavorite0H = 0;
+		toolPin0X = 0;
+		toolPin0Y = 0;
+		toolPin0W = 0;
+		toolPin0H = 0;
+		int y0 = beginScroll(g, x, y, w, h);
+		int cy = y0;
+		int tx = x + 12;
+		int tw = w - 24;
+		int toolbarH = 34;
+		UiDraw.card(g, x, cy, w, toolbarH, theme.panel, theme.border);
+		int chipY = cy + 8;
+		int allW = Math.max(42, this.font.width("All") + 18);
+		String favLabel = "Favorites " + control.config().favoriteTools.size();
+		int favW = Math.max(64, this.font.width(favLabel) + 18);
+		toolsAllFilterX = tx;
+		toolsAllFilterY = chipY;
+		toolsAllFilterW = allW;
+		toolsAllFilterH = 18;
+		toolsFavoritesFilterX = tx + allW + 6;
+		toolsFavoritesFilterY = chipY;
+		toolsFavoritesFilterW = favW;
+		toolsFavoritesFilterH = 18;
+		drawButton(g, "All", tx, chipY, allW, 18, mouseX, mouseY, !toolsFavoritesOnly);
+		hit(tx, chipY, allW, 18, () -> {
+			toolsFavoritesOnly = false;
+			selectedIndex = 0;
+			pageScroll = 0;
+			refreshCaches();
+		});
+		drawButton(g, favLabel, tx + allW + 6, chipY, favW, 18, mouseX, mouseY, toolsFavoritesOnly);
+		hit(tx + allW + 6, chipY, favW, 18, () -> {
+			toolsFavoritesOnly = true;
+			selectedIndex = 0;
+			pageScroll = 0;
+			refreshCaches();
+		});
+		int hintX = tx + allW + favW + 16;
+		String hint = "Star to favorite. Pin for a sidebar shortcut.";
+		if (hintX + this.font.width(hint) <= tx + tw) {
+			g.drawString(this.font, hint, hintX, chipY + 5, theme.faint, false);
+		}
+		cy += toolbarH + 8;
+
+		if (visibleTools.isEmpty()) {
+			int emptyH = 44;
+			UiDraw.card(g, x, cy, w, emptyH, theme.panel, theme.border);
+			String message = toolsFavoritesOnly && query(ControlPage.TOOLS).isBlank()
+					? "No favorite tools yet. Use the star on a tool card."
+					: "No tools match this search.";
+			drawWrapped(g, message, tx, cy + 10, tw, theme.muted, cy + emptyH - 4, 2);
+			cy += emptyH;
+			endScroll(g, x, y, w, h, cy - y0);
+			return;
+		}
+
+		int cols = w >= 340 ? 2 : 1;
+		int gap = 8;
+		int cardW = Math.max(60, (w - gap * (cols - 1)) / cols);
+		int cardH = 80;
+		for (int i = 0; i < visibleTools.size(); i++) {
+			ToolEntry tool = visibleTools.get(i);
+			int row = i / cols;
+			int col = i % cols;
+			int cx = x + col * (cardW + gap);
+			int cardY = cy + row * (cardH + gap);
+			boolean selected = i == selectedIndex;
+			boolean hover = inside(mouseX, mouseY, cx, cardY, cardW, cardH);
+			if (i == 0) {
+				toolCard0X = cx;
+				toolCard0Y = cardY;
+				toolCard0W = cardW;
+				toolCard0H = cardH;
+			}
+			UiDraw.card(g, cx, cardY, cardW, cardH, selected ? theme.panelAlt : (hover ? theme.panelHover : theme.panel),
+					selected ? theme.accent : (hover ? theme.borderStrong : theme.border));
+			if (selected) {
+				g.fill(cx + 1, cardY + 8, cx + 3, cardY + cardH - 8, theme.accent);
+			}
+			int iconTile = 22;
+			UiDraw.rounded(g, cx + 10, cardY + 10, iconTile, iconTile, theme.accentDim);
+			UiDraw.icon(g, tool.icon(), cx + 10 + 6, cardY + 10 + 6, 10, theme.accent);
+			int nameX = cx + 10 + iconTile + 8;
+			int nameMax = Math.max(20, cardW - 90);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, tool.name(), nameMax), nameX, cardY + 11, theme.text, true);
+			String status = toolStatus(control, tool);
+			g.drawString(this.font, UiDraw.ellipsize(this.font, tool.category() + "  |  " + status, nameMax), nameX,
+					cardY + 23, toolStatusColor(control, tool), false);
+			drawWrapped(g, tool.description(), cx + 10, cardY + 38, cardW - 20, theme.muted, cardY + cardH - 6, 3);
+
+			int btnY = cardY + 8;
+			int pinX = cx + cardW - 8 - 16;
+			int starX = pinX - 4 - 16;
+			boolean favorite = control.isToolFavorite(tool.id());
+			boolean pinned = control.isSidebarShortcut(tool.id());
+			drawIconToggle(g, starX, btnY, 16, 16, UiDraw.Icon.STAR, favorite, mouseX, mouseY);
+			drawIconToggle(g, pinX, btnY, 16, 16, UiDraw.Icon.PIN, pinned, mouseX, mouseY);
+			if (i == 0) {
+				toolFavorite0X = starX;
+				toolFavorite0Y = btnY;
+				toolFavorite0W = 16;
+				toolFavorite0H = 16;
+				toolPin0X = pinX;
+				toolPin0Y = btnY;
+				toolPin0W = 16;
+				toolPin0H = 16;
+			}
+			final int index = i;
+			hit(cx, cardY, cardW, cardH, () -> {
+				selectedIndex = index;
+				openTool(tool);
+			});
+			hit(starX, btnY, 16, 16, () -> {
+				selectedIndex = index;
+				toggleFavorite(tool);
+			});
+			hit(pinX, btnY, 16, 16, () -> {
+				selectedIndex = index;
+				toggleShortcut(tool);
+			});
+		}
+		int rows = (visibleTools.size() + cols - 1) / cols;
+		cy += rows * (cardH + gap) - gap;
+		endScroll(g, x, y, w, h, cy - y0);
+	}
+
+	private static String toolStatus(ControlClient control, ToolEntry tool) {
+		ControlModule module = tool.moduleId() == null ? null : control.modules().find(tool.moduleId());
+		if (tool.experimental()) {
+			return module != null && module.isEnabled() ? "On" : "Off";
+		}
+		if (module == null) {
+			return control.modules().modules().size() + " modules";
+		}
+		return module.isEnabled() ? "Enabled" : "Disabled";
+	}
+
+	private int toolStatusColor(ControlClient control, ToolEntry tool) {
+		ControlModule module = tool.moduleId() == null ? null : control.modules().find(tool.moduleId());
+		if (tool.experimental()) {
+			return theme.warn;
+		}
+		if (module == null) {
+			return theme.accentText;
+		}
+		return module.isEnabled() ? theme.success : theme.faint;
+	}
+
+	private void drawIconToggle(GuiGraphics g, int x, int y, int w, int h, UiDraw.Icon icon, boolean active,
+			int mouseX, int mouseY) {
+		boolean hover = inside(mouseX, mouseY, x, y, w, h);
+		UiDraw.card(g, x, y, w, h, active ? theme.accentDim : (hover ? theme.buttonHover : theme.button),
+				active ? theme.accent : (hover ? theme.borderStrong : theme.border));
+		UiDraw.icon(g, icon, x + (w - 9) / 2, y + (h - 9) / 2, 9,
+				active ? theme.accent : (hover ? theme.text : theme.faint));
 	}
 
 	// PAGE_MODULES
@@ -3354,12 +3717,14 @@ public final class ControlHomeScreen extends Screen {
 			int disabledBottom = drawDisabledPage(g, x, cy, w, h, control.changeReceiptModule(),
 					"Save a local baseline, compare mods and supported settings over time, and scan local mod folder metadata read-only. Control never installs, deletes or rolls back mods.",
 					UiDraw.Icon.RECEIPT, mouseX, mouseY);
-			endScroll(g, x, y, w, h, disabledBottom - y0);
+			cy = disabledBottom + 8;
+			cy = drawModHealthCard(g, x, cy, w, mouseX, mouseY, tx, tw);
+			endScroll(g, x, y, w, h, cy - y0);
 			return;
 		}
 		int headerH = 60;
 		UiDraw.card(g, x, cy, w, headerH, theme.panel, theme.border);
-		UiDraw.cardTitle(g, this.font, "Local baseline", tx, cy + 9, theme.accent);
+		UiDraw.cardTitle(g, this.font, "Change Receipt", tx, cy + 9, theme.accent);
 		String baseState = receiptBaseline == null ? "Not saved" : "Saved " + receiptBaselineTime;
 		int baseW = this.font.width(baseState);
 		if (baseW + 80 <= tw) {
@@ -3565,7 +3930,7 @@ public final class ControlHomeScreen extends Screen {
 		int resultH = modHealthReport == null ? 0 : 6 + summaryH + toggleBlockH + issueAreaH + noteAreaH + 4;
 		int cardH = 23 + descH + 4 + 18 + resultH + 6;
 		UiDraw.card(g, x, cy, w, cardH, theme.panel, theme.border);
-		UiDraw.cardTitle(g, this.font, "Mod folder health", tx, cy + 9, theme.accent);
+		UiDraw.cardTitle(g, this.font, "Mod Health", tx, cy + 9, theme.accent);
 		drawWrapped(g, description, tx, cy + 23, tw, theme.muted, cy + 23 + descH, Math.max(1, descH / 10));
 		boolean hasReport = modHealthReport != null;
 		int bx = tx;
@@ -3827,6 +4192,14 @@ public final class ControlHomeScreen extends Screen {
 
 	private boolean activateSelection() {
 		switch (this.page) {
+			case TOOLS -> {
+				ToolEntry selected = selectedTool();
+				if (selected == null) {
+					return false;
+				}
+				openTool(selected);
+				return true;
+			}
 			case MODULES -> {
 				ControlModule selected = selectedModule();
 				if (selected == null) {
@@ -3886,8 +4259,24 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private void cyclePage(int direction) {
-		int next = (this.page.ordinal() + direction + PAGES.length) % PAGES.length;
-		switchPage(PAGES[next]);
+		int current = -1;
+		for (int i = 0; i < PRIMARY_PAGES.length; i++) {
+			if (PRIMARY_PAGES[i] == this.page) {
+				current = i;
+				break;
+			}
+		}
+		if (current < 0) {
+			ControlPage parent = this.page.isToolPage() ? ControlPage.TOOLS : ControlPage.OVERVIEW;
+			for (int i = 0; i < PRIMARY_PAGES.length; i++) {
+				if (PRIMARY_PAGES[i] == parent) {
+					current = i;
+					break;
+				}
+			}
+		}
+		int next = (Math.max(0, current) + direction + PRIMARY_PAGES.length) % PRIMARY_PAGES.length;
+		switchPage(PRIMARY_PAGES[next]);
 	}
 
 	@Override
@@ -3968,7 +4357,7 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private boolean pageScrollable() {
-		return this.page == ControlPage.OVERVIEW || this.page == ControlPage.PACK_XRAY
+		return this.page == ControlPage.OVERVIEW || this.page == ControlPage.TOOLS || this.page == ControlPage.PACK_XRAY
 				|| this.page == ControlPage.SOUND || this.page == ControlPage.PERFORMANCE
 				|| this.page == ControlPage.RECEIPT || this.page == ControlPage.SETTINGS
 				|| this.page == ControlPage.ABOUT;

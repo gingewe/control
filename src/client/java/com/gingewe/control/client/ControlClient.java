@@ -228,8 +228,36 @@ public final class ControlClient implements ClientModInitializer {
 				openFromCommand(ControlPage.PACK_XRAY);
 				return 1;
 			}));
+			open.then(ClientCommandManager.literal("packxray").executes(context -> {
+				openFromCommand(ControlPage.PACK_XRAY);
+				return 1;
+			}));
 			open.then(ClientCommandManager.literal("perf").executes(context -> {
 				openFromCommand(ControlPage.PERFORMANCE);
+				return 1;
+			}));
+			open.then(ClientCommandManager.literal("sounds").executes(context -> {
+				openFromCommand(ControlPage.SOUND);
+				return 1;
+			}));
+			open.then(ClientCommandManager.literal("mixer").executes(context -> {
+				openFromCommand(ControlPage.SOUND);
+				return 1;
+			}));
+			open.then(ClientCommandManager.literal("diagnostics").executes(context -> {
+				openFromCommand(ControlPage.RECEIPT);
+				return 1;
+			}));
+			open.then(ClientCommandManager.literal("health").executes(context -> {
+				openFromCommand(ControlPage.RECEIPT);
+				return 1;
+			}));
+			open.then(ClientCommandManager.literal("mod_health").executes(context -> {
+				openFromCommand(ControlPage.RECEIPT);
+				return 1;
+			}));
+			open.then(ClientCommandManager.literal("change_receipt").executes(context -> {
+				openFromCommand(ControlPage.RECEIPT);
 				return 1;
 			}));
 			root.then(open);
@@ -491,6 +519,38 @@ public final class ControlClient implements ClientModInitializer {
 		saveConfig();
 	}
 
+	public boolean isToolFavorite(String toolId) {
+		return toolId != null && config.favoriteTools.contains(toolId);
+	}
+
+	public void toggleToolFavorite(String toolId) {
+		if (toolId == null || !ControlConfig.KNOWN_TOOLS.contains(toolId)) {
+			return;
+		}
+		if (!config.favoriteTools.remove(toolId)) {
+			if (config.favoriteTools.size() < ControlConfig.MAX_FAVORITE_TOOLS) {
+				config.favoriteTools.add(toolId);
+			}
+		}
+		saveConfig();
+	}
+
+	public boolean isSidebarShortcut(String toolId) {
+		return toolId != null && config.sidebarShortcuts.contains(toolId);
+	}
+
+	public void toggleSidebarShortcut(String toolId) {
+		if (toolId == null || !ControlConfig.KNOWN_TOOLS.contains(toolId)) {
+			return;
+		}
+		if (!config.sidebarShortcuts.remove(toolId)) {
+			if (config.sidebarShortcuts.size() < ControlConfig.MAX_SIDEBAR_SHORTCUTS) {
+				config.sidebarShortcuts.add(toolId);
+			}
+		}
+		saveConfig();
+	}
+
 	public void openHomePage(ControlPage page) {
 		Minecraft client = Minecraft.getInstance();
 		Screen current = client.screen;
@@ -662,6 +722,12 @@ public final class ControlClient implements ClientModInitializer {
 	private void registerActions() {
 		actions.register(new ActionSpec("control.open_overview", "Open Control Overview", "Control",
 				"Open the Control overview dashboard."), () -> openHomeForAction(ControlPage.OVERVIEW));
+		actions.register(new ActionSpec("control.open_tools", "Open Control Tools", "Control",
+				"Open the central Tools page with searchable tool cards, favorites and sidebar shortcuts."),
+				() -> openHomeForAction(ControlPage.TOOLS));
+		actions.register(new ActionSpec("control.open_diagnostics", "Open Control Diagnostics", "Control",
+				"Open Diagnostics with Change Receipt and Mod Health."),
+				() -> openHomeForAction(ControlPage.RECEIPT));
 		actions.register(new ActionSpec("control.open_modules", "Open Control modules", "Control",
 				"Switch to the Control modules page."), () -> openHomeForAction(ControlPage.MODULES));
 		actions.register(new ActionSpec("control.open_inspector", "Open Control Inspector", "Control",

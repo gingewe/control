@@ -2,6 +2,8 @@
 
 Status: implemented and verified in `0.3.5-alpha`. Read-only sound event resolution over the active resource-pack stack, a compact mixer for the 11 vanilla sound channels, and selected-event preview. It does not add per-sound volume overrides, mute lists, presets or frequency controls.
 
+> `0.3.6-alpha` note: the Sound page is unchanged and remains reachable from the Tools page (Sound Inspector card), Quick Actions, deep links (`sounds`, `mixer`, `sound_inspector`) and optional pinned sidebar shortcuts. Config version 3 keeps `soundInspectorEnabled` and preserves explicit `false` when migrating from version 2.
+
 ## Why this shape
 
 Community sound mods already compete on per-sound volume, mute, frequency, zones, profiles and recent-sound lists (see [capability research](research/2026-12-17-next-capabilities.md)). Control's useful gap is different: explain *why* a sound event sounds the way it does from its `sounds.json` layers and pack stack, show which `.ogg` files win or are missing, and offer a small mixer that writes only vanilla channel settings. That matches Control's read-only diagnostic identity and needs no mixins, networking or new dependencies.

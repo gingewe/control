@@ -826,10 +826,114 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("Tab moves focus off the search box", context.computeOnClient(c -> c.screen.getFocused() == null));
 		context.getInput().pressKey(KEY_RIGHT);
 		context.waitTicks(2);
-		checkEquals("Right arrow switches from Overview to Modules", ControlPage.MODULES, pageOf((ControlHomeScreen) screen(context)));
-		check("Modules search box is not focused on page switch", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == null));
-		screenshot(context, "02-home-modules-default");
+		checkEquals("Right arrow switches from Overview to Tools", ControlPage.TOOLS, pageOf((ControlHomeScreen) screen(context)));
+		check("Tools search box is not focused on page switch", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == null));
+		check("Tools page lists all six tools", listField(screen(context), "visibleTools").size() == 6);
+		screenshot(context, "02-home-tools-default");
 
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		check("Tab focuses the search box on Tools", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		check("Tab toggles focus off the search box again", context.computeOnClient(c -> c.screen.getFocused() == null));
+
+		context.getInput().typeChars("xray");
+		context.waitTicks(2);
+		checkEquals("typed tool search text appears in the search box", "xray", searchBoxValue(context));
+		List<?> filteredTools = listField(screen(context), "visibleTools");
+		check("tool search filters to Pack X-Ray", filteredTools.size() == 1 && toolId(filteredTools.get(0)).equals("pack_xray"));
+		for (int i = 0; i < 4; i++) {
+			context.getInput().pressKey(KEY_BACKSPACE);
+		}
+		context.waitTicks(2);
+		checkEquals("backspace clears the tool search text", "", searchBoxValue(context));
+		check("clearing tool search restores all six tools", listField(screen(context), "visibleTools").size() == 6);
+
+		ControlHomeScreen toolsHome = (ControlHomeScreen) screen(context);
+		clickAt(context, intField(toolsHome, "toolFavorite0X") + 8, intField(toolsHome, "toolFavorite0Y") + 8);
+		context.waitTicks(2);
+		check("star toggles Inspector favorite", control.isToolFavorite("inspector") && control.config().favoriteTools.contains("inspector"));
+		check("favorite saved to control.json", ConfigStore.load(control.configPath()).config().favoriteTools.contains("inspector"));
+		screenshot(context, "02b-home-tools-favorited");
+		ControlHomeScreen toolsFavorited = (ControlHomeScreen) screen(context);
+		clickAt(context, intField(toolsFavorited, "toolPin0X") + 8, intField(toolsFavorited, "toolPin0Y") + 8);
+		context.waitTicks(2);
+		check("pin toggles Inspector sidebar shortcut", control.isSidebarShortcut("inspector") && control.config().sidebarShortcuts.contains("inspector"));
+		check("sidebar shortcut saved to control.json", ConfigStore.load(control.configPath()).config().sidebarShortcuts.contains("inspector"));
+		screenshot(context, "02c-home-tools-pinned");
+		ControlHomeScreen toolsPinned = (ControlHomeScreen) screen(context);
+		clickAt(context, intField(toolsPinned, "toolsFavoritesFilterX") + intField(toolsPinned, "toolsFavoritesFilterW") / 2.0,
+				intField(toolsPinned, "toolsFavoritesFilterY") + 9);
+		context.waitTicks(2);
+		List<?> favoriteTools = listField(screen(context), "visibleTools");
+		check("Favorites filter shows only favorited tools", favoriteTools.size() == 1 && toolId(favoriteTools.get(0)).equals("inspector"));
+		screenshot(context, "02d-home-tools-favorites-filter");
+		ControlHomeScreen toolsFiltered = (ControlHomeScreen) screen(context);
+		clickAt(context, intField(toolsFiltered, "toolsAllFilterX") + intField(toolsFiltered, "toolsAllFilterW") / 2.0,
+				intField(toolsFiltered, "toolsAllFilterY") + 9);
+		context.waitTicks(2);
+		check("All filter restores all tools", listField(screen(context), "visibleTools").size() == 6);
+
+		ControlHomeScreen toolsWithShortcut = (ControlHomeScreen) screen(context);
+		clickAt(context, intField(toolsWithShortcut, "sidebarShortcut0X") + intField(toolsWithShortcut, "sidebarShortcut0W") / 2.0,
+				intField(toolsWithShortcut, "sidebarShortcut0Y") + intField(toolsWithShortcut, "sidebarShortcut0H") / 2.0);
+		context.waitTicks(2);
+		checkEquals("sidebar shortcut opens Inspector", ControlPage.INSPECTOR, pageOf((ControlHomeScreen) screen(context)));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		openHome(context, ControlPage.TOOLS);
+		context.getInput().pressKey(KEY_DOWN);
+		context.waitTicks(1);
+		checkEquals("Down selects the second tool card", 1, field(screen(context), "selectedIndex"));
+		context.getInput().pressKey(KEY_ENTER);
+		context.waitTicks(2);
+		checkEquals("Enter opens the selected tool card", ControlPage.QUICK_ACTIONS, pageOf((ControlHomeScreen) screen(context)));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		ControlHomeScreen toolsClick = openHome(context, ControlPage.TOOLS);
+		clickAt(context, intField(toolsClick, "toolCard0X") + 24, intField(toolsClick, "toolCard0Y") + intField(toolsClick, "toolCard0H") / 2.0);
+		context.waitTicks(2);
+		checkEquals("clicking a tool card opens Inspector", ControlPage.INSPECTOR, pageOf((ControlHomeScreen) screen(context)));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		ControlHomeScreen toolsCleanup = openHome(context, ControlPage.TOOLS);
+		clickAt(context, intField(toolsCleanup, "toolPin0X") + 8, intField(toolsCleanup, "toolPin0Y") + 8);
+		context.waitTicks(2);
+		ControlHomeScreen toolsCleanup2 = (ControlHomeScreen) screen(context);
+		clickAt(context, intField(toolsCleanup2, "toolFavorite0X") + 8, intField(toolsCleanup2, "toolFavorite0Y") + 8);
+		context.waitTicks(2);
+		check("unpin and unfavorite restore empty navigation lists",
+				control.config().sidebarShortcuts.isEmpty() && control.config().favoriteTools.isEmpty());
+		check("navigation list cleanup saved to control.json",
+				ConfigStore.load(control.configPath()).config().sidebarShortcuts.isEmpty()
+						&& ConfigStore.load(control.configPath()).config().favoriteTools.isEmpty());
+
+		context.getInput().pressKey(KEY_RIGHT);
+		context.waitTicks(2);
+		ControlHomeScreen diagnostics = (ControlHomeScreen) screen(context);
+		checkEquals("Right arrow switches from Tools to Diagnostics", ControlPage.RECEIPT, pageOf(diagnostics));
+		checkEquals("Diagnostics page title groups Change Receipt and Mod Health", "Diagnostics", ControlPage.RECEIPT.title());
+		check("Diagnostics subtitle names both tools",
+				ControlPage.RECEIPT.subtitle().contains("Change Receipt") && ControlPage.RECEIPT.subtitle().contains("Mod Health"));
+		check("deep-link aliases preserve old and new page keys",
+				ControlPage.fromKey("diagnostics") == ControlPage.RECEIPT && ControlPage.fromKey("receipt") == ControlPage.RECEIPT
+						&& ControlPage.fromKey("tools") == ControlPage.TOOLS && ControlPage.fromKey("actions") == ControlPage.QUICK_ACTIONS
+						&& ControlPage.fromKey("xray") == ControlPage.PACK_XRAY && ControlPage.fromKey("perf") == ControlPage.PERFORMANCE
+						&& ControlPage.fromKey("sounds") == ControlPage.SOUND && ControlPage.fromKey("mixer") == ControlPage.SOUND);
+		check("Quick Actions include Tools and Diagnostics entries",
+				!control.actions().filter("Open Control Tools").isEmpty() && !control.actions().filter("Open Control Diagnostics").isEmpty());
+		screenshot(context, "02e-home-diagnostics");
+		context.getInput().pressKey(KEY_LEFT);
+		context.waitTicks(2);
+		checkEquals("Left arrow returns from Diagnostics to Tools", ControlPage.TOOLS, pageOf((ControlHomeScreen) screen(context)));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+
+		ControlHomeScreen modulesHome = openHome(context, ControlPage.MODULES);
 		context.getInput().pressKey(KEY_TAB);
 		context.waitTicks(1);
 		check("Tab focuses the search box on Modules", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == editBox(c.screen)));
@@ -851,7 +955,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		checkEquals("backspace clears the search text", "", searchBoxValue(context));
 		check("clearing search restores all seven modules", listField(screen(context), "visibleModules").size() == 7);
 
-		ControlHomeScreen modulesHome = (ControlHomeScreen) screen(context);
+		modulesHome = (ControlHomeScreen) screen(context);
 		clickAt(context, intField(modulesHome, "moduleRow0X") + 24, intField(modulesHome, "moduleRow0Y") + intField(modulesHome, "moduleRow0H") / 2.0);
 		check("clicking a module row blurs search instead of keeping it focused", context.computeOnClient(c -> c.screen.getFocused() == null));
 		checkEquals("clicking the module row selects it", 0, field(screen(context), "selectedIndex"));
@@ -883,11 +987,10 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 
 		context.getInput().pressKey(KEY_RIGHT);
 		context.waitTicks(2);
-		checkEquals("Right arrow switches to Inspector page", ControlPage.INSPECTOR, pageOf((ControlHomeScreen) screen(context)));
-		check("Inspector search box is not focused on page switch", context.computeOnClient(c -> editBox(c.screen) != null && c.screen.getFocused() == null));
+		checkEquals("Right arrow from a tool page moves to the next primary page", ControlPage.RECEIPT, pageOf((ControlHomeScreen) screen(context)));
 		context.getInput().pressKey(KEY_LEFT);
 		context.waitTicks(2);
-		checkEquals("Left arrow switches back to Modules when search is not focused", ControlPage.MODULES, pageOf((ControlHomeScreen) screen(context)));
+		checkEquals("Left arrow returns to Tools from Diagnostics", ControlPage.TOOLS, pageOf((ControlHomeScreen) screen(context)));
 
 		context.getInput().pressKey(KEY_ESCAPE);
 		context.waitFor(c -> c.screen == null);
@@ -1609,14 +1712,14 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		int defaultHeight = context.computeOnClient(c -> c.getWindow().getHeight());
 		LOGGER.info("Default test window: {}x{}", defaultWidth, defaultHeight);
 
-		captureScale(context, "layout-854x480-scale1-", 854, 480, 1, ControlPage.MODULES, ControlPage.QUICK_ACTIONS);
-		captureScale(context, "layout-854x480-scale2-", 854, 480, 2, ControlPage.MODULES, ControlPage.INSPECTOR);
+		captureScale(context, "layout-854x480-scale1-", 854, 480, 1, ControlPage.TOOLS, ControlPage.MODULES, ControlPage.QUICK_ACTIONS);
+		captureScale(context, "layout-854x480-scale2-", 854, 480, 2, ControlPage.TOOLS, ControlPage.MODULES, ControlPage.INSPECTOR);
 		captureScale(context, "layout-1280x720-auto-", 1280, 720, 0,
-				ControlPage.OVERVIEW, ControlPage.MODULES, ControlPage.INSPECTOR, ControlPage.QUICK_ACTIONS,
+				ControlPage.OVERVIEW, ControlPage.TOOLS, ControlPage.MODULES, ControlPage.INSPECTOR, ControlPage.QUICK_ACTIONS,
 				ControlPage.PACK_XRAY, ControlPage.SOUND, ControlPage.PERFORMANCE, ControlPage.RECEIPT,
 				ControlPage.SETTINGS, ControlPage.ABOUT);
-		captureScale(context, "layout-1280x720-scale1-", 1280, 720, 1, ControlPage.MODULES);
-		captureScale(context, "layout-640x360-auto-", 640, 360, 0, ControlPage.MODULES, ControlPage.QUICK_ACTIONS, ControlPage.SOUND);
+		captureScale(context, "layout-1280x720-scale1-", 1280, 720, 1, ControlPage.TOOLS, ControlPage.MODULES);
+		captureScale(context, "layout-640x360-auto-", 640, 360, 0, ControlPage.TOOLS, ControlPage.MODULES, ControlPage.QUICK_ACTIONS, ControlPage.SOUND);
 
 		context.getInput().resizeWindow(defaultWidth, defaultHeight);
 		context.runOnClient(c -> {
@@ -2137,6 +2240,8 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				disk.accentColor.equals(live.accentColor) && disk.reducedMotion == live.reducedMotion);
 		check("on-disk hotkeys match live config",
 				disk.controlHotkey.equals(live.controlHotkey) && disk.inputScopeHotkey.equals(live.inputScopeHotkey));
+		check("on-disk navigation lists match live config",
+				disk.favoriteTools.equals(live.favoriteTools) && disk.sidebarShortcuts.equals(live.sidebarShortcuts));
 		if (enabledExpected) {
 			check("on-disk config keeps Input Scope enabled", disk.inputScopeEnabled);
 		}
@@ -2425,6 +2530,10 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		} catch (ReflectiveOperationException e) {
 			throw new AssertionError("Cannot read field " + name + " from " + target.getClass().getName(), e);
 		}
+	}
+
+	private static String toolId(Object tool) {
+		return (String) field(tool, "id");
 	}
 
 	private static String paletteTitle(Object result) {

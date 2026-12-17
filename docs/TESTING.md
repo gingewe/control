@@ -2,6 +2,28 @@
 
 A successful build is not proof that a feature works in game. Results below separate what actually ran from what is still manual.
 
+## 0.3.6-alpha automated checks (run 2026-12-17)
+
+Source, tests, docs and version changed for the navigation reorganization: minimal six-entry sidebar, central Tools page with searchable cards/favorites/sidebar shortcuts, Diagnostics grouping and config version 3. Commands (Git Bash, Windows 11):
+
+```bash
+./gradlew build --console=plain
+./gradlew runClientGameTest --console=plain
+./gradlew runClientGameTest --console=plain -PcontrolCompatMods
+```
+
+- `./gradlew build --console=plain` succeeded; **122 unit tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/test/TEST-*.xml`). Added 2 `ConfigStoreTest` cases for invalid/duplicate/over-limit navigation tool sanitization and null lists; version-2→3 migration preserves explicit module flags including `soundInspectorEnabled = false` and adds empty navigation lists without a recovery message. Production JAR: `build/libs/control-0.3.6-alpha.jar` only (SHA-256 `30f1baf6b1a50d14ea7020e89f30d9e3309f4e7cbccab2c01fedaee3a3f716bf`). Archived `0.3.5-alpha` copy rebuilt from commit `b1dc1f2`: `artifacts/phase5-0.3.5/control-0.3.5-alpha.jar` (SHA-256 `4849681c69dcf5c0dffb5de2f1bd308beabb8fe9bb643438aa3ec1ad3135774b`); earlier preserved JARs remain unchanged.
+- Clean Fabric Client GameTest: **524 checks passed**, exit 0, **70 screenshots** in local `artifacts/phase4/screenshots/`.
+- Compatibility Client GameTest (Sodium 0.8.15, Iris 1.10.8, ImmediatelyFast 1.14.4, Mod Menu 17.0.1): **536 checks passed**, exit 0, **72 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- Screenshot review (0.3.6, clean and compat): `02-home-tools-default.png`, `02b-home-tools-favorited.png`, `02c-home-tools-pinned.png`, `02d-home-tools-favorites-filter.png`, `02e-home-diagnostics.png`, `layout-640x360-auto-tools.png`, `layout-854x480-scale1-tools.png`, `layout-1280x720-auto-tools.png`, `layout-1280x720-auto-receipt.png` and compat `02c-home-tools-pinned.png`. Initial narrow captures showed a truncated Tools subtitle/status line; shortened the subtitle to `Utilities and shortcuts`, changed experimental status to `On`/`Off` and Modules status to `7 modules`, and hid the toolbar hint when it does not fit. Re-verified in both runs.
+
+### 0.3.6 checks and regressions
+
+- **Navigation model**: `ControlPage.TOOLS` added; primary sidebar order is Overview, Tools, Diagnostics, Performance Lab, Settings, About; `RECEIPT` title is `Diagnostics` with subtitle `Change Receipt and Mod Health`; tool pages highlight Tools; Left/Right cycles primary pages and maps tool pages relative to Tools.
+- **Tools page**: six cards; search `xray` filters to `pack_xray`; clearing restores six; star toggles Inspector favorite and saves `favoriteTools`; pin toggles Inspector sidebar shortcut and saves `sidebarShortcuts`; Favorites chip shows only Inspector; All chip restores six; sidebar shortcut opens Inspector; Down+Enter opens Quick Actions; card click opens Inspector; unpin/unfavorite restores empty lists and saves.
+- **Diagnostics and deep links**: Diagnostics title/subtitle; `fromKey` aliases for `diagnostics`, `receipt`, `tools`, `actions`, `xray`, `perf`, `sounds`, `mixer`; Quick Actions include `Open Control Tools` and `Open Control Diagnostics`; existing module list/search/toggle checks still pass; on-disk config compares `favoriteTools`/`sidebarShortcuts`.
+- **Layout**: TOOLS added to 854x480 scale1/scale2, 1280x720 auto/scale1 and 640x360 auto captures; Diagnostics captured at 1280x720 auto. Tools uses two columns at content width >=340 px and one below.
+
 ## 0.3.5-alpha automated checks (run 2026-12-17)
 
 Source, tests, docs and version changed for Sound Inspector and the vanilla channel mixer, plus next-capability research. Commands (Git Bash, Windows 11):
@@ -184,6 +206,7 @@ These were not performed by a human in a normal client and are not claimed as pa
 | Item | Status |
 | --- | --- |
 | Owner visual/interactive pass with `control-0.3.3-alpha.jar` in OneClient `1.4.45`/Vulkan | **Passed (owner report, 2026-12-17)**: Mod Health (145 JARs / 405 mods / 0 errors / 0 warnings / 3 INFO overlaps), Pack X-Ray, Change Receipt, benchmark recording, A/B comparison, diagnostic export; personal instance untouched by automated runs |
+| Owner visual/interactive pass with `control-0.3.6-alpha.jar` in OneClient `1.4.45`/Vulkan (six-entry sidebar, Tools search/cards/favorites/pinned shortcuts, Diagnostics grouping, preserved deep links/module toggles, retained pages) | Manual follow-up; automated GameTests verified on clean and compat runs, owner personal instance untouched |
 | Owner visual/interactive pass with `control-0.3.5-alpha.jar` in OneClient `1.4.45`/Vulkan (Sound page mixer/preview/detail, override pack explanation, retained 0.3.4 performance/health pages) | Manual follow-up; automated GameTests verified on clean and compat runs, owner personal instance untouched |
 | Owner visual/interactive pass with `control-0.3.4-alpha.jar` in OneClient `1.4.45`/Vulkan (time-based live FPS with honest window labels, Minecraft Now, ms axis, expandable health and scan notes, stacked narrow comparison/scrollbar, Polydium in diagnostics) | Manual follow-up (superseded by 0.3.5 candidate); automated GameTests and isolated overhead runs verified, owner personal instance untouched |
 | Human listening check for Sound Inspector preview and channel steps | Manual follow-up; preview verified through real `SoundManager.play` result and UI status, mixer through `options.txt`; automated runs cannot judge audio output |

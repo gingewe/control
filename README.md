@@ -6,13 +6,13 @@ Control is an independent, client-side utility suite for **Minecraft Java Editio
 
 Control is inspired by Microsoft PowerToys, OneConfig, OneClient and Hotwire. Those projects are **inspiration and compatibility targets only**. Control is original code, has no mandatory dependency on them and does not bundle or copy their code or assets.
 
-> **Status:** `0.3.5-alpha` is a local candidate for owner testing. No public binary release is published. Build the mod from source with the instructions below.
+> **Status:** `0.3.6-alpha` is a local candidate for owner testing. No public binary release is published. Build the mod from source with the instructions below.
 
 ## Highlights
 
 | Feature | What it does |
 | --- | --- |
-| **Control Home** | Ten-page graphite/charcoal dashboard: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Sound, Performance Lab, Change Receipt, Settings and About. Original **Core Cube** brand mark and mod icon, global search without automatic focus stealing, original icons, customizable accents, reduced motion and direct enable controls on disabled pages. |
+| **Control Home** | Graphite/charcoal dashboard with a minimal six-entry sidebar: Overview, Tools, Diagnostics, Performance Lab, Settings and About. **Tools** is a searchable card hub for Inspector, Quick Actions, Pack X-Ray, Sound Inspector, Input Scope and Modules, with favorites and optional pinned sidebar shortcuts. **Diagnostics** groups Change Receipt and Mod Health. Original **Core Cube** brand mark and mod icon, global search without automatic focus stealing, original icons, customizable accents, reduced motion and direct enable controls on disabled pages. |
 | **Input Scope** *(experimental, off by default)* | Shows where an armed `Space` or `E` press is observed to travel in Minecraft. Bounded trace, text-entry guard, never records characters or cancels input. |
 | **Inspector** | Shows the previous screen and its widgets, resolves keybind origins, separates confirmed, potential and context-separated conflicts, and rebinds one selected key or mouse button. Includes free-key suggestions. |
 | **Quick Actions** | Searchable palette for Control pages, local copy actions, vanilla settings screens, keybinds and mod config screens through Mod Menu when installed. |
@@ -43,7 +43,7 @@ No public JAR is released yet. Build it locally:
 gradlew.bat build
 ```
 
-Install **only** `build/libs/control-0.3.5-alpha.jar` in your Minecraft `mods` folder. The build intentionally does not create a sources JAR: a JAR with a mod metadata file and mixin configs but no compiled classes is treated as a broken mod by Fabric Loader. `build/libs` must contain only the production JAR.
+Install **only** `build/libs/control-0.3.6-alpha.jar` in your Minecraft `mods` folder. The build intentionally does not create a sources JAR: a JAR with a mod metadata file and mixin configs but no compiled classes is treated as a broken mod by Fabric Loader. `build/libs` must contain only the production JAR.
 
 ## Usage
 
@@ -51,7 +51,8 @@ Install **only** `build/libs/control-0.3.5-alpha.jar` in your Minecraft `mods` f
 - Existing saved hotkeys are preserved. A custom binding already saved in vanilla `options.txt` takes priority over stale Control configuration.
 - `I` arms Input Scope for 5 seconds when that experimental module is enabled.
 - `Ctrl+K` opens Quick Actions from any Control Home page.
-- In Control Home: type to search (search never takes focus automatically on page open or switch), `Tab` toggles search focus, `Up`/`Down` moves or scrolls, `Enter` activates, `Left`/`Right` switches pages and `Esc` closes or cancels. Mouse click and wheel scrolling are supported.
+- In Control Home: type to search (search never takes focus automatically on page open or switch), `Tab` toggles search focus, `Up`/`Down` moves or scrolls, `Enter` activates, `Left`/`Right` cycles the six primary pages and `Esc` closes or cancels. Mouse click and wheel scrolling are supported.
+- On **Tools**, search cards, use the **All**/**Favorites** chips, click the star to favorite a tool and the pin to add an optional sidebar shortcut. Pinned shortcuts appear under **SHORTCUTS** in the sidebar. Existing pages and deep links such as `/control open modules`, `/control open receipt`, `/control open actions`, `/control open xray`, `/control open perf`, `/control open sounds` and `/control open diagnostics` still work.
 
 ## Compatibility summary
 
@@ -59,8 +60,8 @@ Verified in isolated Minecraft instances on 2026-12-17. See [docs/COMPATIBILITY.
 
 | Environment | Status |
 | --- | --- |
-| Clean Fabric 1.21.11 | Verified: 479 automated client checks (61 screenshots) and 120 unit tests pass. |
-| Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 491 automated client checks (63 screenshots) pass, including real Mod Menu and Iris config-screen navigation, responsive comparison/scrollbar checks, four-color Pack X-Ray preview pixel checks and Sound Inspector override-pack checks. |
+| Clean Fabric 1.21.11 | Verified: 524 automated client checks (70 screenshots) and 122 unit tests pass. |
+| Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 536 automated client checks (72 screenshots) pass, including real Mod Menu and Iris config-screen navigation, responsive comparison/scrollbar checks, four-color Pack X-Ray preview pixel checks, Sound Inspector override-pack checks and Tools/Diagnostics navigation checks. |
 | Owner OneClient `1.4.45` + Polydium + Vulkan (manual, `0.3.3-alpha`) | Owner manual pass: Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison and diagnostic export passed. Mod Health reported **145 JARs, 405 loaded mods, 0 errors, 0 warnings, 3 informational resource overlaps**. |
 | Isolated OneClient `v2.0.682` 1.21.11 mod set (408 loaded mods; 0.3.3 health probe 149 JARs / 407 mods) | Production JAR (`control-0.3.3-alpha.jar`) startup verified with Hotwire, OneConfig, Polydium, Sodium and Iris loaded; no Control mixin errors. Mod Health reported 0 errors / 0 warnings on the isolated full set. Isolated `0.3.4` Polydium `1.4.43` lite Vulkan target reached world/sampling with no Control mixin errors. The owner's personal installation was not touched by automated runs. |
 | VulkanMod `0.6.8+1.21.11` | Isolated production startup verified with Fabric API + Control (63 loaded mods, reached `Sound engine started`, no Control mixin errors). Interactive VulkanMod UI/gameplay rendering is not verified. |
@@ -80,6 +81,7 @@ Start with the [documentation index](docs/README.md):
 
 - [Development guide](docs/DEVELOPMENT.md) — toolchain, commands and workflow
 - [Architecture](docs/ARCHITECTURE.md) — source layout and technical contracts
+- [Navigation, Tools and Diagnostics](docs/NAVIGATION.md) — sidebar, searchable tool cards, favorites, shortcuts, deep links and config v3
 - [Branding and logo concepts](docs/BRANDING.md) — original Core Cube mark and assets
 - [Audit 2026-12-16](docs/AUDIT_2026-12-16.md) — focused correctness, performance, security, privacy and compatibility audit
 - [Tooling and capabilities](docs/TOOLING.md) — local skills, RTK, Serena/MCP and Freebuff workflow notes
@@ -95,15 +97,16 @@ Start with the [documentation index](docs/README.md):
 ```bash
 ./gradlew build                  # compile, unit tests and remapped production JAR
 ./gradlew runClient              # local development client
-./gradlew runClientGameTest      # isolated 479-check client suite in a flat test world
-./gradlew runClientGameTest -PcontrolCompatMods   # optional 491-check compatibility suite
+./gradlew runClientGameTest      # isolated 524-check client suite in a flat test world
+./gradlew runClientGameTest -PcontrolCompatMods   # optional 536-check compatibility suite
 ```
 
 GitHub Actions runs `./gradlew build --console=plain` on Java 21, validates the Gradle wrapper, verifies that the single artifact is a production JAR containing the mod metadata, mixin config, license, icon and entry point, with no source files, and scans tracked files for local user paths and credential patterns. Actions are pinned to full commit SHAs and Dependabot is configured for Actions and Gradle. CI does not upload a release or publish to Modrinth. Client game tests require a display/GPU and are run locally.
 
 ## Known limitations
 
-- `0.3.5-alpha` is a candidate for owner testing. The owner manual pass covered `0.3.3-alpha` (Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison, diagnostic export); human visual/interactive and listening checks for `0.3.5-alpha` in OneClient `1.4.45`/Vulkan remain open; see [docs/TESTING.md](docs/TESTING.md).
+- `0.3.6-alpha` is a candidate for owner testing. The owner manual pass covered `0.3.3-alpha` (Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison, diagnostic export); human visual/interactive checks for `0.3.6-alpha` navigation and listening checks for `0.3.5-alpha` Sound Inspector in OneClient `1.4.45`/Vulkan remain open; see [docs/TESTING.md](docs/TESTING.md).
+- Tools favorites and sidebar shortcuts are local config lists only: up to 8 favorites and 4 shortcuts, no drag reordering or cloud sync. The sidebar keeps six primary entries; tool pages remain reachable from Tools, Quick Actions and deep links.
 - Sound Inspector is diagnostic plus vanilla channel mixing only: it does not add per-sound volume/mute/frequency, presets, zones or profiles. Preview always uses the UI and Master channels; playback category is chosen by game code or `/playsound`, not `sounds.json`. Missing `.ogg` files are listed with a warning, and event references are shown without recursive expansion. Bounds are 16 layers, 24 variants, 32 notes, 1 MB per JSON layer and 8 displayed variants.
 - Control's overhead was measured only in an isolated Polydium `1.4.43` lite Vulkan high-FPS scenario (no measurable difference beyond noise); other scenes, GPUs and the owner's personal install are not covered.
 - The 10 s live FPS window is bounded at 8192 samples, so at very high FPS it covers less than 10 s (~1.6 s at ~5000 FPS); `MINECRAFT NOW` is Minecraft's live 1-second FPS counter, not a per-frame instantaneous reading.

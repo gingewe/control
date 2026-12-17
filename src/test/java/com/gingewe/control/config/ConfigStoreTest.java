@@ -31,6 +31,8 @@ class ConfigStoreTest {
 		assertTrue(config.soundInspectorEnabled);
 		assertEquals("blue", config.accentColor);
 		assertFalse(config.reducedMotion);
+		assertTrue(config.favoriteTools.isEmpty(), "favorites start empty");
+		assertTrue(config.sidebarShortcuts.isEmpty(), "sidebar shortcuts are opt-in");
 	}
 
 	@Test
@@ -41,6 +43,8 @@ class ConfigStoreTest {
 		config.inputScopeHotkey = "key.mouse.left";
 		config.inputScopeEnabled = true;
 		config.inspectorEnabled = false;
+		config.favoriteTools.add("inspector");
+		config.sidebarShortcuts.add("sound_inspector");
 		assertTrue(ConfigStore.save(file, config));
 
 		ConfigStore.LoadResult result = ConfigStore.load(file);
@@ -50,6 +54,8 @@ class ConfigStoreTest {
 		assertEquals("key.mouse.left", result.config().inputScopeHotkey);
 		assertTrue(result.config().inputScopeEnabled);
 		assertFalse(result.config().inspectorEnabled);
+		assertEquals(java.util.List.of("inspector"), result.config().favoriteTools);
+		assertEquals(java.util.List.of("sound_inspector"), result.config().sidebarShortcuts);
 		assertFalse(Files.exists(tempDir.resolve("nested").resolve("control.json.tmp")), "temporary file must be moved into place");
 	}
 
@@ -115,6 +121,8 @@ class ConfigStoreTest {
 		assertFalse(config.performanceLabEnabled);
 		assertTrue(config.soundInspectorEnabled);
 		assertEquals("blue", config.accentColor);
+		assertTrue(config.favoriteTools.isEmpty());
+		assertTrue(config.sidebarShortcuts.isEmpty());
 	}
 
 	@Test
@@ -172,11 +180,39 @@ class ConfigStoreTest {
 	@Test
 	void versionTwoConfigKeepsSoundInspectorDisabled() throws Exception {
 		Path file = tempDir.resolve("control.json");
-		Files.writeString(file, "{\"configVersion\": 2, \"soundInspectorEnabled\": false}", StandardCharsets.UTF_8);
+		Files.writeString(file, "{\"configVersion\": 2, \"soundInspectorEnabled\": false, \"inspectorEnabled\": false}", StandardCharsets.UTF_8);
 		ConfigStore.LoadResult result = ConfigStore.load(file);
 		assertFalse(result.recovered());
+		assertNull(result.message());
 		assertEquals(ControlConfig.CURRENT_VERSION, result.config().configVersion);
 		assertFalse(result.config().soundInspectorEnabled);
+		assertFalse(result.config().inspectorEnabled, "version 2 module settings must be preserved");
+		assertTrue(result.config().favoriteTools.isEmpty());
+		assertTrue(result.config().sidebarShortcuts.isEmpty());
+	}
+
+	@Test
+	void invalidNavigationToolsAreSanitized() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{\"configVersion\": 3, \"favoriteTools\": [\"inspector\", \"bogus\", \"inspector\", \"MODULES\"], "
+				+ "\"sidebarShortcuts\": [\"sound_inspector\", \"unknown\", \"pack_xray\", \"quick_actions\", \"modules\", \"inspector\"]}",
+				StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertFalse(result.recovered());
+		assertEquals("Invalid config values were replaced with defaults.", result.message());
+		assertEquals(java.util.List.of("inspector", "modules"), result.config().favoriteTools);
+		assertEquals(java.util.List.of("sound_inspector", "pack_xray", "quick_actions", "modules"),
+				result.config().sidebarShortcuts);
+	}
+
+	@Test
+	void nullNavigationListsBecomeEmpty() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{\"configVersion\": 3, \"favoriteTools\": null, \"sidebarShortcuts\": null}", StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertFalse(result.recovered());
+		assertTrue(result.config().favoriteTools.isEmpty());
+		assertTrue(result.config().sidebarShortcuts.isEmpty());
 	}
 
 	@Test

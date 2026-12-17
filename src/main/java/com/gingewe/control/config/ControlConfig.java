@@ -2,12 +2,21 @@ package com.gingewe.control.config;
 
 import com.gingewe.control.theme.AccentPalette;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 /**
  * Plain data model for the local Control configuration file (control.json).
  * Pure Java so it can be tested without Minecraft.
  */
 public final class ControlConfig {
-	public static final int CURRENT_VERSION = 2;
+	public static final int CURRENT_VERSION = 3;
+	/** Tool ids that can be favorited or pinned as optional sidebar shortcuts. */
+	public static final List<String> KNOWN_TOOLS = List.of("inspector", "quick_actions", "pack_xray", "sound_inspector",
+			"input_scope", "modules");
+	public static final int MAX_FAVORITE_TOOLS = 8;
+	public static final int MAX_SIDEBAR_SHORTCUTS = 4;
 	/** F10 is the candidate default; existing configs keep their saved binding. */
 	public static final String DEFAULT_CONTROL_HOTKEY = "key.keyboard.f10";
 	public static final String DEFAULT_INPUT_SCOPE_HOTKEY = "key.keyboard.i";
@@ -26,6 +35,10 @@ public final class ControlConfig {
 	public boolean soundInspectorEnabled = true;
 	public String accentColor = AccentPalette.DEFAULT_KEY;
 	public boolean reducedMotion = false;
+	/** Tool ids marked with a star on the Tools page. */
+	public List<String> favoriteTools = new ArrayList<>();
+	/** Tool ids pinned as optional sidebar shortcuts. */
+	public List<String> sidebarShortcuts = new ArrayList<>();
 
 	/**
 	 * Replaces missing or invalid values with safe defaults.
@@ -37,9 +50,12 @@ public final class ControlConfig {
 		if (configVersion <= 0) {
 			configVersion = CURRENT_VERSION;
 			changed = true;
-		} else if (configVersion < 2) {
-			// Version 2 adds Sound Inspector enabled by default for existing configs.
-			soundInspectorEnabled = true;
+		} else if (configVersion < CURRENT_VERSION) {
+			if (configVersion < 2) {
+				// Version 2 adds Sound Inspector enabled by default for existing configs.
+				soundInspectorEnabled = true;
+			}
+			// Version 3 adds favorite tools and optional sidebar shortcuts (empty by default).
 			configVersion = CURRENT_VERSION;
 		}
 		String control = KeyNames.sanitize(controlHotkey, DEFAULT_CONTROL_HOTKEY);
@@ -57,6 +73,36 @@ public final class ControlConfig {
 			accentColor = accent;
 			changed = true;
 		}
+		List<String> favorites = sanitizeTools(favoriteTools, MAX_FAVORITE_TOOLS);
+		if (!favorites.equals(favoriteTools)) {
+			favoriteTools = favorites;
+			changed = true;
+		}
+		List<String> shortcuts = sanitizeTools(sidebarShortcuts, MAX_SIDEBAR_SHORTCUTS);
+		if (!shortcuts.equals(sidebarShortcuts)) {
+			sidebarShortcuts = shortcuts;
+			changed = true;
+		}
 		return changed;
+	}
+
+	private static List<String> sanitizeTools(List<String> input, int max) {
+		List<String> result = new ArrayList<>();
+		if (input == null) {
+			return result;
+		}
+		for (String raw : input) {
+			if (raw == null) {
+				continue;
+			}
+			String id = raw.trim().toLowerCase(Locale.ROOT);
+			if (KNOWN_TOOLS.contains(id) && !result.contains(id)) {
+				result.add(id);
+				if (result.size() >= max) {
+					break;
+				}
+			}
+		}
+		return result;
 	}
 }

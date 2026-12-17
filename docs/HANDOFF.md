@@ -1,15 +1,35 @@
 # Handoff — Control
 
-Updated: 2026-12-17 by Freebuff (`0.3.5-alpha` candidate from `0.3.4-alpha`, commit `9b65da3`)
+Updated: 2026-12-17 by Freebuff (`0.3.6-alpha` candidate from `0.3.5-alpha`, commit `b1dc1f2`)
 
 ## Current checkpoint
 
-- Branch `dev`; candidate is **`0.3.5-alpha`** for owner testing. No public release; do not publish or push unless the owner asks.
-- Candidate JAR: `build/libs/control-0.3.5-alpha.jar` (SHA-256 `47d821498908abdd952d0e6b74ed9c0ab9fa4b756e1941dc46f3836811abbd49`), only JAR in `build/libs`.
-- Preserved local JARs (ignored): `artifacts/phase5-0.3.4/control-0.3.4-alpha.jar` (rebuilt from commit `9b65da3` after the original build directory was reused; SHA-256 `71cf71ca1a56a225344b933a9b9ee34e45659abd0f2b001fb3879be37ff1b99f`), `artifacts/phase5-0.3.3/control-0.3.3-alpha.jar` (SHA-256 `9bd546d6fe1bc880d0d4328d2c6e2edf0fc3f45d5d3754c34abcb568dd27db40`), `artifacts/phase5-0.3.2/control-0.3.2-alpha.jar` (SHA-256 `b913bb1ceb65e120c501ed137089a79271b1b7af14214c20c405fb0263cc8a7f`), `artifacts/phase5-0.3.1/control-0.3.1-alpha.jar` (SHA-256 `0f217b6f017427c5f2115f9b217d62b8e32d8fc6d408dd475ad884dd02e417b2`) and `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` (SHA-256 `575391b10bd22e50d0d41f3e78b0c5b5b2f2513fc2689a9bf7f47d3cd2c0d476`).
+- Branch `dev`; candidate is **`0.3.6-alpha`** for owner testing. No public release; do not publish or push unless the owner asks.
+- Candidate JAR: `build/libs/control-0.3.6-alpha.jar` (SHA-256 `30f1baf6b1a50d14ea7020e89f30d9e3309f4e7cbccab2c01fedaee3a3f716bf`), only JAR in `build/libs`.
+- Preserved local JARs (ignored): `artifacts/phase5-0.3.5/control-0.3.5-alpha.jar` (rebuilt from commit `b1dc1f2` after the original build directory was reused; SHA-256 `4849681c69dcf5c0dffb5de2f1bd308beabb8fe9bb643438aa3ec1ad3135774b`), `artifacts/phase5-0.3.4/control-0.3.4-alpha.jar` (rebuilt from commit `9b65da3`; SHA-256 `71cf71ca1a56a225344b933a9b9ee34e45659abd0f2b001fb3879be37ff1b99f`), `artifacts/phase5-0.3.3/control-0.3.3-alpha.jar` (SHA-256 `9bd546d6fe1bc880d0d4328d2c6e2edf0fc3f45d5d3754c34abcb568dd27db40`), `artifacts/phase5-0.3.2/control-0.3.2-alpha.jar` (SHA-256 `b913bb1ceb65e120c501ed137089a79271b1b7af14214c20c405fb0263cc8a7f`), `artifacts/phase5-0.3.1/control-0.3.1-alpha.jar` (SHA-256 `0f217b6f017427c5f2115f9b217d62b8e32d8fc6d408dd475ad884dd02e417b2`) and `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` (SHA-256 `575391b10bd22e50d0d41f3e78b0c5b5b2f2513fc2689a9bf7f47d3cd2c0d476`).
 - Do not start Lens or Swift implementation; those remain separate future projects. No networking, telemetry, AI or new required dependencies were added. Owner's personal OneClient installation was not touched by automated runs.
 
-## Completed work (0.3.5-alpha)
+## Completed work (0.3.6-alpha)
+
+### Navigation reorganization
+
+- **Primary sidebar**: six entries (Overview, Tools, Diagnostics, Performance Lab, Settings, About). Tool pages (`Modules`, `Inspector`, `Quick Actions`, `Pack X-Ray`, `Sound`) are reached from Tools, Quick Actions, deep links or optional pinned shortcuts; Tools stays highlighted while a tool page is open.
+- **Tools page** (`ControlPage.TOOLS`): six searchable cards (Inspector, Quick Actions, Pack X-Ray, Sound Inspector, Input Scope, Modules) with category/status, wrapped description, icon, star favorite and pin shortcut buttons; `All`/`Favorites N` chips; click/Enter opens; Up/Down selects; Input Scope opens Modules filtered to Input Scope.
+- **Favorites and shortcuts**: `favoriteTools` (max 8) and `sidebarShortcuts` (max 4) in config version 3, empty by default; pinned tools appear under **SHORTCUTS** in the sidebar. Invalid/duplicate/over-limit ids are sanitized.
+- **Diagnostics**: `RECEIPT` retitled **Diagnostics** with subtitle **Change Receipt and Mod Health**; Change Receipt and Mod Health stay on one page, and Mod Health remains available when Change Receipt is disabled.
+- **Preserved routes**: all enum names, `/control open <page>`, existing aliases (`actions`, `xray`, `packxray`, `perf`, `sounds`, `mixer`), Quick Action ids, hotkeys and module flags remain. Added aliases `diagnostics`, `health`, `mod_health`, `modhealth`, `change_receipt`, `home`, `performance_lab`, `sound_inspector`; added `control.open_tools` and `control.open_diagnostics`.
+- **Config version 3**: `CURRENT_VERSION = 3`; v1 still enables Sound Inspector without recovery message; v2 preserves explicit module flags including `soundInspectorEnabled = false`; both migrate with empty navigation lists.
+- **UI**: code-drawn `TOOLS`, `DIAGNOSTICS`, `STAR`, `PIN` icons; no new mixins, dependencies, networking, framebuffers or per-frame allocations. Docs: `docs/NAVIGATION.md`.
+
+### Tests and verification
+
+- Unit tests: **122 total, 0 failures, 0 errors, 0 skipped** (2 new `ConfigStoreTest` cases for navigation sanitization/null lists; version-2→3 migration covered).
+- Clean Fabric Client GameTest: **524 checks passed**, exit 0, **70 screenshots** in local `artifacts/phase4/screenshots/`.
+- Compatibility GameTest (Sodium `0.8.15`, Iris `1.10.8`, ImmediatelyFast `1.14.4`, Mod Menu `17.0.1`): **536 checks passed**, exit 0, **72 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- Screenshot review: Tools default/favorited/pinned/favorites-filter at 427x240, Tools at 640x360/854x480/1280x720, Diagnostics, and compat pinned-shortcut view; shortened Tools subtitle and status labels after narrow-width review.
+- Candidate JAR: `build/libs/control-0.3.6-alpha.jar` (SHA-256 `30f1baf6b1a50d14ea7020e89f30d9e3309f4e7cbccab2c01fedaee3a3f716bf`), only JAR in `build/libs`.
+
+## Previous completed work (0.3.5-alpha)
 
 ### Next-capability research and selection
 
@@ -53,19 +73,20 @@ Updated: 2026-12-17 by Freebuff (`0.3.5-alpha` candidate from `0.3.4-alpha`, com
 
 ## Measured vs hypothesis vs manual
 
-- **Measured/verified (2026-12-17, `0.3.5-alpha` candidate)**: `./gradlew build --console=plain` → **120 unit tests, 0 failures/errors/skipped**; only `control-0.3.5-alpha.jar` in `build/libs` (SHA-256 `47d821498908abdd952d0e6b74ed9c0ab9fa4b756e1941dc46f3836811abbd49`); clean GameTest exit 0 (**479 checks, 61 screenshots**); compat GameTest exit 0 (**491 checks, 63 screenshots**); screenshots reviewed in clean and compat; hygiene scan of intended files found no local paths or credential patterns; `git diff --check` clean except the pre-existing `.gitignore` blank-line warning.
+- **Measured/verified (2026-12-17, `0.3.6-alpha` candidate)**: `./gradlew build --console=plain` → **122 unit tests, 0 failures/errors/skipped**; only `control-0.3.6-alpha.jar` in `build/libs` (SHA-256 `30f1baf6b1a50d14ea7020e89f30d9e3309f4e7cbccab2c01fedaee3a3f716bf`); clean GameTest exit 0 (**524 checks, 70 screenshots**); compat GameTest exit 0 (**536 checks, 72 screenshots**); screenshots reviewed in clean and compat; hygiene scan of intended files found no local paths or credential patterns; `git diff --check` clean except the pre-existing `.gitignore` blank-line warning.
 - **Owner manual (2026-12-17, `0.3.3-alpha`)**: personal OneClient `1.4.45` + Polydium + Vulkan passed Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison and diagnostic export.
-- **Not verified**: owner manual pass with `control-0.3.5-alpha.jar`; human listening check for preview/channel steps; non-English channel/subtitle labels; interactive VulkanMod UI/gameplay rendering; exact FPS parity at 1500 unlimited; overhead in other scenes/GPUs/modpacks, long sessions or with Control Home open; live Hotwire rebind/voice overlay; manual Input Scope decision; Serena Java LSP symbols. Screenshots are programmatic isolated client captures reviewed by the assistant, not owner visual confirmation.
+- **Not verified**: owner manual pass with `control-0.3.6-alpha.jar` (navigation/Tools/Diagnostics) or `control-0.3.5-alpha.jar` (Sound Inspector); human listening check for preview/channel steps; non-English channel/subtitle labels; interactive VulkanMod UI/gameplay rendering; exact FPS parity at 1500 unlimited; overhead in other scenes/GPUs/modpacks, long sessions or with Control Home open; live Hotwire rebind/voice overlay; manual Input Scope decision; Serena Java LSP symbols. Screenshots are programmatic isolated client captures reviewed by the assistant, not owner visual confirmation.
 - **Hypothesis/research only**: per-mod attribution, Swift bottleneck candidates, NoxPhone+ reuse limits.
 
 ## Next steps
 
-1. Owner manual pass with **only `build/libs/control-0.3.5-alpha.jar`** (remove old Control JARs, especially any `-sources.jar`): check Sound page mixer labels/buttons and note at small windows, stone break search/detail preview, override pack explanation, mixer `-`/`+` persistence with vanilla Sound settings, and retained pages from 0.3.4.
-2. Run human checks in `docs/TESTING.md`; listen to preview and channel steps; real benchmark sessions and broader overhead checks before any performance claim.
-3. Owner decisions: whether to publish a release (explicit approval required), whether to push `dev`, and whether to continue backlog/separate projects.
+1. Owner manual pass with **only `build/libs/control-0.3.6-alpha.jar`** (remove old Control JARs, especially any `-sources.jar`): check the six-entry sidebar, Tools search/cards/favorites/pinned shortcuts, Diagnostics grouping, preserved deep links and module toggles, and retained pages from 0.3.5.
+2. Owner manual pass with `control-0.3.5-alpha.jar` (or the archived rebuilt copy) for Sound Inspector mixer labels/buttons/note, preview/detail, override pack explanation and mixer persistence; human listening check.
+3. Run human checks in `docs/TESTING.md`; real benchmark sessions and broader overhead checks before any performance claim.
+4. Owner decisions: whether to publish a release (explicit approval required), whether to push `dev`, and whether to continue backlog/separate projects.
 
 ## Working tree / Git notes
 
 - Branch `dev`; remote `origin` = `https://github.com/gingewe/control.git`; repo-local identity `gingewe <298371868+gingewe@users.noreply.github.com>`. Commit on `dev`; do not push unless the owner asks.
 - Preserve pre-existing local `M .gitignore` and untracked `tools/` outside the commit (also do not stage `artifacts/`, `build/`, `.agents/memory/`). Stage only intended source/test/docs changes. Scan staged files for secrets/local paths before commit.
-- Local `0.3.4-alpha` archive rebuilt from commit `9b65da3` at ignored `artifacts/phase5-0.3.4/control-0.3.4-alpha.jar`; earlier archives remain. `build/libs` holds only `control-0.3.5-alpha.jar`.
+- Local `0.3.5-alpha` archive rebuilt from commit `b1dc1f2` at ignored `artifacts/phase5-0.3.5/control-0.3.5-alpha.jar`; `0.3.4-alpha` archive rebuilt from commit `9b65da3` at `artifacts/phase5-0.3.4/control-0.3.4-alpha.jar`; earlier archives remain. `build/libs` holds only `control-0.3.6-alpha.jar`.
