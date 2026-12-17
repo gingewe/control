@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.3.3-alpha — Mod Health false-positive fixes, high-FPS graph and UI polish (2026-12-17)
+
+Candidate build for owner testing from `0.3.2-alpha` (commit `805b912`). The verified `0.3.2-alpha` JAR is preserved locally at `artifacts/phase5-0.3.2/control-0.3.2-alpha.jar` (SHA-256 `b913bb1ceb65e120c501ed137089a79271b1b7af14214c20c405fb0263cc8a7f`); `0.3.1-alpha` and `0.3.0-alpha` remain preserved. No public release.
+
+### Fixed (Mod Health false positives)
+
+- **Loader-resolved dependency truth**: `ModHealthService` now builds a sanitized `ModHealthSnapshot` from `FabricLoader.getAllMods()` (nested jar mods, `provides` aliases, built-in modules and Loader-evaluated `ModDependency.matches` version predicates). The pure-Java `ModHealthScanner` still reads top-level `mods/*.jar` metadata and ZIP entries for file checks. This removes false missing-dependency, version-mismatch and conflict findings in real modpacks.
+- **Installed vs active**: installed JARs and actively loaded mods are counted separately (`jarsScanned` vs `activeMods`, plus `nestedMods`/`builtinMods`). Installed JARs not loaded in this session get an INFO note and are not dependency-verified; they are not reported as confirmed failures.
+- **Breaks vs conflicts**: matching `breaks` is an ERROR with reciprocal dedup (`Mutual declared break`); matching `conflicts` is an INFO soft note (`Mutual declared conflict`, Fabric Loader does not block loading); non-matching ranges produce no issue.
+- **Resource overlaps**: now INFO (`usually harmless`, resolved by mod order). Malformed archives including `ZipError` are handled as bounded errors. Added scan bounds for resolved mods (4096), dependencies per mod (128), dependency checks (20,000), provides per mod (64) and mixin checks (32).
+- **Async scan**: scan runs on a single daemon worker (`Control-ModHealth`); the latest result survives page switches and screen reopen until the client stops.
+- **Real OneClient verification**: isolated full OneClient set with Control `0.3.3-alpha` + temporary probe reported **149 JARs installed, 407 mods loaded, 0 errors, 0 warnings**, 2 INFO resource overlaps (`respackopts`/`modmenu`, `shieldstatus`/`shieldfixes`); full OneClient startup `STARTUP_OK`; Vulkan confirmed on NVIDIA GTX 1660 SUPER. Personal OneClient installation untouched.
+
+### Improved (Performance Lab)
+
+- **High-FPS graph**: new bounded time-based `FrameHistory` (60 buckets × 250 ms = 15 s, worst frame per bucket) keeps spikes visible at very high FPS; graph label is `Last 15 s`. Live cards remain the 600-frame / 200-tick rings.
+- **FPS parity**: GameTest compares `PerformanceLabService.frameStats().avgFps()` with `Minecraft.getFps()` after `resetWindow()` at FPS limit 30 and 260; both pass in clean and compat runs. Isolated Polydium `1.4.43` Vulkan lite run: capped 30 → Minecraft 30, Control 30.07; uncapped 260 → Minecraft 260, Control 260.0004; uncapped 1500 → Minecraft 5346, Control 5058.57 after settling (short-window variance; mid-run 4047 vs 4785). Full OneClient set run2: capped 30 → 30 vs 30.31; uncapped 260 → 260 vs 258.07; uncapped 1500 → 1941 vs 2804.95 (not settled).
+- **Comparison and UI polish**: comparison card shows `A: <label> B: <label>`, `Metric`/`A`/`B`/`Delta` headers, compact metric names (`Avg FPS`, `1% low FPS`, `5% low FPS`, `Mean frame`, `95th pct`, `Spike rate`, `Avg tick`), dynamic widths that subtract `maxBefore`, shorter non-causal footnote and fixed height padding. Mod Health summary wraps up to 2 lines. A/B buttons are 18×16 with a 6 px gap. Removed duplicate JVM text and the old graph window label.
+
+### Verified
+
+- `./gradlew build --console=plain`: success; **89 unit tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/test/TEST-*.xml`); only `build/libs/control-0.3.3-alpha.jar` in `build/libs` (SHA-256 `9bd546d6fe1bc880d0d4328d2c6e2edf0fc3f45d5d3754c34abcb568dd27db40`).
+- Clean Fabric Client GameTest: **384 checks passed**, exit 0, 50 screenshots in local `artifacts/phase4/screenshots/`; compatibility GameTest (Sodium `0.8.15`, Iris `1.10.8`, ImmediatelyFast `1.14.4`, Mod Menu `17.0.1`): **396 checks passed**, exit 0, 52 screenshots in local `artifacts/phase4/compat-screenshots/`. Reviewed `11a-home-performance-comparison.png`, `12d-home-receipt-health.png`, `11-home-performance.png`, `11b-home-performance-sessions.png`.
+- Hygiene scan of intended files found no local absolute paths or credential patterns; `git diff --check` clean except the pre-existing `.gitignore` blank-line warning.
+
+### Not yet verified
+
+- Owner manual pass with `control-0.3.3-alpha.jar` in personal OneClient `1.4.45`/Vulkan; exact FPS parity at 1500 unlimited (short-window variance measured); interactive VulkanMod UI/gameplay rendering; real gameplay benchmark sessions/noise floor; live Hotwire rebind; external voice overlay; manual Input Scope decision. No FPS improvement is claimed.
+
 ## 0.3.2-alpha — Read-only mod folder health and final audit fixes (2026-12-16)
 
 Candidate build for owner testing from `0.3.1-alpha` (commit `2d539b0`). The verified `0.3.1-alpha` JAR is preserved locally at `artifacts/phase5-0.3.1/control-0.3.1-alpha.jar` (SHA-256 `0f217b6f017427c5f2115f9b217d62b8e32d8fc6d408dd475ad884dd02e417b2`); `0.3.0-alpha` remains at `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` (SHA-256 `575391b10bd22e50d0d41f3e78b0c5b5b2f2513fc2689a9bf7f47d3cd2c0d476`). No public release.

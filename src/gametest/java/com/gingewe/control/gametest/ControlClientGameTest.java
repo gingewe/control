@@ -28,6 +28,7 @@ import com.gingewe.control.inspector.KeybindConflict;
 import com.gingewe.control.inspector.KeybindEntry;
 import com.gingewe.control.inspector.KeybindInspector;
 import com.gingewe.control.module.ControlModule;
+import com.gingewe.control.perf.FrameHistory;
 import com.gingewe.control.receipt.ReceiptDiff;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -973,6 +974,41 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitTicks(25);
 		check("Performance Lab samples frames while enabled", control.performanceLab().frameSampleCount() > 0);
 		check("Performance Lab samples client ticks", control.performanceLab().tickStats().samples() > 0);
+		check("Performance Lab graph uses bounded time buckets", context.computeOnClient(c -> {
+			long[] buckets = new long[FrameHistory.BUCKET_COUNT];
+			int count = ControlClient.get().performanceLab().copyGraphHistory(buckets, buckets.length);
+			int filled = 0;
+			for (long bucket : buckets) {
+				if (bucket > 0L) {
+					filled++;
+				}
+			}
+			return count == FrameHistory.BUCKET_COUNT && filled > 0;
+		}));
+
+		// FPS parity with Minecraft's own FPS counter, both capped and uncapped.
+		int originalFpsLimit = context.computeOnClient(c -> c.options.framerateLimit().get());
+		context.runOnClient(c -> c.options.framerateLimit().set(30));
+		context.runOnClient(c -> control.performanceLab().resetWindow());
+		long cappedUntil = System.currentTimeMillis() + 2500L;
+		context.waitFor(c -> System.currentTimeMillis() >= cappedUntil, 400);
+		int cappedMinecraftFps = context.computeOnClient(Minecraft::getFps);
+		double cappedLabFps = context.computeOnClient(c -> ControlClient.get().performanceLab().frameStats().avgFps());
+		int cappedSamples = context.computeOnClient(c -> ControlClient.get().performanceLab().frameSampleCount());
+		LOGGER.info("FPS parity at 30 FPS cap: Minecraft={} lab={} samples={}", cappedMinecraftFps, cappedLabFps, cappedSamples);
+		check("FPS parity at 30 FPS cap collects samples", cappedSamples > 5);
+		check("FPS measurement matches Minecraft at capped FPS", fpsClose(cappedLabFps, cappedMinecraftFps));
+		context.runOnClient(c -> c.options.framerateLimit().set(260));
+		context.runOnClient(c -> control.performanceLab().resetWindow());
+		long uncappedUntil = System.currentTimeMillis() + 2500L;
+		context.waitFor(c -> System.currentTimeMillis() >= uncappedUntil, 400);
+		int uncappedMinecraftFps = context.computeOnClient(Minecraft::getFps);
+		double uncappedLabFps = context.computeOnClient(c -> ControlClient.get().performanceLab().frameStats().avgFps());
+		int uncappedSamples = context.computeOnClient(c -> control.performanceLab().frameSampleCount());
+		LOGGER.info("FPS parity uncapped: Minecraft={} lab={} samples={}", uncappedMinecraftFps, uncappedLabFps, uncappedSamples);
+		check("FPS parity uncapped collects samples", uncappedSamples > 5);
+		check("FPS measurement matches Minecraft uncapped", fpsClose(uncappedLabFps, uncappedMinecraftFps));
+		context.runOnClient(c -> c.options.framerateLimit().set(originalFpsLimit));
 
 		int ignoredBefore = control.performanceLab().ignoredFrameGaps();
 		openHome(context, ControlPage.PERFORMANCE);
@@ -1205,18 +1241,32 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			int scanH = intField(healthHome, "healthScanButtonH");
 			check("receipt page exposes a mod health scan button", scanW > 50 && scanH >= 16);
 			clickAt(context, scanX + scanW / 2.0, scanY + scanH / 2.0);
-			context.waitTicks(2);
+			context.waitFor(c -> ControlClient.get().modHealth().report() != null
+					&& !ControlClient.get().modHealth().isScanning(), 400);
+			context.waitTicks(3);
 			ModHealthReport healthReport = (ModHealthReport) field(healthHome, "modHealthReport");
-			check("mod health scan produces a report", healthReport != null);
+			check("mod health scan produces a report", healthReport != null && healthReport == control.modHealth().report());
+			check("mod health scan separates installed JARs from loaded mods", healthReport != null
+					&& healthReport.jarsScanned() == 2 && healthReport.activeMods() > 0 && healthReport.builtinMods() >= 2
+					&& healthReport.summary().contains("JARs installed") && healthReport.summary().contains("mods loaded"));
 			String healthText = healthReport == null ? "" : healthReport.toText();
-			check("mod health scan finds duplicate ids, missing dependencies and missing mixin files",
-					healthText.contains("Duplicate mod id") && healthText.contains("health-missing")
-							&& healthText.contains("health-a.mixins.json"));
-			check("mod health scan flags server-only mods and duplicate resources",
-					healthText.contains("Server-only mod") && healthText.contains("assets/control_health/shared.txt"));
+			check("mod health scan finds duplicate ids, missing mixin files, server-only mods and resource overlap",
+					healthText.contains("Duplicate mod id") && healthText.contains("health-a.mixins.json")
+							&& healthText.contains("Server-only mod") && healthText.contains("assets/control_health/shared.txt"));
+			check("mod health scan does not report unverified dependencies as failures",
+					!healthText.contains("Required dependency 'health-missing'") && !healthText.contains("missing-lib")
+							&& healthText.contains("not loaded in this session")
+							&& healthReport != null && healthReport.errors() >= 1 && healthReport.infos() >= 2);
 			check("mod health report is sanitized and contains no local paths",
 					healthText.contains("Control mod folder health report") && !healthText.contains(modsDir.toString())
 							&& !healthText.contains("Player0"));
+			context.getInput().pressKey(KEY_RIGHT);
+			context.waitTicks(2);
+			context.getInput().pressKey(KEY_LEFT);
+			context.waitTicks(3);
+			ModHealthReport preservedHealth = (ModHealthReport) field(healthHome, "modHealthReport");
+			check("mod health scan result is preserved when navigating between pages",
+					preservedHealth != null && preservedHealth == healthReport);
 			int copyX = intField(healthHome, "healthCopyButtonX");
 			int copyY = intField(healthHome, "healthCopyButtonY");
 			int copyW = intField(healthHome, "healthCopyButtonW");
@@ -1645,6 +1695,14 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				|| FabricLoader.getInstance().isModLoaded("immediatelyfast")
 				|| FabricLoader.getInstance().isModLoaded("modmenu");
 		return root.resolve("artifacts").resolve("phase4").resolve(compatRun ? "compat-screenshots" : "screenshots");
+	}
+
+	private static boolean fpsClose(double labFps, int minecraftFps) {
+		double expected = Math.max(0, minecraftFps);
+		if (expected <= 0.0 || !Double.isFinite(labFps)) {
+			return false;
+		}
+		return Math.abs(labFps - expected) <= Math.max(4.0, expected * 0.15);
 	}
 
 	private static void clickAt(ClientGameTestContext context, double x, double y) {

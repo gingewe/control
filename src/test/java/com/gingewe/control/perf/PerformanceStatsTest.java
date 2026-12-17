@@ -69,7 +69,7 @@ class PerformanceStatsTest {
 				FrameStats.from(new long[]{15_000_000L, 16_000_000L, 20_000_000L}), ticks, 500, 2048);
 		List<BenchmarkComparison.Row> rows = BenchmarkComparison.compare(before, after);
 		assertFalse(rows.isEmpty());
-		BenchmarkComparison.Row avg = rows.stream().filter(row -> row.metric().equals("Average FPS")).findFirst().orElseThrow();
+		BenchmarkComparison.Row avg = rows.stream().filter(row -> row.metric().equals("Avg FPS")).findFirst().orElseThrow();
 		assertTrue(avg.after() > avg.before());
 		assertTrue(avg.improved());
 		assertTrue(avg.deltaText().startsWith("+"));

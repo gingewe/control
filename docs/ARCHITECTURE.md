@@ -12,9 +12,9 @@ src/main/java/com/gingewe/control/     Pure Java logic (no Minecraft classes)
   input/     SupportedKey, InputStage, InputTrace, RouteStep, InputScopeService
   inspector/ KeybindEntry, KeybindConflict, ConflictKind, ConflictReport, KeybindInspector, KeybindOriginRules
   packxray/  ModelResolver (blockstate/model-chain/texture resolution)
-  perf/      SampleBuffer, SampleAccumulator, FrameStats, TickStats, BenchmarkSession, BenchmarkComparison, SessionStore, PerformanceExport, EnvironmentCompatibility
+  perf/      SampleBuffer, SampleAccumulator, FrameHistory, FrameStats, TickStats, BenchmarkSession, BenchmarkComparison, SessionStore, PerformanceExport, EnvironmentCompatibility
   receipt/   ModEntry, ClientBaseline, BaselineStore, ReceiptDiff
-  health/    ModHealthIssue, ModHealthReport, ModHealthScanner (read-only mods/ metadata scan)
+  health/    ModHealthIssue, ModHealthReport, ModHealthScanner, ModHealthSnapshot, ResolvedMod, ResolvedDependency (read-only mods/ metadata scan + Loader-resolved snapshot)
   actions/   ActionSpec, QuickActionRegistry
 
 src/client/java/com/gingewe/control/client/   Minecraft/Fabric client integration
@@ -34,7 +34,7 @@ src/client/java/com/gingewe/control/client/   Minecraft/Fabric client integratio
   PackXrayTextureCache   bounded 24-entry LRU NativeImage/DynamicTexture preview cache (512 px max, PNG signature/IHDR precheck, caches only successful previews) with cleanup
   PerformanceLabService  opt-in bounded live sampling + bounded full-session accumulator, sessions, snapshots, sanitized diagnostics; rejects duplicate startSession while recording
   ChangeReceiptService   baseline load/save and current capture
-  ModHealthService       on-demand local mods/ health scan wrapper
+  ModHealthService       on-demand async local mods/ health scan wrapper; builds sanitized Fabric Loader snapshot
   ToggleableModule       ControlModule implementation backed by a listener
 
 src/gametest/java/com/gingewe/control/gametest/
@@ -135,7 +135,7 @@ The screen captures `previousScreen` (the screen open before Control Home) for I
 
 Pure Java (`src/main/java/com/gingewe/control/perf`):
 
-- `SampleBuffer` bounded ring (live window: 600 frames / 200 ticks); `SampleAccumulator` bounded fixed histogram (about 872 KB for both accumulators, allocated only while a manual session records) tracks whole-recording count, active duration, mean, percentiles and spikes; `FrameStats` computes average FPS and nearest-rank lows: 1% low = p99 frame time, 5% low = p95; spike threshold `max(2 × median, 33.34 ms)`.
+- `SampleBuffer` bounded ring (live window: 600 frames / 200 ticks); `FrameHistory` bounded time-based graph history (60 buckets × 250 ms = 15 s, worst frame per bucket); `SampleAccumulator` bounded fixed histogram (about 872 KB for both accumulators, allocated only while a manual session records) tracks whole-recording count, active duration, mean, percentiles and spikes; `FrameStats` computes average FPS and nearest-rank lows: 1% low = p99 frame time, 5% low = p95; spike threshold `max(2 × median, 33.34 ms)`.
 - `TickStats` computes average/p95 tick ms.
 - `BenchmarkSession` (includes `windowSeconds` active time, `elapsedSeconds` wall-clock duration and `samples`), `BenchmarkComparison` (observed differences only; spike comparison is duration-normalized spike rate per minute), `SessionStore` (max 12, atomic JSON at `config/control-benchmarks.json`), `PerformanceExport` (sanitized local JSON with privacy note and optional compatibility notes; no player/server/world/chat/token/path fields).
 - `EnvironmentCompatibility` derives local caution notes from loaded mod IDs/versions (VulkanMod with Sodium/Iris, VulkanMod + Polydium conflict/failed isolated startup, Sodium/Iris pairing, ImmediatelyFast on VulkanMod, verified VulkanMod isolated startup with unverified interactive UI) without claiming interactive rendering.
@@ -146,7 +146,7 @@ Client (`PerformanceLabService`): active only when enabled; `GameRendererMixin` 
 
 Pure Java (`src/main/java/com/gingewe/control/receipt`): `ModEntry`, `ClientBaseline` (mod metadata, selected supported Minecraft client options such as render distance, graphics preset, max FPS, vsync, bobView, GUI scale, particles, mipmap levels, clouds, entity shadows, etc., and environment labels), `BaselineStore` (1 MB cap, atomic JSON at `config/control-baseline.json`, rejects malformed/empty/oversized/future-schema files, backs up rejected files to `.corrupt` without rewriting future files, skips `.corrupt` copies above 1 MB), `ReceiptDiff` (added/removed/updated mods, setting changes, sanitized non-causal support report with exact transitions). `ChangeReceiptService` captures current client state, rolls back in-memory baseline if save fails, exposes a recovery notice shown in the UI until a successful save; no mod installation, deletion or rollback.
 
-Read-only mod folder health (`src/main/java/com/gingewe/control/health`): `ModHealthScanner.scan(Path modsDir)` opens top-level `.jar` files with `ZipFile`, reads only `fabric.mod.json` and ZIP entry names, and returns a bounded `ModHealthReport` (512 JARs, 256 KB metadata, 20,000 entries/JAR, 50,000 resource paths, 200 issues, 40 resource-overlap issues). Checks duplicate IDs, missing required dependencies (built-ins ignored, `provides` satisfies), declared `breaks`/`conflicts` against present mods, malformed/oversized metadata, missing mixin/access-widener files, server-only mods, resource-path overlaps and notes nested jars. Version ranges are not evaluated; findings are structural hints. `ModHealthService.scanDefault()` resolves `<game dir>/mods`; `ControlHomeScreen.drawModHealthCard` shows the summary and up to six issue lines with Scan/Copy buttons. The report is sanitized and contains no absolute paths. Details: `MOD_HEALTH.md`.
+Read-only mod folder health (`src/main/java/com/gingewe/control/health`): `ModHealthService` builds a sanitized `ModHealthSnapshot` from `FabricLoader.getAllMods()` (nested mods, `provides` aliases, built-in modules, Loader-evaluated `ModDependency.matches`) and runs `ModHealthScanner.scan(Path modsDir, ModHealthSnapshot snapshot)` asynchronously on a daemon worker. The scanner opens top-level `.jar` files with `ZipFile`, reads `fabric.mod.json` and ZIP entry names, and returns a bounded `ModHealthReport` (512 JARs, 256 KB metadata, 20,000 entries/JAR, 50,000 resource paths, 200 issues, 40 resource overlaps, 4096 resolved mods, 128 dependencies/mod, 20,000 dependency checks, 64 provides/mod, 32 mixin checks). Installed JARs and active mods are counted separately; installed-not-loaded JARs get INFO and are not dependency-verified; matching `BREAKS` is ERROR, matching `CONFLICTS` is INFO soft, reciprocal declarations are deduplicated; resource overlaps are INFO; malformed archives including `ZipError` are bounded errors. `ControlHomeScreen.drawModHealthCard` shows the summary (wraps up to 2 lines) and up to six issue lines with Scan/Copy buttons; the latest result survives page switches and reopen. The report is sanitized and contains no absolute paths. Details: `MOD_HEALTH.md`.
 
 ## Fabric Client GameTest
 
@@ -178,5 +178,5 @@ This keeps Control independent of any specific Mod Menu or mapping version and a
 - Loom plugin `net.fabricmc.fabric-loom-remap` 1.17.21 (1.21.11 is obfuscated). Loom 1.18+ requires a Java 25 Gradle JVM, so 1.17.21 is the newest line that runs on Java 21.
 - Gradle wrapper 9.8.2, Fabric Loader 0.20.1, Fabric API 0.141.7+1.21.11, official Mojang mappings via `loom.officialMojangMappings()`.
 - `splitEnvironmentSourceSets()` is used: only the client entrypoint exists; `fabric.mod.json` declares `environment: client`.
-- Loom 1.17 remaps mixin annotations directly in the production JAR. Verified in `control-0.1.1-alpha.jar`, `control-0.2.0-alpha.jar`, `control-0.2.1-alpha.jar`, `control-0.3.0-alpha.jar`, `control-0.3.1-alpha.jar` and `control-0.3.2-alpha.jar`: `KeyboardHandlerMixin` targets `net/minecraft/class_309` / `method_1466`, `KeyMappingMixin` targets `net/minecraft/class_3675$class_306` / `method_1416`.
+- Loom 1.17 remaps mixin annotations directly in the production JAR. Verified in `control-0.1.1-alpha.jar`, `control-0.2.0-alpha.jar`, `control-0.2.1-alpha.jar`, `control-0.3.0-alpha.jar`, `control-0.3.1-alpha.jar`, `control-0.3.2-alpha.jar` and `control-0.3.3-alpha.jar`: `KeyboardHandlerMixin` targets `net/minecraft/class_309` / `method_1466`, `KeyMappingMixin` targets `net/minecraft/class_3675$class_306` / `method_1416`.
 - `withSourcesJar()` is intentionally disabled. A sources JAR contains `fabric.mod.json` and mixin configs but no compiled classes, so Fabric Loader registers it as a broken mod and crashes during Mixin `PREPARE`. Only `build/libs/control-<version>.jar` (the remapped production JAR) is installable. `ProductionJarPackagingTest` (4 unit tests, run after `remapJar`) verifies the JAR contains all declared mixin classes, has an expanded version and client entrypoint, contains the mod icon entry, contains no `.java` files, and that `build/libs` contains exactly one production JAR (no `-sources.jar` or `-dev.jar`).

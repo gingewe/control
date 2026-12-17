@@ -71,6 +71,7 @@ public final class ControlClient implements ClientModInitializer {
 	private final QuickActionRegistry actions = new QuickActionRegistry();
 	private final PerformanceLabService performanceLab = new PerformanceLabService();
 	private final ChangeReceiptService changeReceipt = new ChangeReceiptService();
+	private final ModHealthService modHealth = new ModHealthService();
 	private ModuleRegistry modules;
 	private ToggleableModule inputScopeModule;
 	private ToggleableModule inspectorModule;
@@ -108,6 +109,7 @@ public final class ControlClient implements ClientModInitializer {
 		}
 		performanceLab.init(FabricLoader.getInstance().getConfigDir());
 		changeReceipt.init(FabricLoader.getInstance().getConfigDir());
+		modHealth.init(FabricLoader.getInstance().getGameDir());
 
 		inputScopeModule = new ToggleableModule("input_scope", "Input Scope",
 				"Experimental input tracer. Arm, then press Space, E, F or Q; auto-disarms after 5 s; ignores text entry.",
@@ -171,6 +173,7 @@ public final class ControlClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
 			performanceLab.onClientStopping();
+			modHealth.shutdown();
 			PackXrayTextureCache.clear(client);
 			saveConfig();
 		});
@@ -614,6 +617,10 @@ public final class ControlClient implements ClientModInitializer {
 
 	public ChangeReceiptService changeReceipt() {
 		return changeReceipt;
+	}
+
+	public ModHealthService modHealth() {
+		return modHealth;
 	}
 
 	public QuickActionRegistry actions() {

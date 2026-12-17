@@ -1,11 +1,13 @@
 # Roadmap
 
-## Alpha 0.3.2 (current candidate — 2026-12-16)
+## Alpha 0.3.3 (current candidate — 2026-12-17)
 
 | Item | Status |
 | --- | --- |
 | Fabric 1.21.11 scaffold, Java 21, Mojang mappings, Gradle wrapper | Done |
-| Baseline build and unit tests | Done (**83 unit tests**, including 4 production JAR packaging/mixin checks, 4 `SampleAccumulatorTest` tests and 6 `ModHealthScannerTest` tests) |
+| Baseline build and unit tests | Done (**89 unit tests**, including 4 production JAR packaging/mixin checks, 4 `SampleAccumulatorTest` tests, 3 `FrameHistoryTest` tests and 9 `ModHealthScannerTest` tests) |
+| Mod Health false-positive fixes (Loader-resolved metadata, installed vs active, breaks vs conflicts, async scan) | Done: isolated full OneClient probe 149 JARs / 407 mods / 0 errors / 0 warnings; clean 384 / compat 396 GameTest checks |
+| Performance Lab high-FPS graph, FPS parity and UI polish | Done: `FrameHistory` 15 s time-based graph, parity GameTest at 30/260, isolated Polydium `1.4.43` Vulkan measurements; comparison/health/A-B layout reviewed |
 | Original branding (Core Cube logo, three concepts, mod icon, in-game brand mark) | Done: `docs/branding/` assets, `assets/control/icon.png`, `UiDraw.brand` in sidebar/About, Overview icon three-panel layout; `docs/BRANDING.md`; Freebuff design board created (Figma not connected) |
 | Focused correctness/performance/security/privacy audit | Done: Pack X-Ray PNG-only precheck + no error-preview caching, ConfigStore 1 MB backup cap, Performance Lab duplicate start guard, Control Home render allocation reductions, corrected VulkanMod/Polydium notes; `docs/AUDIT_2026-12-16.md` |
 | CI supply chain and repository hygiene | Done: SHA-pinned actions, `persist-credentials: false`, wrapper validation, icon packaging check, tracked-file local-path/credential scan, Dependabot for Actions and Gradle |
@@ -21,9 +23,9 @@
 | About/environment reporting (Unknown launcher/modpack, per-component detection incl. Hotwire, renderer fallback, compatibility notes) | Implemented; verified in clean and compatibility runs; 0.3.1 notes separate verified VulkanMod startup from unverified interactive UI and report the Polydium conflict |
 | Configuration persistence, recovery, rebindable hotkeys, accent/reduced motion | Implemented; unit-tested; on-disk persistence across disconnect/reconnect verified in game; 256 KB cap recovery tested; 0.3.1 skips `.corrupt` backup copies above 1 MB |
 | Mod Menu optional integration | Implemented through public API; real Mods screen and Iris `ShaderPackScreen` opened and returned in compat GameTest |
-| Fabric Client GameTest suite (isolated world, clean + compatibility runs) | Done — **377 clean checks / 389 compat checks**; **50 / 52 screenshots** in local `artifacts/phase4/` |
+| Fabric Client GameTest suite (isolated world, clean + compatibility runs) | Done — **384 clean checks / 396 compat checks**; **50 / 52 screenshots** in local `artifacts/phase4/` |
 | Local alpha JAR | Candidate built at `build/libs/control-0.3.2-alpha.jar`; only this production JAR is in `build/libs`; verified `0.3.1-alpha` preserved at `artifacts/phase5-0.3.1/control-0.3.1-alpha.jar` and `0.3.0-alpha` at `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` |
-| Production JAR startup in isolated environments | Verified for 0.3.2-alpha: clean Fabric API (49 mods), VulkanMod `0.6.8+1.21.11` (63 mods), full OneClient 1.21.11 mod set (408 mods); no Control mixin errors. VulkanMod + Polydium failed (Polydium declares conflict; VulkanMod device enumeration error). Interactive VulkanMod UI remains manual |
+| Production JAR startup in isolated environments | Verified for 0.3.3-alpha: full OneClient 1.21.11 mod set (408 mods; health probe 149 JARs / 407 mods / 0 errors / 0 warnings); earlier 0.3.2 startup verified clean Fabric API (49 mods) and VulkanMod `0.6.8+1.21.11` (63 mods); no Control mixin errors. VulkanMod + Polydium failed (Polydium declares conflict; VulkanMod device enumeration error). Interactive VulkanMod UI remains manual |
 | Research: competitors, Fabric APIs, renderer/optimizer compatibility, Lens, Swift | Done: `docs/research/2026-12-15-*.md` and `docs/research/2026-12-16-competitive-and-vulkan.md`; Lens and Swift are separate future projects, not in Control |
 | Tooling review (skills, RTK, Serena/MCP, Freebuff) | Done: `docs/TOOLING.md`; Serena Java LSP inactive; Figma not connected |
 | Human manual pass (normal client visual/interactive, voice overlay, real OneClient interaction, real benchmark runs, interactive VulkanMod UI) | Remaining manual follow-up (see `TESTING.md`) |
@@ -40,7 +42,7 @@ The original runtime gate was checked inside the isolated Minecraft client by `.
 
 Input Scope still stays labelled experimental and disabled by default until a human manual pass and explicit product decision.
 
-## Future work (not in 0.3.2-alpha)
+## Future work (not in 0.3.3-alpha)
 
 - Pack X-Ray follow-up: optional displayed enumeration of all blockstate variants/parts, transparent-layer fixtures, hidden mod pack descriptions where metadata is reliable, non-PNG fixture GameTest.
 - Performance Lab follow-up: real benchmark protocol runs in representative scenes, noise-floor documentation, optional JFR/Spark guidance; optional integration API for the separate Swift optimizer; pure-Java extraction/unit test for duplicate `startSession`.

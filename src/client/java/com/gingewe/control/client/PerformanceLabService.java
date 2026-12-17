@@ -1,6 +1,7 @@
 package com.gingewe.control.client;
 
 import com.gingewe.control.perf.BenchmarkSession;
+import com.gingewe.control.perf.FrameHistory;
 import com.gingewe.control.perf.FrameStats;
 import com.gingewe.control.perf.PerformanceExport;
 import com.gingewe.control.perf.SampleAccumulator;
@@ -31,6 +32,7 @@ public final class PerformanceLabService {
 
 	private final SampleBuffer frameSamples = new SampleBuffer(FRAME_CAPACITY);
 	private final SampleBuffer tickSamples = new SampleBuffer(TICK_CAPACITY);
+	private final FrameHistory frameHistory = new FrameHistory();
 	private final List<BenchmarkSession> sessions = new ArrayList<>();
 	private Path storePath;
 	private boolean active;
@@ -73,6 +75,7 @@ public final class PerformanceLabService {
 
 	public void resetWindow() {
 		frameSamples.clear();
+		frameHistory.clear();
 		tickSamples.clear();
 		lastFrameNanos = 0L;
 		tickStartNanos = 0L;
@@ -90,6 +93,7 @@ public final class PerformanceLabService {
 			long delta = nowNanos - lastFrameNanos;
 			if (delta > 0L && delta <= SampleAccumulator.MAX_SAMPLE_NANOS) {
 				frameSamples.add(delta);
+				frameHistory.add(nowNanos, delta);
 				if (recordingSession && sessionFrames != null) {
 					sessionFrames.add(delta);
 				}
@@ -155,8 +159,9 @@ public final class PerformanceLabService {
 		return ignoredFrameGaps;
 	}
 
-	public int copyFrameHistory(long[] dest, int max) {
-		return frameSamples.copyChronological(dest, 0, max);
+	/** Bounded time-based graph history (worst frame per 250 ms bucket, last 15 s). */
+	public int copyGraphHistory(long[] dest, int max) {
+		return frameHistory.copyMax(dest, max);
 	}
 
 	/** True while the active sampler is paused because gameplay is not visible. */

@@ -2,9 +2,9 @@
 
 A successful build is not proof that a feature works in game. Results below separate what actually ran from what is still manual.
 
-## 0.3.2-alpha automated checks (run 2026-12-16)
+## 0.3.3-alpha automated checks (run 2026-12-17)
 
-Source, tests, docs and version changed for the read-only mod folder health card and final audit fixes. Commands (Git Bash, Windows 11):
+Source, tests, docs and version changed for Mod Health false-positive fixes, the high-FPS Performance Lab graph, FPS parity checks and UI polish. Commands (Git Bash, Windows 11):
 
 ```bash
 ./gradlew build --console=plain
@@ -12,25 +12,20 @@ Source, tests, docs and version changed for the read-only mod folder health card
 ./gradlew runClientGameTest --console=plain -PcontrolCompatMods
 ```
 
-- `./gradlew build --console=plain` succeeded; **83 unit tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/test/TEST-*.xml`). Production JAR: `build/libs/control-0.3.2-alpha.jar` only (SHA-256 `b913bb1ceb65e120c501ed137089a79271b1b7af14214c20c405fb0263cc8a7f`). Preserved 0.3.1 JAR: `artifacts/phase5-0.3.1/control-0.3.1-alpha.jar` (SHA-256 `0f217b6f017427c5f2115f9b217d62b8e32d8fc6d408dd475ad884dd02e417b2`); preserved 0.3.0 JAR: `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` (SHA-256 `575391b10bd22e50d0d41f3e78b0c5b5b2f2513fc2689a9bf7f47d3cd2c0d476`).
-- Clean Fabric Client GameTest: **377 checks passed**, exit 0, **50 screenshots** in local `artifacts/phase4/screenshots/`.
-- Compatibility Client GameTest (Sodium 0.8.15, Iris 1.10.8, ImmediatelyFast 1.14.4, Mod Menu 17.0.1): **389 checks passed**, exit 0, **52 screenshots** in local `artifacts/phase4/compat-screenshots/`.
-- Screenshot review (0.3.2): reviewed `12d-home-receipt-health.png` after partial scroll; the Mod folder health card shows the description, Scan/Copy buttons, summary (`2 JARs, 1 mod, 1 error, 4 warnings`) and issue lines. Core Cube mark and ring gear icon remain legible.
-- Isolated production startup with `control-0.3.2-alpha.jar` (local runner `build/tmp/prodtest/run-client.mjs` with `CONTROL_JAR=build/libs/control-0.3.2-alpha.jar`, isolated run directories under `build/run/productionTest/`, never the personal client):
+- `./gradlew build --console=plain` succeeded; **89 unit tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/test/TEST-*.xml`). Production JAR: `build/libs/control-0.3.3-alpha.jar` only (SHA-256 `9bd546d6fe1bc880d0d4328d2c6e2edf0fc3f45d5d3754c34abcb568dd27db40`). Preserved 0.3.2 JAR: `artifacts/phase5-0.3.2/control-0.3.2-alpha.jar` (SHA-256 `b913bb1ceb65e120c501ed137089a79271b1b7af14214c20c405fb0263cc8a7f`); preserved 0.3.1 JAR: `artifacts/phase5-0.3.1/control-0.3.1-alpha.jar` (SHA-256 `0f217b6f017427c5f2115f9b217d62b8e32d8fc6d408dd475ad884dd02e417b2`); preserved 0.3.0 JAR: `artifacts/phase4-0.3.0/control-0.3.0-alpha.jar` (SHA-256 `575391b10bd22e50d0d41f3e78b0c5b5b2f2513fc2689a9bf7f47d3cd2c0d476`).
+- Clean Fabric Client GameTest: **384 checks passed**, exit 0, **50 screenshots** in local `artifacts/phase4/screenshots/`.
+- Compatibility Client GameTest (Sodium 0.8.15, Iris 1.10.8, ImmediatelyFast 1.14.4, Mod Menu 17.0.1): **396 checks passed**, exit 0, **52 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- Screenshot review (0.3.3): reviewed `11a-home-performance-comparison.png` (A/B labels, `Metric`/`A`/`B`/`Delta` headers, compact metric names, aligned columns, shorter footnote), `12d-home-receipt-health.png` (summary wraps to two lines, issue lines visible), `11-home-performance.png` (`Last 15 s` graph, live cards) and `11b-home-performance-sessions.png` (18×16 A/B buttons with 6 px gap). Core Cube mark and ring gear icon remain legible.
+- Isolated production startup with `control-0.3.3-alpha.jar` (local runners under `build/tmp/prodtest/`, isolated run directories under `build/run/productionTest/`, never the personal client): full OneClient set with Control `0.3.3-alpha` + temporary probe `STARTUP_OK`; Vulkan confirmed on NVIDIA GTX 1660 SUPER. Earlier 0.3.2 startup table (clean 49 mods, VulkanMod 63 mods, full OneClient 408 mods `STARTUP_OK`; VulkanMod + Polydium failed) remains representative for the unchanged startup path.
 
-| Setup | Loaded mods | Result |
-| --- | --- | --- |
-| Clean Fabric API | 49 | **STARTUP_OK** at `Sound engine started`; no Control mixin errors |
-| VulkanMod `0.6.8+1.21.11` + Fabric API | 63 (incl. `control 0.3.2-alpha`, `vulkanmod 0.6.8+1.21.11`) | **STARTUP_OK** at `Sound engine started`; no Control mixin errors. Startup/mixin application only; interactive VulkanMod UI rendering is unverified |
-| Full OneClient `v2.0.682` 1.21.11 mod set | 408 (incl. `control 0.3.2-alpha`, Hotwire `0.9.8.1-beta.2`, OneConfig `1.12.0`, Polydium `1.4.43`, AsyncLogger `2.2.3`, Sodium `0.8.15`, Iris `1.10.8`) | **STARTUP_OK** at `Sound engine started`; no Control mixin errors |
-| VulkanMod `0.6.8+1.21.11` + Polydium `1.4.43` (+ OneConfig `1.12.0`, fabric-language-kotlin `1.14.4`, Polycompose `3.2.1`, AsyncLogger `2.2.3`) | 173 | **FAILED** (0.3.1 run, unchanged): Fabric Loader warned that Polydium conflicts with any version of VulkanMod; startup crashed in VulkanMod `Device.getUnsupportedExtensions` with `OutOfMemoryError: Out of stack space`. Not a Control mixin failure |
+### 0.3.3 regressions and checks
 
-### 0.3.2 regressions and audit checks
-
-- **Mod folder health**: `ModHealthScannerTest` (6 tests) covers clean folder with built-ins/`provides`/present mixin/access widener, duplicate IDs, missing dependency, declared conflicts present/absent, malformed/id-less/no-version/non-Fabric/unreadable/oversized JARs, missing mixin/access widener, server-only warning, resource overlap, missing folder and nested-jar note; asserts sanitized report has no local paths. GameTest creates two synthetic JARs in the isolated `mods/` folder, clicks **Scan mods folder**, checks duplicate ID/missing dependency/missing mixin/server-only/resource-overlap findings, checks sanitized text, clicks **Copy health report** and verifies clipboard content, then deletes the synthetic JARs. Screenshot `12d-home-receipt-health.png` reviewed.
-- **Baseline backup cap**: `ReceiptDiffTest.veryLargeBaselineSkipsUnboundedBackupCopy` verifies a >1 MB baseline is not copied to `.corrupt`, reports the skip and leaves the file unchanged.
-- **Pack X-Ray JSON cap / gear icon / wrap allocation / page lookup**: code-reviewed; existing Pack X-Ray four-color preview and layout GameTests pass.
-- **CI**: GitHub Actions `build` workflow on `2d539b0` (`dev`) run `49804001006` succeeded; run `49927636156` for `3b81f9a` (`dev`) also succeeded. Dependabot PRs #1–#4 remain open; Dependabot alerts are disabled for the repository (owner action). Dependabot Gradle update run `49804018669` failed with a generic annotation after opening PRs #2–#4; exact failing dependency not visible.
+- **Mod Health false positives**: `ModHealthScannerTest` (9 tests) covers Loader-resolved snapshot handling (nested mods, `provides` aliases, built-ins, version predicates), installed-not-loaded INFO without dependency failures, `BREAKS` ERROR vs `CONFLICTS` INFO, reciprocal dedup (`Mutual declared break`/`Mutual declared conflict`), non-matching ranges producing no issue, resource overlaps as INFO, malformed archives including `ZipError`, and sanitized reports. GameTest checks async scan completion, separate installed/loaded counts, result preservation across page switches, synthetic findings and clipboard copy.
+- **Real isolated OneClient health verification**: temporary probe mod in a local isolated copy of the full OneClient set (personal install untouched) reported **149 JARs installed, 407 mods loaded, 0 errors, 0 warnings**, 2 INFO resource overlaps (`respackopts`/`modmenu`, `shieldstatus`/`shieldfixes`), `truncated=false`; full OneClient startup `STARTUP_OK`.
+- **Performance Lab graph**: `FrameHistoryTest` (3 tests) covers 15 s bucket retention, worst-frame-per-bucket aggregation at very high FPS, expiry/empty buckets and clear; GameTest checks graph buckets and `Last 15 s` label.
+- **FPS parity**: GameTest compares `PerformanceLabService.frameStats().avgFps()` with `Minecraft.getFps()` after `resetWindow()` at FPS limit 30 and 260; clean run 30 vs 29.97 and uncapped 75 vs 76.07; compat run 30 vs 29.99 and uncapped 75 vs 75.64. Isolated Polydium `1.4.43` Vulkan lite run: capped 30 → Minecraft 30, Control 30.07; uncapped 260 → Minecraft 260, Control 260.0004; uncapped 1500 → Minecraft 5346, Control 5058.57 after settling (mid-run 4047 vs 4785). Full OneClient set run2: capped 30 → 30 vs 30.31; uncapped 260 → 260 vs 258.07; uncapped 1500 → 1941 vs 2804.95 (not settled). At 1500 unlimited both report thousands of FPS; the remaining difference is the 600-frame live window versus Minecraft's 1-second counter. Owner OneClient `1.4.45` was not touched.
+- **Comparison/UI**: `PerformanceStatsTest` updated for compact metric labels; screenshots reviewed above.
+- **Hygiene**: scan of intended changed/new files found no local absolute paths or credential patterns; `git diff --check` clean except the pre-existing `.gitignore` blank-line warning.
 
 ## 0.3.1-alpha automated checks (run 2026-12-16)
 
@@ -75,7 +70,7 @@ Source, resources, tests, docs, CI and version changed for branding, focused aud
 - Isolated production startup with `control-0.3.0-alpha.jar`: clean 49 mods and full OneClient 408 mods `STARTUP_OK`; no VulkanMod jar in that set.
 - 0.3.0 fixes retained in 0.3.1: Pack X-Ray `blit` UV order with rendered four-color pixel regression; `GameRendererMixin` frame hook; bounded `SampleAccumulator` full-session stats; search focus/spacing; graphite redesign; direct enable controls; paused recording checks; >600-frame session checks.
 
-## Unit tests — 83 tests, 0 failures, 0 errors, 0 skipped
+## Unit tests — 89 tests, 0 failures, 0 errors, 0 skipped
 
 Run by `./gradlew test`. Pure Java only; no Minecraft classes are loaded. `test` depends on `remapJar`, and `ProductionJarPackagingTest` inspects the real remapped production JAR.
 
@@ -89,10 +84,11 @@ Run by `./gradlew test`. Pure Java only; no Minecraft classes are loaded. `test`
 | `ConflictClassificationTest` | confirmed vs potential vs context-separated separation, `findOverlaps` confirmed-only contract, free-key suggestions never modify bindings, origin searchable |
 | `EnvironmentCompatibilityTest` | Sodium+Iris/VulkanMod/ImmediatelyFast warnings, verified VulkanMod startup note, Polydium conflict/failure note, clean stacks produce no false notes |
 | `ModelResolverTest` | blockstate variant/multipart selection, multipart apply arrays/weights, child texture override, model parent chain and texture variable resolution, missing parent/cycle/depth-limit notes, unsupported/missing model notes |
-| `PerformanceStatsTest` | bounded ring buffer, average FPS, nearest-rank 1%/5% lows (p99/p95), median/spike threshold, duration-normalized spike rate comparison, session store and sanitized export |
+| `PerformanceStatsTest` | bounded ring buffer, average FPS, nearest-rank 1%/5% lows (p99/p95), median/spike threshold, duration-normalized spike rate comparison, compact comparison labels, session store and sanitized export |
+| `FrameHistoryTest` | 15 s time-based graph history, worst-frame-per-bucket aggregation at very high FPS, expiry/empty buckets, clear |
 | `SampleAccumulatorTest` | whole-session stats over 2,200 synthetic frames (1,200 fast + 1,000 slow), bucket resolution, tick stats/bounds and memory release, legacy session `elapsedSeconds` loading |
 | `ReceiptDiffTest` | added/removed/updated mod diff, exact setting transition, sanitized non-causal report, newline/privacy, malformed baseline backup, future schema rejection without rewrite, >1 MB baseline backup skip, cap no-op flags |
-| `ModHealthScannerTest` | clean folder, duplicate IDs, missing dependencies, built-ins/`provides`, declared conflicts present/absent, malformed/unreadable/non-Fabric/oversized JARs, missing mixin/access widener, server-only, resource overlap, missing folder, nested jars, sanitized report |
+| `ModHealthScannerTest` | Loader-resolved snapshot (nested mods, `provides`, built-ins, version predicates), installed-not-loaded INFO, `BREAKS` ERROR vs `CONFLICTS` INFO, mutual dedup, non-matching ranges, duplicate IDs, missing dependencies, malformed/unreadable/non-Fabric/oversized JARs, missing mixin/access widener, server-only, resource overlap INFO, missing folder, nested jars, sanitized report |
 | `QuickActionRegistryTest` | register/filter/run, duplicate id rejection |
 | `ModuleRegistryTest` | toggle callback only on change, duplicate rejection and filtering |
 | `ProductionJarPackagingTest` | remapped JAR has expanded `fabric.mod.json` version and client entrypoint, icon entry present, every declared mixin class exists, no `.java` entries, exactly one JAR in `build/libs` |
@@ -131,7 +127,7 @@ These were not performed by a human in a normal client and are not claimed as pa
 
 | Item | Status |
 | --- | --- |
-| Owner visual/interactive pass with `control-0.3.2-alpha.jar` in OneClient (Core Cube mark/icon, Pack X-Ray previews, Performance Lab FPS parity/duration/frame count/pause, search focus, graphite UI) | Manual follow-up; isolated GameTests and production startup verified, owner personal instance untouched |
+| Owner visual/interactive pass with `control-0.3.3-alpha.jar` in OneClient `1.4.45`/Vulkan (Mod Health 0 errors/0 warnings, Performance Lab high-FPS graph and capped/uncapped parity, comparison layout, Pack X-Ray previews, Change Receipt, diagnostic export) | Manual follow-up; isolated GameTests, production startup and isolated Polydium `1.4.43` parity verified, owner personal instance untouched |
 | Interactive VulkanMod UI/gameplay rendering (Control Home, Pack X-Ray previews, Performance Lab) | Manual follow-up; startup verified with VulkanMod `0.6.8+1.21.11` only. Do not combine VulkanMod + Polydium (Polydium declares conflict; isolated startup failed) |
 | Human visual/interactive pass in a normal client (mouse resizing/hover/click, external voice overlay overlap, real fullscreen) | Manual follow-up (layout screenshots reviewed at 640x360, 854x480 and 1280x720 with scales 1/2/auto) |
 | Real OneClient interactive gameplay, Hotwire keybind rebind interaction in-game, owner's personal installation | Manual follow-up (isolated production startup verified with full mod set including Hotwire; H default confirmed in log; owner's actual instance untouched) |

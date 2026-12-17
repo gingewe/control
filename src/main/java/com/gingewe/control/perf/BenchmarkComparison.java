@@ -46,13 +46,13 @@ public final class BenchmarkComparison {
 			return List.of();
 		}
 		List<Row> rows = new ArrayList<>();
-		add(rows, "Average FPS", before.avgFps, after.avgFps, true, "fps");
+		add(rows, "Avg FPS", before.avgFps, after.avgFps, true, "fps");
 		add(rows, "1% low FPS", before.low1Fps, after.low1Fps, true, "fps");
 		add(rows, "5% low FPS", before.low5Fps, after.low5Fps, true, "fps");
 		add(rows, "Mean frame", before.meanFrameMs, after.meanFrameMs, false, "ms");
-		add(rows, "95th percentile frame", before.p95FrameMs, after.p95FrameMs, false, "ms");
+		add(rows, "95th pct", before.p95FrameMs, after.p95FrameMs, false, "ms");
 		add(rows, "Spike rate", spikeRatePerMinute(before), spikeRatePerMinute(after), false, "permin");
-		add(rows, "Average tick", before.avgTickMs, after.avgTickMs, false, "ms");
+		add(rows, "Avg tick", before.avgTickMs, after.avgTickMs, false, "ms");
 		return List.copyOf(rows);
 	}
 
