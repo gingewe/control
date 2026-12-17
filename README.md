@@ -58,8 +58,8 @@ Verified in isolated Minecraft instances on 2026-12-17. See [docs/COMPATIBILITY.
 
 | Environment | Status |
 | --- | --- |
-| Clean Fabric 1.21.11 | Verified: 409 automated client checks (56 screenshots) and 94 unit tests pass. |
-| Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 421 automated client checks (58 screenshots) pass, including real Mod Menu and Iris config-screen navigation, responsive comparison/scrollbar checks and four-color Pack X-Ray preview pixel checks. |
+| Clean Fabric 1.21.11 | Verified: 424 automated client checks (56 screenshots) and 100 unit tests pass. |
+| Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 436 automated client checks (58 screenshots) pass, including real Mod Menu and Iris config-screen navigation, responsive comparison/scrollbar checks and four-color Pack X-Ray preview pixel checks. |
 | Owner OneClient `1.4.45` + Polydium + Vulkan (manual, `0.3.3-alpha`) | Owner manual pass: Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison and diagnostic export passed. Mod Health reported **145 JARs, 405 loaded mods, 0 errors, 0 warnings, 3 informational resource overlaps**. |
 | Isolated OneClient `v2.0.682` 1.21.11 mod set (408 loaded mods; 0.3.3 health probe 149 JARs / 407 mods) | Production JAR (`control-0.3.3-alpha.jar`) startup verified with Hotwire, OneConfig, Polydium, Sodium and Iris loaded; no Control mixin errors. Mod Health reported 0 errors / 0 warnings on the isolated full set. Isolated `0.3.4` Polydium `1.4.43` lite Vulkan target reached world/sampling with no Control mixin errors. The owner's personal installation was not touched by automated runs. |
 | VulkanMod `0.6.8+1.21.11` | Isolated production startup verified with Fabric API + Control (63 loaded mods, reached `Sound engine started`, no Control mixin errors). Interactive VulkanMod UI/gameplay rendering is not verified. |
@@ -94,8 +94,8 @@ Start with the [documentation index](docs/README.md):
 ```bash
 ./gradlew build                  # compile, unit tests and remapped production JAR
 ./gradlew runClient              # local development client
-./gradlew runClientGameTest      # isolated 409-check client suite in a flat test world
-./gradlew runClientGameTest -PcontrolCompatMods   # optional 421-check compatibility suite
+./gradlew runClientGameTest      # isolated 424-check client suite in a flat test world
+./gradlew runClientGameTest -PcontrolCompatMods   # optional 436-check compatibility suite
 ```
 
 GitHub Actions runs `./gradlew build --console=plain` on Java 21, validates the Gradle wrapper, verifies that the single artifact is a production JAR containing the mod metadata, mixin config, license, icon and entry point, with no source files, and scans tracked files for local user paths and credential patterns. Actions are pinned to full commit SHAs and Dependabot is configured for Actions and Gradle. CI does not upload a release or publish to Modrinth. Client game tests require a display/GPU and are run locally.

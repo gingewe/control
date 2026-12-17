@@ -24,7 +24,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -34,13 +33,15 @@ import java.util.concurrent.atomic.AtomicReference;
  * and screen reopen until the client stops.
  */
 public final class ModHealthService {
+	public record ReportSnapshot(ModHealthReport report, long version) {
+	}
+
 	private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
 		Thread thread = new Thread(runnable, "Control-ModHealth");
 		thread.setDaemon(true);
 		return thread;
 	});
-	private final AtomicReference<ModHealthReport> report = new AtomicReference<>();
-	private final AtomicLong reportVersion = new AtomicLong();
+	private final AtomicReference<ReportSnapshot> snapshot = new AtomicReference<>(new ReportSnapshot(null, 0L));
 	private final AtomicBoolean scanning = new AtomicBoolean();
 	private volatile Path modsDir;
 
@@ -53,11 +54,15 @@ public final class ModHealthService {
 	}
 
 	public ModHealthReport report() {
-		return report.get();
+		return snapshot.get().report();
 	}
 
 	public long reportVersion() {
-		return reportVersion.get();
+		return snapshot.get().version();
+	}
+
+	public ReportSnapshot snapshot() {
+		return snapshot.get();
 	}
 
 	public boolean isScanning() {
@@ -82,8 +87,8 @@ public final class ModHealthService {
 				} catch (Throwable t) {
 					result = failureReport();
 				}
-				report.set(result);
-				reportVersion.incrementAndGet();
+				ReportSnapshot previous = snapshot.get();
+				snapshot.set(new ReportSnapshot(result, previous.version() + 1L));
 				scanning.set(false);
 			});
 		} catch (RejectedExecutionException e) {
@@ -132,9 +137,6 @@ public final class ModHealthService {
 		}
 		List<ResolvedMod> mods = new ArrayList<>();
 		for (ModContainer container : containers) {
-			if (mods.size() >= ModHealthScanner.MAX_RESOLVED_MODS) {
-				break;
-			}
 			ModMetadata metadata = container.getMetadata();
 			ModOrigin origin = container.getOrigin();
 			String type = metadata.getType();
@@ -143,9 +145,6 @@ public final class ModHealthService {
 			boolean serverOnly = metadata.getEnvironment() == ModEnvironment.SERVER;
 			List<ResolvedDependency> dependencies = new ArrayList<>();
 			for (ModDependency dependency : metadata.getDependencies()) {
-				if (dependencies.size() >= ModHealthScanner.MAX_DEPENDENCIES_PER_MOD) {
-					break;
-				}
 				ResolvedDependency.Kind kind = switch (dependency.getKind()) {
 					case DEPENDS -> ResolvedDependency.Kind.DEPENDS;
 					case BREAKS -> ResolvedDependency.Kind.BREAKS;
@@ -171,7 +170,7 @@ public final class ModHealthService {
 			}
 			List<String> provides = new ArrayList<>();
 			for (String provided : metadata.getProvides()) {
-				if (provided != null && !provided.isBlank() && provides.size() < ModHealthScanner.MAX_PROVIDES_PER_MOD) {
+				if (provided != null && !provided.isBlank()) {
 					provides.add(provided.trim());
 				}
 			}

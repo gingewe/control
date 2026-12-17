@@ -21,10 +21,11 @@ public record FrameStats(int samples, double windowSeconds, double avgFps, doubl
 	}
 
 	public static FrameStats from(TimedSampleWindow window) {
-		if (window == null || window.recentCount() == 0) {
+		if (window == null) {
 			return empty();
 		}
-		return from(window.toArray());
+		long[] samples = window.toArray();
+		return samples.length == 0 ? empty() : from(samples);
 	}
 
 	public static FrameStats from(long[] samples) {

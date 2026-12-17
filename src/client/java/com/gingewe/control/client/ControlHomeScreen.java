@@ -64,11 +64,13 @@ public final class ControlHomeScreen extends Screen {
 	private static final ControlPage[] OVERVIEW_NAV_TARGETS = {ControlPage.INSPECTOR, ControlPage.PACK_XRAY,
 			ControlPage.PERFORMANCE, ControlPage.QUICK_ACTIONS};
 	private static final String[] PERF_CARD_LABELS = {"AVERAGE FPS", "MINECRAFT NOW", "1% LOW", "5% LOW", "JVM MEMORY"};
-	private static final String[] PERF_CARD_SUBS = {"", "Instantaneous", "p99 frame time", "p95 frame time", "used / max"};
-	private static final String PERF_LIMITS = "Measurements: client render-thread frame intervals (includes vsync and FPS-limit waits), client tick duration and whole-JVM memory. No GPU timing, server tick or per-mod breakdown. Paused screens are excluded.";
-	private static final String PERF_NON_RECORDING_NOTE = "Session stats cover the full recording; live cards use a "
+	private static final String[] PERF_CARD_SUBS = {"", "1 s counter", "p99 in window", "p95 in window", "used / max"};
+	private static final String PERF_LIMITS = "Measurements: client render-thread frame intervals (includes vsync and FPS-limit waits), client tick duration and whole-JVM memory. No GPU timing, server tick or per-mod breakdown. Paused screens are excluded. Live cards use up to a "
+			+ (int) PerformanceLabService.LIVE_WINDOW_SECONDS + " s window, shortened above " + PerformanceLabService.LIVE_MAX_SAMPLES
+			+ " frames; the AVERAGE FPS label shows the actual coverage. Minecraft updates its FPS counter once per second and keeps counting GUI frames while Control sampling is paused.";
+	private static final String PERF_NON_RECORDING_NOTE = "Session stats cover the full recording; live cards use up to a "
 			+ (int) PerformanceLabService.LIVE_WINDOW_SECONDS + " s time window (bounded at "
-			+ PerformanceLabService.LIVE_MAX_SAMPLES + " frames) and the graph uses the last "
+			+ PerformanceLabService.LIVE_MAX_SAMPLES + " frames; the AVERAGE FPS label shows actual coverage) and the graph uses the last "
 			+ (int) FrameHistory.WINDOW_SECONDS + " s.";
 	private static final String PERF_GRAPH_RANGE = "Last " + (int) FrameHistory.WINDOW_SECONDS + " s";
 	private static final String PERF_GRAPH_NOTE = "Frame time in ms; lower is better. Amber marks spikes. Worst frame per "
@@ -181,6 +183,7 @@ public final class ControlHomeScreen extends Screen {
 	private String perfTickText = "--";
 	private String perfTickLine = "Client tick avg -- (p95 0.00 ms)";
 	private final String[] perfCardValues = {"--", "--", "--", "--", "--"};
+	private final String[] perfCardSubs = PERF_CARD_SUBS.clone();
 	private String perfCurrentSub = "Enable sampling to measure";
 	private String perfCurrentFpsText = "--";
 	private int perfCurrentFps;
@@ -247,6 +250,10 @@ public final class ControlHomeScreen extends Screen {
 	private int healthExpandButtonY;
 	private int healthExpandButtonW;
 	private int healthExpandButtonH;
+	private List<String> healthNoteLines = List.of();
+	private boolean healthMoreNotes;
+	private int healthNoteWidth = -1;
+	private ModHealthReport healthNoteReport;
 
 	public ControlHomeScreen(Screen previousScreen, ControlPage page) {
 		super(Component.literal("Control"));
@@ -311,8 +318,12 @@ public final class ControlHomeScreen extends Screen {
 			refreshPerfSessions();
 		} else if (this.page == ControlPage.RECEIPT) {
 			refreshReceipt();
-			modHealthReport = ControlClient.get().modHealth().report();
-			healthReportVersion = ControlClient.get().modHealth().reportVersion();
+			ModHealthService.ReportSnapshot health = ControlClient.get().modHealth().snapshot();
+			if (health.report() != modHealthReport || health.version() != healthReportVersion) {
+				healthExpanded = false;
+			}
+			modHealthReport = health.report();
+			healthReportVersion = health.version();
 		} else if (this.page == ControlPage.OVERVIEW) {
 			updatePerfSnapshot(false);
 			updateOverviewStrings();
@@ -1059,13 +1070,14 @@ public final class ControlHomeScreen extends Screen {
 		control.setFeedback(module.name() + " enabled.");
 	}
 
-	private void drawDisabledPage(GuiGraphics g, int x, int y, int w, int h, ControlModule module, String message,
+	private int drawDisabledPage(GuiGraphics g, int x, int y, int w, int h, ControlModule module, String message,
 			UiDraw.Icon icon, int mouseX, int mouseY) {
 		int pad = 14;
 		int textW = Math.max(40, w - pad * 2);
-		int msgH = wrappedHeight(message, textW);
+		int msgLines = Math.max(1, cachedWrap(message, textW).size());
+		int msgH = msgLines * 10;
 		int iconSize = 26;
-		int cardH = Math.min(h, pad + iconSize + 10 + 12 + msgH + 10 + 21 + pad);
+		int cardH = pad + iconSize + 10 + msgH + 10 + 21 + pad;
 		UiDraw.card(g, x, y, w, cardH, theme.panel, theme.border);
 		UiDraw.rounded(g, x + pad, y + pad, iconSize, iconSize, theme.accentDim);
 		UiDraw.icon(g, icon, x + pad + 8, y + pad + 8, 10, theme.accent);
@@ -1074,7 +1086,7 @@ public final class ControlHomeScreen extends Screen {
 		g.drawString(this.font, UiDraw.ellipsize(this.font, module.name() + " is off", titleW), tx, y + pad + 3, theme.text, true);
 		g.drawString(this.font, UiDraw.ellipsize(this.font, "Enable it to use this page.", titleW), tx, y + pad + 15, theme.muted, false);
 		int by = y + pad + iconSize + 10;
-		drawWrapped(g, message, x + pad, by, textW, theme.muted, y + cardH - pad, 6);
+		drawWrapped(g, message, x + pad, by, textW, theme.muted, y + cardH - pad, msgLines);
 		int buttonY = y + cardH - pad - 21;
 		String label = "Enable " + module.name();
 		int buttonW = Math.min(Math.max(104, this.font.width(label) + 24), Math.max(60, textW));
@@ -1084,6 +1096,7 @@ public final class ControlHomeScreen extends Screen {
 		disabledButtonH = 21;
 		drawButton(g, label, disabledButtonX, disabledButtonY, buttonW, 21, mouseX, mouseY, true);
 		hit(disabledButtonX, disabledButtonY, buttonW, 21, () -> enableModuleFromPage(module));
+		return y + cardH;
 	}
 
 	// PAGE_MODULES
@@ -1754,6 +1767,7 @@ public final class ControlHomeScreen extends Screen {
 	// PAGE_OVERVIEW
 	private void drawOverviewPage(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
 		ControlClient control = ControlClient.get();
+		updatePerfSnapshot(false);
 		int y0 = beginScroll(g, x, y, w, h);
 		int cy = y0;
 		int tx = x + 12;
@@ -1929,7 +1943,7 @@ public final class ControlHomeScreen extends Screen {
 		ovStatusSub = "Renderer: " + rendererInfo.backend();
 		if (control.performanceLab().isActive() && perfFrames.samples() > 0) {
 			ovPerf = perfAvgText;
-			ovPerfSub = control.performanceLab().isRecordingSession() ? "average FPS - recording" : "average FPS (live window)";
+			ovPerfSub = control.performanceLab().isRecordingSession() ? "recording avg" : "avg, " + perfCurrentSub;
 		} else {
 			ovPerf = "Off";
 			ovPerfSub = "Opt-in module";
@@ -2019,10 +2033,10 @@ public final class ControlHomeScreen extends Screen {
 		int y0 = beginScroll(g, x, y, w, h);
 		int cy = y0;
 		if (!control.packXrayModule().isEnabled()) {
-			drawDisabledPage(g, x, cy, w, h, control.packXrayModule(),
+			int disabledBottom = drawDisabledPage(g, x, cy, w, h, control.packXrayModule(),
 					"Inspect blockstate, model and texture files from your resource packs for the block under your crosshair. Reads resource-pack files only and never reveals hidden world data.",
 					UiDraw.Icon.CUBE, mouseX, mouseY);
-			endScroll(g, x, y, w, h, cy + Math.min(h, 126) - y0);
+			endScroll(g, x, y, w, h, disabledBottom - y0);
 			return;
 		}
 		int generation = PackXrayService.cacheGeneration();
@@ -2069,10 +2083,11 @@ public final class ControlHomeScreen extends Screen {
 		if (xrayReport == null) {
 			String msg = reloaded ? "Resource packs changed. The cached report was cleared; click Inspect target to read the new winning pack."
 					: "Pack X-Ray reads blockstate, model and texture files from your selected resource packs for the block under your crosshair. Point at a block in the world, then open this page or click Inspect target. Missing, multipart and complex models are labeled honestly.";
-			int infoH = 23 + wrappedHeight(msg, tw) + 6;
+			int infoLines = Math.max(1, cachedWrap(msg, tw).size());
+			int infoH = 23 + infoLines * 10 + 6;
 			UiDraw.card(g, x, cy, w, infoH, theme.panel, theme.border);
 			UiDraw.cardTitle(g, this.font, "How it reads packs", tx, cy + 9, theme.accent);
-			drawWrapped(g, msg, tx, cy + 23, tw, theme.muted, cy + infoH - 5, 6);
+			drawWrapped(g, msg, tx, cy + 23, tw, theme.muted, cy + infoH - 5, infoLines);
 			cy += infoH;
 			endScroll(g, x, y, w, h, cy - y0);
 			return;
@@ -2139,11 +2154,12 @@ public final class ControlHomeScreen extends Screen {
 		cy += modelH + 8;
 
 		if (xrayReport.textureCandidates().isEmpty()) {
-			int emptyH = 44;
+			String emptyMsg = "No texture resources were resolved for this model. Missing or complex models are reported above.";
+			int emptyLines = Math.max(1, cachedWrap(emptyMsg, tw).size());
+			int emptyH = 23 + emptyLines * 10 + 5;
 			UiDraw.card(g, x, cy, w, emptyH, theme.panel, theme.border);
 			UiDraw.cardTitle(g, this.font, "Textures and preview", tx, cy + 9, theme.accent);
-			drawWrapped(g, "No texture resources were resolved for this model. Missing or complex models are reported above.",
-					tx, cy + 23, tw, theme.muted, cy + emptyH - 5, 3);
+			drawWrapped(g, emptyMsg, tx, cy + 23, tw, theme.muted, cy + emptyH - 5, emptyLines);
 			cy += emptyH;
 		} else {
 			cy = drawXrayTextures(g, x, cy, w, mouseX, mouseY, tx, tw);
@@ -2323,6 +2339,20 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	// PAGE_PERFORMANCE
+	private static String perfWindowLabel(FrameStats stats) {
+		if (stats == null || stats.samples() == 0 || stats.windowSeconds() <= 0.0) {
+			return "no samples yet";
+		}
+		double seconds = stats.windowSeconds();
+		if (seconds < 0.995) {
+			return String.format(Locale.ROOT, "last %.2f s", seconds);
+		}
+		if (seconds < 9.95) {
+			return String.format(Locale.ROOT, "last %.1f s", seconds);
+		}
+		return "last " + Math.round(seconds) + " s";
+	}
+
 	private void updatePerfSnapshot(boolean force) {
 		ControlClient control = ControlClient.getOrNull();
 		if (control == null) {
@@ -2347,6 +2377,8 @@ public final class ControlHomeScreen extends Screen {
 			perfMemoryText = "--";
 			perfTickText = "--";
 			perfCurrentSub = "Sampling disabled";
+			System.arraycopy(PERF_CARD_SUBS, 0, perfCardSubs, 0, perfCardSubs.length);
+			perfCardSubs[0] = perfCurrentSub;
 			perfCurrentFpsText = "--";
 			perfTickLine = "Client tick avg -- (p95 0.00 ms)";
 			perfCardValues[0] = "--";
@@ -2378,7 +2410,9 @@ public final class ControlHomeScreen extends Screen {
 			perfCardValues[2] = perfLow1Text;
 			perfCardValues[3] = perfLow5Text;
 			perfCardValues[4] = perfMemoryText;
-			perfCurrentSub = "Last " + (int) PerformanceLabService.LIVE_WINDOW_SECONDS + " s average";
+			perfCurrentSub = perfWindowLabel(perfFrames);
+			System.arraycopy(PERF_CARD_SUBS, 0, perfCardSubs, 0, perfCardSubs.length);
+			perfCardSubs[0] = perfCurrentSub;
 			perfRecording = service.isRecordingSession();
 			perfRecordingPaused = service.isPaused();
 			if (perfRecording) {
@@ -2444,10 +2478,10 @@ public final class ControlHomeScreen extends Screen {
 		int tx = x + 12;
 		int tw = w - 24;
 		if (!control.performanceLabModule().isEnabled()) {
-			drawDisabledPage(g, x, cy, w, h, control.performanceLabModule(),
+			int disabledBottom = drawDisabledPage(g, x, cy, w, h, control.performanceLabModule(),
 					"Measure local frame times, 1% and 5% lows, client tick timing and JVM memory. Opt-in only; Control never changes graphics settings.",
 					UiDraw.Icon.PULSE, mouseX, mouseY);
-			endScroll(g, x, y, w, h, cy + Math.min(h, 126) - y0);
+			endScroll(g, x, y, w, h, disabledBottom - y0);
 			return;
 		}
 		updatePerfSnapshot(false);
@@ -2465,7 +2499,7 @@ public final class ControlHomeScreen extends Screen {
 			int col = i % cols;
 			int cx = x + col * (cardW + gap);
 			int cyCard = cy + row * (cardH + gap);
-			String sub = i == 0 ? perfCurrentSub : PERF_CARD_SUBS[i];
+			String sub = perfCardSubs[i];
 			UiDraw.card(g, cx, cyCard, cardW, cardH, theme.panel, theme.border);
 			g.fill(cx + 10, cyCard + 9, cx + 14, cyCard + 10, theme.accent);
 			g.drawString(this.font, UiDraw.ellipsize(this.font, PERF_CARD_LABELS[i], cardW - 20), cx + 10, cyCard + 8, theme.faint, false);
@@ -2475,7 +2509,8 @@ public final class ControlHomeScreen extends Screen {
 		int rows = (cardCount + cols - 1) / cols;
 		cy += rows * (cardH + gap) + 1;
 
-		int graphH = 86;
+		int graphNoteLines = Math.max(1, cachedWrap(PERF_GRAPH_NOTE, tw).size());
+		int graphH = 24 + 38 + 8 + graphNoteLines * 10 + 4;
 		perfGraphTop = cy;
 		UiDraw.card(g, x, cy, w, graphH, theme.panel, theme.border);
 		UiDraw.cardTitle(g, this.font, "Frame-time history", tx, cy + 9, theme.accent);
@@ -2527,7 +2562,7 @@ public final class ControlHomeScreen extends Screen {
 						value > threshold ? theme.warn : theme.accent);
 			}
 		}
-		g.drawString(this.font, UiDraw.ellipsize(this.font, PERF_GRAPH_NOTE, tw), tx, cy + graphH - 10, theme.faint, false);
+		drawWrapped(g, PERF_GRAPH_NOTE, tx, cy + 24 + 38 + 8, tw, theme.faint, cy + graphH - 2, graphNoteLines);
 		cy += graphH + 8;
 
 		int tickH = 52;
@@ -2540,7 +2575,10 @@ public final class ControlHomeScreen extends Screen {
 		cy += tickH + 8;
 
 		boolean recording = service.isRecordingSession();
-		int controlsH = recording ? 102 : 86;
+		int status2Offset = recording ? 49 : 38;
+		String status2 = recording ? perfRecordingPausedNote : PERF_NON_RECORDING_NOTE;
+		int status2Lines = status2 == null || status2.isBlank() ? 0 : cachedWrap(status2, tw).size();
+		int controlsH = 24 + status2Offset + status2Lines * 10 + 5;
 		UiDraw.card(g, x, cy, w, controlsH, theme.panel, theme.border);
 		UiDraw.cardTitle(g, this.font, "Benchmark session", tx, cy + 9, theme.accent);
 		int by = cy + 24;
@@ -2599,24 +2637,20 @@ public final class ControlHomeScreen extends Screen {
 				: "Sessions save to config/control-benchmarks.json.";
 		g.drawString(this.font, UiDraw.ellipsize(this.font, status, tw), tx, by + 27,
 				recording ? theme.warn : theme.muted, false);
-		String status2;
-		int status2Y;
 		if (recording) {
 			g.drawString(this.font, UiDraw.ellipsize(this.font, perfRecordingStatus, tw), tx, by + 38, theme.text, false);
-			status2 = perfRecordingPausedNote;
-			status2Y = by + 49;
-		} else {
-			status2 = PERF_NON_RECORDING_NOTE;
-			status2Y = by + 38;
 		}
-		drawWrapped(g, status2, tx, status2Y, tw, (recording && perfRecordingPaused) ? theme.warn : theme.muted,
-				cy + controlsH - 4, 2);
+		if (status2Lines > 0) {
+			drawWrapped(g, status2, tx, by + status2Offset, tw, (recording && perfRecordingPaused) ? theme.warn : theme.muted,
+					cy + controlsH - 4, status2Lines);
+		}
 		cy += controlsH + 8;
 
-		int limitsH = 23 + wrappedHeight(PERF_LIMITS, tw) + 6;
+		int limitsLines = Math.max(1, cachedWrap(PERF_LIMITS, tw).size());
+		int limitsH = 23 + limitsLines * 10 + 6;
 		UiDraw.card(g, x, cy, w, limitsH, theme.panel, theme.border);
 		UiDraw.cardTitle(g, this.font, "Measurement notes", tx, cy + 9, theme.muted);
-		drawWrapped(g, PERF_LIMITS, tx, cy + 23, tw, theme.muted, cy + limitsH - 5, 5);
+		drawWrapped(g, PERF_LIMITS, tx, cy + 23, tw, theme.muted, cy + limitsH - 5, limitsLines);
 		cy += limitsH + 8;
 
 		if (perfSessionRows.size() >= 2 && !perfComparison.isEmpty()) {
@@ -2646,7 +2680,7 @@ public final class ControlHomeScreen extends Screen {
 				int rowY = cy + 34;
 				for (BenchmarkComparison.Row row : perfComparison) {
 					String delta = row.deltaText();
-					int deltaColor = Math.abs(row.delta()) < 0.0001 ? theme.faint : (row.improved() ? theme.success : theme.warn);
+					int deltaColor = !row.changed() ? theme.faint : (row.improved() ? theme.success : theme.warn);
 					int deltaW = this.font.width(delta);
 					g.drawString(this.font, UiDraw.ellipsize(this.font, row.metric(), Math.max(20, tw - deltaW - 6)),
 							tx, rowY, theme.text, false);
@@ -2682,7 +2716,7 @@ public final class ControlHomeScreen extends Screen {
 					String delta = row.deltaText();
 					g.drawString(this.font, before, beforeRight - this.font.width(before), rowY, theme.muted, false);
 					g.drawString(this.font, after, afterRight - this.font.width(after), rowY, theme.text, false);
-					int deltaColor = Math.abs(row.delta()) < 0.0001 ? theme.faint : (row.improved() ? theme.success : theme.warn);
+					int deltaColor = !row.changed() ? theme.faint : (row.improved() ? theme.success : theme.warn);
 					g.drawString(this.font, delta, deltaRight - this.font.width(delta), rowY, deltaColor, false);
 					rowY += 11;
 				}
@@ -2762,7 +2796,8 @@ public final class ControlHomeScreen extends Screen {
 		cy += envH + 8;
 
 		String diagNote = "Local-only, privacy-reviewed: aggregate timing, memory, environment labels, optimization mod names and sessions. No player, server, world, chat, token or path data.";
-		int diagH = Math.max(52, 28 + wrappedHeight(diagNote, tw) + 6);
+		int diagLines = Math.max(1, cachedWrap(diagNote, tw).size());
+		int diagH = Math.max(52, 29 + diagLines * 10 + 5);
 		UiDraw.card(g, x, cy, w, diagH, theme.panel, theme.border);
 		UiDraw.cardTitle(g, this.font, "Local diagnostic export", tx, cy + 9, theme.accent);
 		int copyW = Math.min(112, Math.max(78, tw / 2));
@@ -2775,7 +2810,7 @@ public final class ControlHomeScreen extends Screen {
 				c.setFeedback("Copied diagnostics to clipboard.");
 			}
 		});
-		drawWrapped(g, diagNote, tx, cy + 29, tw, theme.muted, cy + diagH - 5, 8);
+		drawWrapped(g, diagNote, tx, cy + 29, tw, theme.muted, cy + diagH - 5, diagLines);
 		cy += diagH;
 		endScroll(g, x, y, w, h, cy - y0);
 	}
@@ -2813,10 +2848,10 @@ public final class ControlHomeScreen extends Screen {
 		int tx = x + 9;
 		int tw = w - 18;
 		if (!control.changeReceiptModule().isEnabled()) {
-			drawDisabledPage(g, x, cy, w, h, control.changeReceiptModule(),
+			int disabledBottom = drawDisabledPage(g, x, cy, w, h, control.changeReceiptModule(),
 					"Save a local baseline, compare mods and supported settings over time, and scan local mod folder metadata read-only. Control never installs, deletes or rolls back mods.",
 					UiDraw.Icon.RECEIPT, mouseX, mouseY);
-			endScroll(g, x, y, w, h, cy + Math.min(h, 126) - y0);
+			endScroll(g, x, y, w, h, disabledBottom - y0);
 			return;
 		}
 		int headerH = 60;
@@ -2864,20 +2899,21 @@ public final class ControlHomeScreen extends Screen {
 
 		String recovery = control.changeReceipt().recoveryNotice();
 		if (recovery != null && !recovery.isBlank()) {
-			int recoveryLines = Math.min(5, Math.max(1, cachedWrap(recovery, tw).size()));
+			int recoveryLines = Math.max(1, cachedWrap(recovery, tw).size());
 			int recoveryH = recoveryLines * 10 + 10;
 			UiDraw.card(g, x, cy, w, recoveryH, theme.panel, theme.border);
-			drawWrapped(g, recovery, tx, cy + 5, tw, theme.warn, cy + recoveryH - 3, 5);
+			drawWrapped(g, recovery, tx, cy + 5, tw, theme.warn, cy + recoveryH - 3, recoveryLines);
 			cy += recoveryH + 6;
 		}
 
 		cy = drawModHealthCard(g, x, cy, w, mouseX, mouseY, tx, tw);
 
 		if (receiptBaseline == null || receiptDiff == null) {
-			int infoH = 48;
+			String noBaseline = "No baseline saved yet. Save a baseline while your setup works; future comparisons list added, removed and updated mods plus supported Minecraft settings. Control never installs, deletes or rolls back mods.";
+			int infoLines = Math.max(1, cachedWrap(noBaseline, tw).size());
+			int infoH = 9 + infoLines * 10 + 5;
 			UiDraw.card(g, x, cy, w, infoH, theme.panel, theme.border);
-			drawWrapped(g, "No baseline saved yet. Save a baseline while your setup works; future comparisons list added, removed and updated mods plus supported Minecraft settings. Control never installs, deletes or rolls back mods.",
-					tx, cy + 9, tw, theme.muted, cy + infoH - 4, 4);
+			drawWrapped(g, noBaseline, tx, cy + 9, tw, theme.muted, cy + infoH - 4, infoLines);
 			cy += infoH;
 			endScroll(g, x, y, w, h, cy - y0);
 			return;
@@ -2959,10 +2995,11 @@ public final class ControlHomeScreen extends Screen {
 		}
 		cy += reportH + 6;
 
-		int noteH = 42;
+		String note = "Observed differences only: this receipt does not claim that a particular mod or setting caused a crash. No automatic mod installation, deletion or rollback is performed.";
+		int noteLines = Math.max(1, cachedWrap(note, tw).size());
+		int noteH = 8 + noteLines * 10 + 6;
 		UiDraw.card(g, x, cy, w, noteH, theme.panel, theme.border);
-		drawWrapped(g, "Observed differences only: this receipt does not claim that a particular mod or setting caused a crash. No automatic mod installation, deletion or rollback is performed.",
-				tx, cy + 8, tw, theme.muted, cy + noteH - 4, 3);
+		drawWrapped(g, note, tx, cy + 8, tw, theme.muted, cy + noteH - 4, noteLines);
 		cy += noteH;
 		endScroll(g, x, y, w, h, cy - y0);
 	}
@@ -2970,14 +3007,15 @@ public final class ControlHomeScreen extends Screen {
 	private int drawModHealthCard(GuiGraphics g, int x, int cy, int w, int mouseX, int mouseY, int tx, int tw) {
 		ControlClient control = ControlClient.get();
 		ModHealthService healthService = control.modHealth();
-		ModHealthReport latestReport = healthService.report();
-		long latestVersion = healthService.reportVersion();
+		ModHealthService.ReportSnapshot snapshot = healthService.snapshot();
+		ModHealthReport latestReport = snapshot.report();
+		long latestVersion = snapshot.version();
 		if (latestReport != modHealthReport || latestVersion != healthReportVersion) {
 			boolean reportArrived = latestReport != null && latestVersion != healthReportVersion;
 			modHealthReport = latestReport;
 			healthReportVersion = latestVersion;
+			healthExpanded = false;
 			if (reportArrived) {
-				healthExpanded = false;
 				control.setFeedback("Scanned " + latestReport.summary() + ".");
 			}
 		}
@@ -2987,7 +3025,15 @@ public final class ControlHomeScreen extends Screen {
 		healthExpandButtonH = 0;
 		boolean scanning = healthService.isScanning();
 		String description = "Read-only scan using Fabric Loader's resolved mods and local mods/ metadata: missing dependencies, version mismatches, breaks, conflicts, duplicate ids, missing files and resource overlaps. No files are changed.";
-		int descH = Math.min(50, wrappedHeight(description, tw));
+		int descH = wrappedHeight(description, tw);
+		if (modHealthReport == null) {
+			healthNoteLines = List.of();
+			healthMoreNotes = false;
+			healthNoteReport = null;
+			healthNoteWidth = -1;
+		} else {
+			rebuildHealthNotes(modHealthReport, tw);
+		}
 		int buttonsY = cy + 23 + descH + 4;
 		int scanW = Math.min(140, Math.max(90, Math.max(this.font.width("Scan mods folder"), this.font.width("Scanning...")) + 18));
 		int copyW = Math.min(130, Math.max(84, this.font.width("Copy health report") + 18));
@@ -3012,11 +3058,12 @@ public final class ControlHomeScreen extends Screen {
 			}
 		}
 		int toggleBlockH = hasMore ? 4 + 16 + 4 : 0;
-		int resultH = modHealthReport == null ? 0 : 6 + summaryH + toggleBlockH + issueAreaH + 4;
+		int noteAreaH = healthNoteLines.isEmpty() ? 0 : 6 + healthNoteLines.size() * 10 + (healthMoreNotes ? 10 : 0);
+		int resultH = modHealthReport == null ? 0 : 6 + summaryH + toggleBlockH + issueAreaH + noteAreaH + 4;
 		int cardH = 23 + descH + 4 + 18 + resultH + 6;
 		UiDraw.card(g, x, cy, w, cardH, theme.panel, theme.border);
 		UiDraw.cardTitle(g, this.font, "Mod folder health", tx, cy + 9, theme.accent);
-		drawWrapped(g, description, tx, cy + 23, tw, theme.muted, cy + 23 + descH, 5);
+		drawWrapped(g, description, tx, cy + 23, tw, theme.muted, cy + 23 + descH, Math.max(1, descH / 10));
 		boolean hasReport = modHealthReport != null;
 		int bx = tx;
 		healthScanButtonX = bx;
@@ -3029,6 +3076,7 @@ public final class ControlHomeScreen extends Screen {
 			hit(bx, buttonsY, scanW, 18, () -> {
 				ControlClient c = ControlClient.get();
 				if (c.modHealth().requestScan()) {
+					healthExpanded = false;
 					c.setFeedback("Scanning mods folder...");
 				}
 			});
@@ -3067,6 +3115,7 @@ public final class ControlHomeScreen extends Screen {
 			}
 			if (totalIssues == 0) {
 				g.drawString(this.font, "No structural issues found.", tx + 2, ry, theme.muted, false);
+				ry += 10;
 			} else if (expanded) {
 				for (ModHealthIssue issue : modHealthReport.issues()) {
 					int color = switch (issue.severity()) {
@@ -3089,8 +3138,39 @@ public final class ControlHomeScreen extends Screen {
 					ry += 10;
 				}
 			}
+			if (!healthNoteLines.isEmpty()) {
+				ry += 6;
+				for (String noteLine : healthNoteLines) {
+					g.drawString(this.font, UiDraw.ellipsize(this.font, noteLine, tw - 4), tx + 2, ry, theme.faint, false);
+					ry += 10;
+				}
+				if (healthMoreNotes) {
+					g.drawString(this.font, UiDraw.ellipsize(this.font, "... more notes in copied report.", tw - 4), tx + 2, ry, theme.faint, false);
+				}
+			}
 		}
 		return cy + cardH + 6;
+	}
+
+	private void rebuildHealthNotes(ModHealthReport report, int tw) {
+		if (report == healthNoteReport && tw == healthNoteWidth) {
+			return;
+		}
+		healthNoteReport = report;
+		healthNoteWidth = tw;
+		List<String> wrapped = new ArrayList<>();
+		int width = Math.max(20, tw - 4);
+		if (report.truncated()) {
+			wrapped.addAll(cachedWrap("Results were truncated by scan limits.", width));
+		}
+		for (String note : report.notes()) {
+			if (note != null && !note.isBlank()) {
+				wrapped.addAll(cachedWrap("Note: " + note, width));
+			}
+		}
+		final int maxLines = 4;
+		healthMoreNotes = wrapped.size() > maxLines;
+		healthNoteLines = List.copyOf(wrapped.subList(0, Math.min(maxLines, wrapped.size())));
 	}
 
 	private int healthIssueHeight(ModHealthIssue issue, int tw) {

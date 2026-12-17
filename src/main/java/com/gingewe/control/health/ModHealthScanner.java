@@ -94,11 +94,21 @@ public final class ModHealthScanner {
 			String version = cleanText(mod.version(), 48);
 			String file = cleanFileName(mod.installedFile());
 			List<String> provides = new ArrayList<>();
+			boolean providesTruncated = false;
 			for (String provided : mod.provides()) {
 				String cleaned = cleanText(provided, 96);
-				if (!cleaned.isEmpty() && provides.size() < MAX_PROVIDES_PER_MOD) {
-					provides.add(cleaned);
+				if (cleaned.isEmpty()) {
+					continue;
 				}
+				if (provides.size() < MAX_PROVIDES_PER_MOD) {
+					provides.add(cleaned);
+				} else {
+					providesTruncated = true;
+				}
+			}
+			if (providesTruncated) {
+				truncated = true;
+				notes.add("Provided aliases were truncated for " + id + ".");
 			}
 			List<ResolvedDependency> dependencies = mod.dependencies().size() > MAX_DEPENDENCIES_PER_MOD
 					? new ArrayList<>(mod.dependencies().subList(0, MAX_DEPENDENCIES_PER_MOD))

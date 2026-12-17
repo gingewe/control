@@ -64,8 +64,6 @@ public final class ControlClient implements ClientModInitializer {
 
 	private KeyMapping controlKeyMapping;
 	private KeyMapping inputScopeKeyMapping;
-	private InputConstants.Key controlBoundKey = InputConstants.UNKNOWN;
-	private InputConstants.Key inputScopeBoundKey = InputConstants.UNKNOWN;
 
 	private final InputScopeService inputScope = new InputScopeService();
 	private final QuickActionRegistry actions = new QuickActionRegistry();
@@ -340,8 +338,6 @@ public final class ControlClient implements ClientModInitializer {
 		InputConstants.Key scopeKey = parseKey(chosenScope, ControlConfig.DEFAULT_INPUT_SCOPE_HOTKEY);
 		boolean changed = !controlKey.getName().equals(config.controlHotkey)
 				|| !scopeKey.getName().equals(config.inputScopeHotkey);
-		controlBoundKey = controlKey;
-		inputScopeBoundKey = scopeKey;
 		controlKeyMapping.setKey(controlKey);
 		inputScopeKeyMapping.setKey(scopeKey);
 		KeyMapping.resetMapping();
@@ -388,7 +384,8 @@ public final class ControlClient implements ClientModInitializer {
 				inputScope.clear();
 				return;
 			}
-			if (inputScopeBoundKey.getType() == InputConstants.Type.KEYSYM && keyEvent.key() == inputScopeBoundKey.getValue()) {
+			InputConstants.Key scopeKey = parseKey(inputScopeKeyMapping.saveString(), "key.keyboard.unknown");
+			if (scopeKey.getType() == InputConstants.Type.KEYSYM && keyEvent.key() == scopeKey.getValue()) {
 				armInputScope(Util.getMillis());
 			}
 			inputScope.onScreenKeyPressed(Util.getMillis(), keyEvent.key(), currentScreen.getClass().getSimpleName());
@@ -456,11 +453,6 @@ public final class ControlClient implements ClientModInitializer {
 			return;
 		}
 		KeyMapping mapping = kind == HotkeyKind.CONTROL_HOME ? controlKeyMapping : inputScopeKeyMapping;
-		if (kind == HotkeyKind.CONTROL_HOME) {
-			controlBoundKey = key;
-		} else {
-			inputScopeBoundKey = key;
-		}
 		mapping.setKey(key);
 		KeyMapping.resetMapping();
 		Minecraft client = Minecraft.getInstance();
@@ -733,7 +725,9 @@ public final class ControlClient implements ClientModInitializer {
 		actions.register(new ActionSpec("control.copy_support_report", "Copy Change Receipt report", "Local utility",
 				"Copies the sanitized support report with observed changes and no causal claims."), () -> {
 			Minecraft.getInstance().keyboardHandler.setClipboard(changeReceipt.supportReport(Minecraft.getInstance()));
-			setFeedback("Copied sanitized support report to clipboard.");
+			setFeedback(changeReceipt.hasBaseline()
+					? "Copied sanitized support report to clipboard."
+					: "No baseline saved; copied a report explaining that.");
 		});
 	}
 

@@ -7,21 +7,48 @@ import java.util.Locale;
 /** Before/after comparison of two manual sessions. Describes differences only. */
 public final class BenchmarkComparison {
 	public record Row(String metric, double before, double after, double delta, boolean higherIsBetter, String unit) {
+		/** True when the difference survives display rounding. */
+		public boolean changed() {
+			return displayDelta() != 0.0;
+		}
+
 		public boolean improved() {
-			return higherIsBetter ? delta > 0 : delta < 0;
+			double difference = displayDelta();
+			return higherIsBetter ? difference > 0.0 : difference < 0.0;
 		}
 
 		public String beforeText() {
-			return format(before, unit);
+			return format(displayValue(before), unit);
 		}
 
 		public String afterText() {
-			return format(after, unit);
+			return format(displayValue(after), unit);
 		}
 
 		public String deltaText() {
-			String sign = delta > 0 ? "+" : "";
-			return sign + format(delta, unit);
+			double difference = displayDelta();
+			if (difference == 0.0) {
+				return format(0.0, unit);
+			}
+			String sign = difference > 0.0 ? "+" : "";
+			return sign + format(difference, unit);
+		}
+
+		private double displayValue(double value) {
+			if (!Double.isFinite(value)) {
+				return 0.0;
+			}
+			return switch (unit) {
+				case "fps", "permin" -> Math.round(value * 10.0) / 10.0;
+				case "ms" -> Math.round(value * 100.0) / 100.0;
+				default -> Math.round(value);
+			};
+		}
+
+		/** Delta based on displayed values so the table stays self-consistent. */
+		private double displayDelta() {
+			double difference = displayValue(after) - displayValue(before);
+			return Math.abs(difference) < 1.0e-9 ? 0.0 : difference;
 		}
 
 		private static String format(double value, String unit) {

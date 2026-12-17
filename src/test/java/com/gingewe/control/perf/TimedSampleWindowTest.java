@@ -40,6 +40,8 @@ class TimedSampleWindowTest {
 		assertTrue(recent > 600 * 10, "window covers far more than a fixed 600-frame ring at 2000 FPS");
 		FrameStats stats = FrameStats.from(window);
 		assertEquals(2000.0, stats.avgFps(), 1.0);
+		assertTrue(stats.windowSeconds() < 10.0, "the frame-count cap shortens coverage above ~819 FPS");
+		assertTrue(stats.windowSeconds() > 1.0, "the capped window still covers the retained ring");
 	}
 
 	@Test

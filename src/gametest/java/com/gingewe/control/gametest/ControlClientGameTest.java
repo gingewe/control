@@ -28,7 +28,9 @@ import com.gingewe.control.inspector.KeybindConflict;
 import com.gingewe.control.inspector.KeybindEntry;
 import com.gingewe.control.inspector.KeybindInspector;
 import com.gingewe.control.module.ControlModule;
+import com.gingewe.control.perf.BenchmarkComparison;
 import com.gingewe.control.perf.FrameHistory;
+import com.gingewe.control.perf.FrameStats;
 import com.gingewe.control.receipt.ReceiptDiff;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -1070,12 +1072,39 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		check("Performance page lists saved sessions", listField(perf, "perfSessionRows").size() == 2);
 		check("Performance page has a before/after comparison", !listField(perf, "perfComparison").isEmpty());
+		boolean comparisonConsistent = true;
+		for (Object rowObject : listField(perf, "perfComparison")) {
+			BenchmarkComparison.Row row = (BenchmarkComparison.Row) rowObject;
+			String delta = row.deltaText();
+			boolean zero = delta.startsWith("0.0");
+			if (row.changed() == zero) {
+				comparisonConsistent = false;
+			}
+			if (row.changed() && row.improved() != (row.higherIsBetter() == delta.startsWith("+"))) {
+				comparisonConsistent = false;
+			}
+			if (row.changed() && !delta.startsWith("+") && !delta.startsWith("-")) {
+				comparisonConsistent = false;
+			}
+		}
+		check("comparison delta, sign, color state and changed() agree after display rounding", comparisonConsistent);
 		String[] perfCardValues = (String[]) field(perf, "perfCardValues");
+		String[] perfCardSubs = (String[]) field(perf, "perfCardSubs");
 		String perfCurrentFpsText = String.valueOf(field(perf, "perfCurrentFpsText"));
-		check("Performance page shows measured average and instantaneous Minecraft FPS in separate cards",
+		check("Performance page shows measured average and Minecraft's 1 s counter in separate cards",
 				perfCardValues.length == 5 && perfCardValues[0].equals(String.valueOf(field(perf, "perfAvgText")))
 						&& perfCardValues[1].equals(perfCurrentFpsText) && perfCurrentFpsText.endsWith(" fps")
 						&& !perfCardValues[1].equals(perfCardValues[0]));
+		FrameStats perfFrames = (FrameStats) field(perf, "perfFrames");
+		check("Performance card labels describe the actual measurement windows",
+				perfCardSubs.length == 5 && perfFrames.samples() > 0
+						&& perfFrames.windowSeconds() <= PerformanceLabService.LIVE_WINDOW_SECONDS + 0.001
+						&& perfCardSubs[0].equals(String.valueOf(field(perf, "perfCurrentSub")))
+						&& perfCardSubs[0].equals(expectedWindowLabel(perfFrames.windowSeconds()))
+						&& perfCardSubs[1].equals("1 s counter")
+						&& perfCardSubs[2].equals("p99 in window")
+						&& perfCardSubs[3].equals("p95 in window")
+						&& perfCardSubs[4].equals("used / max"));
 		check("Frame-time graph exposes millisecond axis labels",
 				String.valueOf(field(perf, "perfGraphTopLabel")).endsWith(" ms")
 						&& String.valueOf(field(perf, "perfGraphMidLabel")).endsWith(" ms"));
@@ -1106,6 +1135,13 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 						&& !ConfigStore.load(control.configPath()).config().performanceLabEnabled);
 
 		check("Change Receipt starts without a baseline", !control.changeReceipt().hasBaseline());
+		boolean noBaselineCopied = context.computeOnClient(c -> ControlClient.get().actions().run("control.copy_support_report"));
+		check("support report copy action runs without a baseline", noBaselineCopied);
+		String noBaselineReport = context.computeOnClient(c -> c.keyboardHandler.getClipboard());
+		check("support report without a baseline is explicit and has no diff sections",
+				noBaselineReport.contains("Baseline saved: none") && noBaselineReport.contains("No baseline is saved yet")
+						&& noBaselineReport.contains("does not prove") && !noBaselineReport.contains("Mods added")
+						&& !noBaselineReport.contains("Settings changed") && !noBaselineReport.contains("control ["));
 		boolean baselineSaved = context.computeOnClient(c -> ControlClient.get().changeReceipt().saveBaseline(c));
 		Path baselinePath = FabricLoader.getInstance().getConfigDir().resolve("control-baseline.json");
 		check("Change Receipt saves a local baseline", baselineSaved && control.changeReceipt().hasBaseline()
@@ -1243,7 +1279,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				throw new AssertionError("Could not create test mods folder " + modsDir, e);
 			}
 			writeSyntheticModJar(healthJarA, "{\"schemaVersion\":1,\"id\":\"health-a\",\"name\":\"Health A\",\"version\":\"1.0.0\",\"environment\":\"server\",\"depends\":{\"health-missing\":\"*\"},\"mixins\":[\"health-a.mixins.json\"]}",
-					"assets/control_health/shared.txt");
+					"assets/control_health/shared.txt", "META-INF/jars/health-nested.jar");
 			writeSyntheticModJar(healthJarB, "{\"schemaVersion\":1,\"id\":\"health-a\",\"name\":\"Health A Duplicate\",\"version\":\"1.0.0\"}",
 					"assets/control_health/shared.txt");
 			writeSyntheticModJar(healthJarC, "{\"schemaVersion\":1,\"id\":\"health-c\",\"name\":\"Health C\",\"environment\":\"server\",\"mixins\":[\"health-c.mixins.json\"]}",
@@ -1275,6 +1311,9 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			check("mod health report is sanitized and contains no local paths",
 					healthText.contains("Control mod folder health report") && !healthText.contains(modsDir.toString())
 							&& !healthText.contains("Player0"));
+			check("health card renders scan notes about nested jar entries",
+					listField(healthHome, "healthNoteLines").stream().map(String::valueOf)
+							.anyMatch(line -> line.contains("Nested jar entries")));
 			context.getInput().pressKey(KEY_RIGHT);
 			context.waitTicks(2);
 			context.getInput().pressKey(KEY_LEFT);
@@ -1311,7 +1350,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			check("health findings expand to show all entries", Boolean.TRUE.equals(field(healthScrolled, "healthExpanded")));
 			check("expanded health findings add scrollable content", intField(healthScrolled, "pageMaxScroll") > collapsedMaxScroll);
 			screenshot(context, "12d-home-receipt-health-expanded");
-			scrollHomeToBottom(context, 25);
+			scrollHomeToBottom(context, 30);
 			screenshot(context, "12d-home-receipt-health-expanded-lower");
 			scrollHomeToFieldVisible(context, "healthExpandButtonY", 18, 60);
 			ControlHomeScreen healthExpanded = (ControlHomeScreen) screen(context);
@@ -1319,6 +1358,31 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 					intField(healthExpanded, "healthExpandButtonY") + intField(healthExpanded, "healthExpandButtonH") / 2.0);
 			context.waitTicks(2);
 			check("health findings collapse again", Boolean.FALSE.equals(field(healthExpanded, "healthExpanded")));
+			scrollHomeToFieldVisible(context, "healthExpandButtonY", 18, 60);
+			ControlHomeScreen healthReExpand = (ControlHomeScreen) screen(context);
+			clickAt(context, intField(healthReExpand, "healthExpandButtonX") + intField(healthReExpand, "healthExpandButtonW") / 2.0,
+					intField(healthReExpand, "healthExpandButtonY") + intField(healthReExpand, "healthExpandButtonH") / 2.0);
+			context.waitTicks(2);
+			check("health findings re-expand before page switch", Boolean.TRUE.equals(field(healthReExpand, "healthExpanded")));
+			context.getInput().pressKey(KEY_RIGHT);
+			context.waitTicks(2);
+			check("navigating right leaves the Receipt page",
+					screen(context) instanceof ControlHomeScreen otherHome && pageOf(otherHome) != ControlPage.RECEIPT);
+			long previousHealthVersion = control.modHealth().reportVersion();
+			ModHealthReport previousHealthReport = control.modHealth().report();
+			check("mod health scan can be requested again", context.computeOnClient(c -> ControlClient.get().modHealth().requestScan()));
+			context.waitFor(c -> ControlClient.get().modHealth().reportVersion() > previousHealthVersion
+					&& !ControlClient.get().modHealth().isScanning(), 400);
+			context.waitTicks(2);
+			context.getInput().pressKey(KEY_LEFT);
+			context.waitTicks(3);
+			ControlHomeScreen healthAfterRescan = (ControlHomeScreen) screen(context);
+			check("new health report resets expanded findings when returning to Receipt",
+					pageOf(healthAfterRescan) == ControlPage.RECEIPT && Boolean.FALSE.equals(field(healthAfterRescan, "healthExpanded")));
+			check("Receipt page adopts the new health report version",
+					field(healthAfterRescan, "modHealthReport") == control.modHealth().report()
+							&& control.modHealth().report() != previousHealthReport
+							&& ((Number) field(healthAfterRescan, "healthReportVersion")).longValue() == control.modHealth().reportVersion());
 			context.getInput().pressKey(KEY_ESCAPE);
 			context.waitFor(c -> c.screen == null);
 		} finally {
@@ -1579,6 +1643,38 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("Space in inventory route has 2 observed steps", routeObserved(inventorySpace, 2));
 		check("inventory and gameplay routes differ", !routeStages(inventorySpace).equals(routeStages(spaceTrace)));
 		screenshot(context, "14-input-scope-inventory-screen-route");
+
+		// Rebind while the inventory screen is open: cached screen handlers must read the live key mapping.
+		context.runOnClient(c -> {
+			KeybindEntry armEntry = KeybindCollector.collect(c).stream()
+					.filter(entry -> "key.control.arm_input_scope".equals(entry.translationKey()))
+					.findFirst().orElse(null);
+			check("Input Scope arm keybind exists", armEntry != null);
+			boolean rebound = KeybindCollector.rebind(c, armEntry, InputConstants.getKey("key.keyboard.k"));
+			check("Input Scope arm keybind rebinds to K", rebound);
+		});
+		context.waitFor(c -> "key.keyboard.k".equals(ControlClient.get().config().inputScopeHotkey), 100);
+		check("arm keybind rebind syncs scoped mapping and config",
+				"key.keyboard.k".equals(control.inputScopeKeyMapping().saveString())
+						&& "key.keyboard.k".equals(control.config().inputScopeHotkey)
+						&& "key.keyboard.k".equals(ConfigStore.load(control.configPath()).config().inputScopeHotkey));
+		context.runOnClient(c -> scope.clear());
+		context.getInput().pressKey(KEY_K);
+		context.waitTicks(2);
+		check("rebound arm hotkey works inside the open inventory screen", scope.isArmed());
+		context.runOnClient(c -> {
+			KeybindEntry armEntry = KeybindCollector.collect(c).stream()
+					.filter(entry -> "key.control.arm_input_scope".equals(entry.translationKey()))
+					.findFirst().orElse(null);
+			KeybindCollector.rebind(c, armEntry, InputConstants.getKey("key.keyboard.i"));
+			ControlClient.get().syncHotkeysFromMappings();
+			scope.clear();
+		});
+		context.waitTicks(2);
+		check("arm keybind restored to I",
+				"key.keyboard.i".equals(control.inputScopeKeyMapping().saveString())
+						&& "key.keyboard.i".equals(control.config().inputScopeHotkey)
+						&& "key.keyboard.i".equals(ConfigStore.load(control.configPath()).config().inputScopeHotkey));
 
 		// A focus change to a nested text-entry field must clear state without another key event.
 		context.runOnClient(c -> {
@@ -1860,6 +1956,19 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				|| FabricLoader.getInstance().isModLoaded("immediatelyfast")
 				|| FabricLoader.getInstance().isModLoaded("modmenu");
 		return root.resolve("artifacts").resolve("phase4").resolve(compatRun ? "compat-screenshots" : "screenshots");
+	}
+
+	private static String expectedWindowLabel(double seconds) {
+		if (seconds <= 0.0) {
+			return "no samples yet";
+		}
+		if (seconds < 0.995) {
+			return String.format(Locale.ROOT, "last %.2f s", seconds);
+		}
+		if (seconds < 9.95) {
+			return String.format(Locale.ROOT, "last %.1f s", seconds);
+		}
+		return "last " + Math.round(seconds) + " s";
 	}
 
 	private static boolean fpsClose(double labFps, int minecraftFps) {
@@ -2173,14 +2282,16 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		}
 	}
 
-	private static void writeSyntheticModJar(Path path, String fabricJson, String resourcePath) {
+	private static void writeSyntheticModJar(Path path, String fabricJson, String... resourcePaths) {
 		try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(path))) {
 			out.putNextEntry(new ZipEntry("fabric.mod.json"));
 			out.write(fabricJson.getBytes(StandardCharsets.UTF_8));
 			out.closeEntry();
-			out.putNextEntry(new ZipEntry(resourcePath));
-			out.write(new byte[] {1, 2, 3});
-			out.closeEntry();
+			for (String resourcePath : resourcePaths) {
+				out.putNextEntry(new ZipEntry(resourcePath));
+				out.write(new byte[] {1, 2, 3});
+				out.closeEntry();
+			}
 		} catch (IOException e) {
 			throw new AssertionError("Could not write synthetic mod jar " + path, e);
 		}

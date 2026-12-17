@@ -81,6 +81,9 @@ public final class ChangeReceiptService {
 	}
 
 	public ReceiptDiff.Diff diff(Minecraft client) {
+		if (baseline == null) {
+			return ReceiptDiff.empty();
+		}
 		return ReceiptDiff.compare(baseline, captureCurrent(client));
 	}
 

@@ -37,10 +37,10 @@ Method: isolated Fabric Client GameTest instance (`./gradlew runClientGameTest -
 
 | Component | Version tested | Result |
 | --- | --- | --- |
-| Clean Fabric 1.21.11 | Control only (plus its Fabric API dependency) | **409 checks passed**; 56 screenshots in `artifacts/phase4/screenshots/`; 94 unit tests pass |
-| Sodium | `0.8.15+mc1.21.11` (release) | **421 checks passed** together with the mods below; rendering, resource reload, screenshots, Pack X-Ray override four-color rendered preview pixels, Performance Lab full-session stats/responsive comparison/scrollbars, FPS parity and keybind list work; no conflict |
+| Clean Fabric 1.21.11 | Control only (plus its Fabric API dependency) | **424 checks passed**; 56 screenshots in `artifacts/phase4/screenshots/`; 100 unit tests pass |
+| Sodium | `0.8.15+mc1.21.11` (release) | **436 checks passed** together with the mods below; rendering, resource reload, screenshots, Pack X-Ray override four-color rendered preview pixels, Performance Lab full-session stats/honest window labels/responsive comparison/scrollbars, FPS parity and keybind list work; no conflict |
 | Iris | `1.10.8+mc1.21.11` (release) | Loaded with Sodium; resource reload/UI work; real Iris config screen `net.irisshaders.iris.gui.screen.ShaderPackScreen` opened through Control Quick Actions → `Open config: Iris` and closed with Esc back to Control Home; no default confirmed keybind overlaps |
-| ImmediatelyFast | `1.14.4+1.21.11` (release) | Loaded with Iris compatibility initialized; 421 checks passed. Needs Reflect library on the dev classpath (see note below) |
+| ImmediatelyFast | `1.14.4+1.21.11` (release) | Loaded with Iris compatibility initialized; 436 checks passed. Needs Reflect library on the dev classpath (see note below) |
 | Mod Menu | `17.0.1` (release) + Text Placeholder API `2.8.2+1.21.10` | Detected; bridge `available()` true; configurable mods list includes `iris`; real `com.terraformersmc.modmenu.gui.ModsScreen` opened through Quick Actions and closed with Esc back to Control Home; unknown id and missing config path rejected with feedback |
 | Hotwire | `0.9.8.1-beta.2+mc1.21.1-1.21.11` | Dev classpath limitation: nested `hotwire-core.jar` language adapter `hotwire_part` (`dev.moon.hotwire.fabric.EarlyPart`) is not exposed on the Loom dev classpath and the nested jar is intermediary-mapped, so it is not in the Gradle compat run. Loaded in isolated full OneClient production launch with `control-0.3.3-alpha.jar`; logged `H or /hotwire opens it`, startup reached `Sound engine started`, no Control mixin errors. Synthetic GameTest checks confirm Control `H` vs Hotwire `H` is a confirmed conflict and Control `F10` vs Hotwire `H` is clean; in-game rebind interaction remains manual |
 | OneConfig | `1.12.0` | Loaded in the isolated full OneClient production launch with `control-0.3.3-alpha.jar`; startup reached `Sound engine started`, no Control mixin errors. In the isolated VulkanMod + Polydium run, OneConfig downloaded sound assets from GitHub at startup (third-party behavior; Control adds no networking). Optional integration remains guarded; no hard dependency |
@@ -66,7 +66,7 @@ Dev-run notes: ImmediatelyFast nests `net.lenni0451:Reflect:1.6.2` as a jar-in-j
 
 ## Production JAR startup verification (2026-12-17, 0.3.4-alpha)
 
-- `build/libs/control-0.3.4-alpha.jar` is the only JAR in `build/libs` (SHA-256 `5c1a7f8954362caa59bce237775b37dfc5fd62ab8f72ee6598cee134d4cfbae2`). Isolated Polydium `1.4.43` lite Vulkan production client runs using the `0.3.4` runtime code reached the loaded world and completed all fixed-world A/B/A overhead phases with no Control mixin errors; full OneClient startup below was verified with the `0.3.3-alpha` JAR.
+- `build/libs/control-0.3.4-alpha.jar` is the only JAR in `build/libs` (SHA-256 `a3c1b7401af4f2cbda9ef3ebf1e7c7f7ff6560f6d87443a0191a8fb5866ce937`). Isolated Polydium `1.4.43` lite Vulkan production client runs using the `0.3.4` runtime code reached the loaded world and completed all fixed-world A/B/A overhead phases with no Control mixin errors; full OneClient startup below was verified with the `0.3.3-alpha` JAR.
 - `control-0.3.3-alpha.jar` (preserved at `artifacts/phase5-0.3.3/control-0.3.3-alpha.jar`, SHA-256 `9bd546d6fe1bc880d0d4328d2c6e2edf0fc3f45d5d3754c34abcb568dd27db40`) reached `Sound engine started` with:
   - 49 loaded mods in clean Fabric API setup;
   - 63 loaded mods with VulkanMod `0.6.8+1.21.11` + Fabric API;

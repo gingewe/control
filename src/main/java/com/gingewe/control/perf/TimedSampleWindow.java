@@ -5,10 +5,10 @@ import java.util.Arrays;
 /**
  * Bounded, time-based window of recent frame samples for the live cards.
  * Samples older than {@link #WINDOW_SECONDS} relative to the newest sample are
- * ignored, so the window covers the same time span at low and very high FPS.
- * A fixed maximum sample count keeps memory and statistics work bounded if FPS
- * exceeds what the time window can hold (for example ~5000 FPS with 8192 slots
- * covers ~1.6 s). Allocation-free while sampling; only {@link #toArray()} allocates.
+ * ignored, so the window can cover up to 10 s at low and moderate FPS. A fixed
+ * maximum sample count keeps memory and statistics work bounded; above about
+ * 819 FPS the cap shortens the retained coverage (for example ~1.6 s at
+ * ~5000 FPS). Allocation-free while sampling; only {@link #toArray()} allocates.
  */
 public final class TimedSampleWindow {
 	public static final double WINDOW_SECONDS = 10.0;
@@ -106,8 +106,19 @@ public final class TimedSampleWindow {
 
 	/** Returns a copy of the samples inside the time window, oldest first. */
 	public long[] toArray() {
-		long[] copy = new long[Math.max(1, recentCount())];
-		int count = copyRecent(copy);
+		if (size == 0 || latestNanos < 0L) {
+			return new long[0];
+		}
+		long cutoff = cutoffNanos();
+		int start = size == MAX_SAMPLES ? head : 0;
+		long[] copy = new long[size];
+		int count = 0;
+		for (int i = 0; i < size; i++) {
+			int index = (start + i) % MAX_SAMPLES;
+			if (times[index] >= cutoff) {
+				copy[count++] = values[index];
+			}
+		}
 		return count == copy.length ? copy : Arrays.copyOf(copy, count);
 	}
 }

@@ -35,9 +35,16 @@ public final class ReceiptDiff {
 	private ReceiptDiff() {
 	}
 
+	public static Diff empty() {
+		return new Diff(List.of(), List.of(), List.of(), List.of());
+	}
+
 	public static Diff compare(ClientBaseline before, ClientBaseline after) {
-		ClientBaseline left = before == null ? new ClientBaseline() : before;
-		ClientBaseline right = after == null ? new ClientBaseline() : after;
+		if (before == null || after == null) {
+			return empty();
+		}
+		ClientBaseline left = before;
+		ClientBaseline right = after;
 		Map<String, ModEntry> beforeMods = new LinkedHashMap<>();
 		for (ModEntry mod : left.mods) {
 			if (mod != null && !mod.id().isBlank()) {
@@ -91,7 +98,7 @@ public final class ReceiptDiff {
 	public static String supportReport(ClientBaseline baseline, ClientBaseline current, Diff diff, String controlVersion) {
 		ClientBaseline base = baseline == null ? null : baseline;
 		ClientBaseline now = current == null ? new ClientBaseline() : current;
-		Diff changes = diff == null ? compare(base, now) : diff;
+		Diff changes = base == null ? empty() : (diff == null ? compare(base, now) : diff);
 		StringBuilder out = new StringBuilder();
 		out.append("Control support report\n");
 		out.append("Generated locally. All timestamps are UTC.\n");
@@ -107,6 +114,14 @@ public final class ReceiptDiff {
 		out.append("Current versions: Control ").append(cleanLine(now.controlVersion))
 				.append(", Minecraft ").append(cleanLine(now.minecraftVersion))
 				.append(", Fabric Loader ").append(cleanLine(now.loaderVersion)).append('\n');
+		if (base == null) {
+			out.append('\n');
+			out.append("No baseline is saved yet. Save a baseline in Change Receipt before comparing mods and settings. ")
+					.append("Current mods and settings are not listed as changes without a baseline.\n");
+			out.append('\n');
+			out.append("Note: This report lists observed differences only. It does not prove that any mod or setting caused a crash.\n");
+			return out.toString();
+		}
 		out.append('\n');
 		out.append("Mods added (").append(changes.added().size()).append("):\n");
 		if (changes.added().isEmpty()) {

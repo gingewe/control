@@ -117,17 +117,21 @@ public final class ModelResolver {
 		return reference.isEmpty() ? null : reference;
 	}
 
+	private record TextureValue(String value, String namespace) {
+	}
+
 	/**
 	 * Follows parent model links and merges texture variables (child overrides parent).
+	 * Relative texture names use the namespace of the model that declares them.
 	 * The loader receives a qualified model id such as "minecraft:block/stone" and returns its JSON.
 	 */
 	public static ModelChain resolve(Function<String, JsonObject> loader, String modelReference, String defaultNamespace) {
 		List<String> models = new ArrayList<>();
-		Map<String, String> textures = new LinkedHashMap<>();
+		Map<String, TextureValue> textures = new LinkedHashMap<>();
 		List<String> notes = new ArrayList<>();
 		if (loader == null || modelReference == null || modelReference.isBlank()) {
 			notes.add("No model reference available.");
-			return new ModelChain(models, textures, notes);
+			return new ModelChain(models, Map.of(), notes);
 		}
 		String namespace = safeNamespace(defaultNamespace);
 		String current = qualify(namespace, modelReference.trim());
@@ -146,13 +150,14 @@ public final class ModelResolver {
 				break;
 			}
 			models.add(current);
+			String modelNamespace = namespaceOf(current, namespace);
 			JsonElement texturesElement = model.get("textures");
 			if (texturesElement != null && texturesElement.isJsonObject()) {
 				for (Map.Entry<String, JsonElement> entry : texturesElement.getAsJsonObject().entrySet()) {
 					JsonElement value = entry.getValue();
 					if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
 						// Child models override parent texture variables, so keep the first value seen.
-						textures.putIfAbsent(entry.getKey(), value.getAsString());
+						textures.putIfAbsent(entry.getKey(), new TextureValue(value.getAsString(), modelNamespace));
 					}
 				}
 			}
@@ -168,8 +173,7 @@ public final class ModelResolver {
 					current = null;
 					break;
 				}
-				String parentNamespace = namespaceOf(current, namespace);
-				current = qualify(parentNamespace, parent);
+				current = qualify(modelNamespace, parent);
 				if (depth + 1 >= MAX_MODEL_DEPTH) {
 					depthLimitReached = true;
 				}
@@ -178,36 +182,36 @@ public final class ModelResolver {
 				break;
 			}
 		}
-		if (depthLimitReached && current != null) {
-			depthLimitReached = !visited.contains(current);
-		}
-		if (depthLimitReached && current != null) {
-			notes.add("Model parent chain stopped at the depth limit.");
+		if (current != null) {
+			if (visited.contains(current)) {
+				notes.add("Model parent cycle stopped at " + current + ".");
+			} else if (depthLimitReached) {
+				notes.add("Model parent chain stopped at the depth limit.");
+			}
 		}
 		Map<String, String> resolvedTextures = new LinkedHashMap<>();
-		String textureNamespace = safeNamespace(defaultNamespace);
-		for (Map.Entry<String, String> entry : textures.entrySet()) {
-			String value = resolveVariable(entry.getValue(), textures, 0);
-			if (value == null) {
+		for (Map.Entry<String, TextureValue> entry : textures.entrySet()) {
+			TextureValue resolved = resolveVariable(entry.getValue(), textures, 0);
+			if (resolved == null) {
 				notes.add("Unresolved texture variable for '" + entry.getKey() + "'.");
 				continue;
 			}
-			resolvedTextures.put(entry.getKey(), qualify(textureNamespace, value));
+			resolvedTextures.put(entry.getKey(), qualify(resolved.namespace(), resolved.value()));
 		}
 		return new ModelChain(models, resolvedTextures, notes);
 	}
 
-	private static String resolveVariable(String value, Map<String, String> textures, int depth) {
-		if (value == null || value.isBlank()) {
+	private static TextureValue resolveVariable(TextureValue current, Map<String, TextureValue> textures, int depth) {
+		if (current == null || current.value() == null || current.value().isBlank()) {
 			return null;
 		}
-		if (!value.startsWith("#")) {
-			return value;
+		if (!current.value().startsWith("#")) {
+			return current;
 		}
 		if (depth >= MAX_MODEL_DEPTH) {
 			return null;
 		}
-		String target = textures.get(value.substring(1));
+		TextureValue target = textures.get(current.value().substring(1));
 		if (target == null) {
 			return null;
 		}

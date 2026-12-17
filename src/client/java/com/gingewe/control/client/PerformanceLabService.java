@@ -146,7 +146,7 @@ public final class PerformanceLabService {
 
 	/** Bounded time-based live statistics for the summary cards. */
 	public FrameStats frameStats() {
-		return frameWindow.recentCount() == 0 ? FrameStats.empty() : FrameStats.from(frameWindow.toArray());
+		return FrameStats.from(frameWindow);
 	}
 
 	public TickStats tickStats() {

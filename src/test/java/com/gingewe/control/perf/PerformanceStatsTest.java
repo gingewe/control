@@ -1,5 +1,6 @@
 package com.gingewe.control.perf;
 
+import com.gingewe.control.config.ConfigStore;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -99,6 +100,37 @@ class PerformanceStatsTest {
 	}
 
 	@Test
+	void comparisonDeltasMatchDisplayedRounding() {
+		BenchmarkSession before = new BenchmarkSession();
+		before.avgFps = 60.04;
+		before.meanFrameMs = 16.664;
+		BenchmarkSession after = new BenchmarkSession();
+		after.avgFps = 60.03;
+		after.meanFrameMs = 16.664;
+		List<BenchmarkComparison.Row> rows = BenchmarkComparison.compare(before, after);
+		BenchmarkComparison.Row avg = rows.stream().filter(row -> row.metric().equals("Avg FPS")).findFirst().orElseThrow();
+		assertEquals("60.0 fps", avg.beforeText());
+		assertEquals("60.0 fps", avg.afterText());
+		assertEquals("0.0 fps", avg.deltaText());
+		assertFalse(avg.changed(), "values that display identically are not a change");
+		assertFalse(avg.improved());
+		BenchmarkComparison.Row mean = rows.stream().filter(row -> row.metric().equals("Mean frame")).findFirst().orElseThrow();
+		assertEquals("16.66 ms", mean.beforeText());
+		assertEquals("16.66 ms", mean.afterText());
+		assertEquals("0.00 ms", mean.deltaText());
+		assertFalse(mean.changed());
+		BenchmarkSession worse = new BenchmarkSession();
+		worse.avgFps = 59.94;
+		BenchmarkComparison.Row delta = BenchmarkComparison.compare(before, worse).stream()
+				.filter(row -> row.metric().equals("Avg FPS")).findFirst().orElseThrow();
+		assertEquals("60.0 fps", delta.beforeText());
+		assertEquals("59.9 fps", delta.afterText());
+		assertEquals("-0.1 fps", delta.deltaText());
+		assertTrue(delta.changed());
+		assertFalse(delta.improved());
+	}
+
+	@Test
 	void exportIsLocalAggregateJsonWithoutPrivateFields() {
 		BenchmarkSession session = BenchmarkSession.from("Test", 1000L,
 				FrameStats.from(new long[]{16_666_667L, 16_666_667L, 40_000_000L}), TickStats.empty(), 256, 2048);
@@ -129,5 +161,19 @@ class PerformanceStatsTest {
 		assertFalse(Files.exists(tempDir.resolve("sessions.json.tmp")));
 		Files.writeString(file, "not json");
 		assertTrue(SessionStore.load(file).isEmpty());
+	}
+
+	@Test
+	void sessionStoreLoadKeepsTheNewestTwelveSessions() throws Exception {
+		Path file = tempDir.resolve("oversized-sessions.json");
+		List<BenchmarkSession> sessions = new ArrayList<>();
+		for (int i = 0; i < 15; i++) {
+			sessions.add(BenchmarkSession.from("S" + i, i, FrameStats.empty(), TickStats.empty(), 0, 1));
+		}
+		Files.writeString(file, ConfigStore.GSON.toJson(sessions));
+		List<BenchmarkSession> loaded = SessionStore.load(file);
+		assertEquals(SessionStore.MAX_SESSIONS, loaded.size());
+		assertEquals("S3", loaded.get(0).label);
+		assertEquals("S14", loaded.get(loaded.size() - 1).label);
 	}
 }

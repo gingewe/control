@@ -47,9 +47,9 @@ public final class SessionStore {
 				}
 				session.sanitize();
 				clean.add(session);
-				if (clean.size() >= MAX_SESSIONS) {
-					break;
-				}
+			}
+			if (clean.size() > MAX_SESSIONS) {
+				clean = new ArrayList<>(clean.subList(clean.size() - MAX_SESSIONS, clean.size()));
 			}
 			return List.copyOf(clean);
 		} catch (IOException | RuntimeException e) {

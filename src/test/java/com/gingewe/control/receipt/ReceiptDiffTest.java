@@ -79,6 +79,27 @@ class ReceiptDiffTest {
 	}
 
 	@Test
+	void reportWithoutBaselineIsExplicitAndHasNoDiffSections() {
+		ClientBaseline current = baseline("0.3.4-alpha");
+		current.controlVersion = "0.3.4-alpha\nInjected";
+		String report = ReceiptDiff.supportReport(null, current, null, "0.3.4-alpha");
+		assertTrue(report.contains("Control support report"));
+		assertTrue(report.contains("Baseline saved: none"));
+		assertTrue(report.contains("No baseline is saved yet"));
+		assertTrue(report.contains("does not prove"));
+		assertFalse(report.contains("Mods added"));
+		assertFalse(report.contains("Mods removed"));
+		assertFalse(report.contains("Mods updated"));
+		assertFalse(report.contains("Settings changed"));
+		assertFalse(report.contains("sodium"));
+		assertFalse(report.contains("\nInjected"));
+		assertFalse(report.toLowerCase().contains("username"));
+		assertFalse(report.toLowerCase().contains("c:\\\\"));
+		assertTrue(ReceiptDiff.compare(null, current).isEmpty());
+		assertTrue(ReceiptDiff.empty().isEmpty());
+	}
+
+	@Test
 	void reportShowsExactSettingTransitionWithoutPrivateFields() {
 		ClientBaseline before = baseline("0.2.1-alpha");
 		ClientBaseline after = baseline("0.2.1-alpha");

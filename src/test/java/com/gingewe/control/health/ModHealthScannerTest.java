@@ -304,6 +304,32 @@ class ModHealthScannerTest {
 	}
 
 	@Test
+	void snapshotTruncationIsReportedInNotesAndTruncatedFlag() {
+		List<String> provides = new ArrayList<>();
+		for (int i = 0; i < ModHealthScanner.MAX_PROVIDES_PER_MOD + 5; i++) {
+			provides.add("alias" + i);
+		}
+		List<ResolvedDependency> deps = new ArrayList<>();
+		for (int i = 0; i < ModHealthScanner.MAX_DEPENDENCIES_PER_MOD + 2; i++) {
+			deps.add(depends("heavy", "1.0.0", true, true));
+		}
+		List<ResolvedMod> mods = new ArrayList<>();
+		mods.add(new ResolvedMod("heavy", "Heavy", "1.0.0", "", provides, false, false, false, deps));
+		for (int i = 0; i <= ModHealthScanner.MAX_RESOLVED_MODS; i++) {
+			mods.add(resolved("extra" + i, "1.0.0", "", false, false, List.of()));
+		}
+		ModHealthReport report = ModHealthScanner.scan(tempDir, new ModHealthSnapshot(mods));
+		assertEquals(ModHealthScanner.MAX_RESOLVED_MODS, report.activeMods());
+		assertTrue(report.truncated());
+		assertTrue(report.notes().stream().anyMatch(note -> note.contains("Provided aliases were truncated for heavy")));
+		assertTrue(report.notes().stream().anyMatch(note -> note.contains("Dependency list was truncated for heavy")));
+		assertTrue(report.notes().stream().anyMatch(note -> note.contains("mod list was truncated at 4096")));
+		String text = report.toText();
+		assertTrue(text.contains("Note: results were truncated by the scan limits."));
+		assertTrue(text.contains("Provided aliases were truncated for heavy"));
+	}
+
+	@Test
 	void nestedJarsAreNotedAndNotScannedDirectly() throws Exception {
 		jar("nested.jar", "{\"id\":\"nested\",\"name\":\"Nested\",\"version\":\"1.0.0\"}",
 				resources("META-INF/jars/inner.jar"));

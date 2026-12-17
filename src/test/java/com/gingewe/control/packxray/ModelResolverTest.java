@@ -100,6 +100,42 @@ class ModelResolverTest {
 	}
 
 	@Test
+	void relativeTexturesUseTheDeclaringModelNamespace() {
+		Map<String, JsonObject> models = Map.of(
+				"mymod:block/child", JsonParser.parseString("""
+						{"parent":"block/base","textures":{"side":"block/child_side"}}
+						""").getAsJsonObject(),
+				"mymod:block/base", JsonParser.parseString("""
+						{"parent":"minecraft:block/cube_all","textures":{"top":"block/base_top"}}
+						""").getAsJsonObject(),
+				"minecraft:block/cube_all", JsonParser.parseString("""
+						{"textures":{"all":"block/stone"}}
+						""").getAsJsonObject());
+		ModelResolver.ModelChain chain = ModelResolver.resolve(models::get, "block/child", "mymod");
+		assertEquals(java.util.List.of("mymod:block/child", "mymod:block/base", "minecraft:block/cube_all"),
+				chain.models());
+		assertEquals("mymod:block/child_side", chain.textures().get("side"));
+		assertEquals("mymod:block/base_top", chain.textures().get("top"));
+		assertEquals("minecraft:block/stone", chain.textures().get("all"));
+	}
+
+	@Test
+	void parentCycleAtDepthBoundaryIsReportedAsCycleNotDepthLimit() {
+		Map<String, JsonObject> models = new java.util.HashMap<>();
+		for (int i = 0; i < 8; i++) {
+			int next = (i + 1) % 8;
+			models.put("minecraft:block/m" + i,
+					JsonParser.parseString("{\"parent\":\"block/m" + next + "\"}").getAsJsonObject());
+		}
+		ModelResolver.ModelChain chain = ModelResolver.resolve(models::get, "block/m0", "minecraft");
+		assertEquals(8, chain.models().size());
+		assertTrue(chain.notes().stream().anyMatch(note -> note.contains("cycle")),
+				() -> "expected a cycle note at the depth boundary, got " + chain.notes());
+		assertFalse(chain.notes().stream().anyMatch(note -> note.contains("depth limit")),
+				() -> "a boundary cycle is not a depth-limit truncation: " + chain.notes());
+	}
+
+	@Test
 	void chainStopsHonestlyAtEightModels() {
 		java.util.Map<String, JsonObject> models = new java.util.HashMap<>();
 		for (int i = 0; i < 9; i++) {
