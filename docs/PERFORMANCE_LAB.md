@@ -1,6 +1,6 @@
 # Performance Lab — implementation and measurement notes
 
-Status: implemented and verified in `0.3.4-alpha` and retained unchanged in `0.3.5-alpha` (0.3.0–0.3.3 fixes retained). Opt-in module, disabled by default. It records local observations only; it does not optimize the game, lower graphics settings, or claim FPS improvements without measurements.
+Status: implemented and verified in `0.3.4-alpha` and retained unchanged through `0.4.0-alpha` (0.3.0–0.3.3 fixes retained). Opt-in module, disabled by default. It records local observations only; it does not optimize the game, lower graphics settings, or claim FPS improvements without measurements.
 
 `0.3.0-alpha` moved frame sampling from the throttled Fabric HUD callback to a narrow non-canceling `GameRendererMixin` at `GameRenderer.render(DeltaTracker, boolean)` HEAD; full benchmark session statistics use a bounded histogram accumulator instead of only the live samples. `0.3.1-alpha` rejects duplicate `startSession` while recording and reduces open-screen allocations. `0.3.3-alpha` added the bounded time-based `FrameHistory` graph (60 buckets × 250 ms = 15 s, worst frame per bucket) and comparison/UI polish.
 
@@ -52,8 +52,9 @@ Client (`PerformanceLabService`):
 - Duplicate `startSession` rejection is covered by `SessionGuardTest` (4 tests): inactive start rejected, duplicate start rejected without clearing the active recording, stop permits restart, repeated active set keeps recording, and deactivation clears recording state. The UI also hides Start while recording.
 - **FPS parity (0.3.4 final JAR)**: GameTest compares `PerformanceLabService.frameStats().avgFps()` with `Minecraft.getFps()` after `resetWindow()` at FPS limit 30 and uncapped; clean 30 vs 29.96, uncapped 2144 vs 1960.93 (4986 samples, capped window ~4.1 s); compat 30 vs 29.98, uncapped 1587 vs 1525.07 (3878 samples). Earlier 0.3.3 isolated Polydium `1.4.43` Vulkan lite parity at 30/260/1500: capped 30 → 30 vs 30.07; uncapped 260 → 260 vs 260.0004; uncapped 1500 → 5346 vs 5058.57 after settling. Exact 1500 unlimited parity has not been re-measured in the owner's install.
 - **Owner manual pass (0.3.3-alpha)**: personal OneClient `1.4.45` + Polydium + Vulkan passed Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison and diagnostic export; Mod Health reported 145 JARs, 405 loaded mods, 0 errors, 0 warnings, 3 informational resource overlaps.
+- **0.4.0 final verification**: clean GameTest 539 checks / 72 screenshots and compat GameTest 551 checks / 74 screenshots pass with Performance Lab checks unchanged; the final 0.4.0 JAR overhead re-check (below) again found no measurable difference beyond run-to-run noise.
 
-## Measured overhead — A/B/A, isolated Polydium Vulkan (run 2026-12-17, 0.3.4 code)
+## Measured overhead — A/B/A, isolated Polydium Vulkan (run 2026-12-17, 0.3.4 code and final 0.4.0 JAR)
 
 Protocol executed with an external local probe mod (not tracked) in an isolated production client:
 
@@ -69,6 +70,12 @@ Protocol executed with an external local probe mod (not tracked) in an isolated 
 
 - vs Control absent medians: all-off −2.25% avg FPS (+0.0046 ms mean frame), default idle +0.91% (−0.0020 ms), Performance Lab active −1.13% (+0.0023 ms). Performance Lab vs all-off: +1.14% avg FPS (−0.0024 ms). All differences are inside the run-to-run phase spread (for example all-off FPS spanned ~15% and mean frame time 0.2033–0.2361 ms).
 - **Conclusion: no measurable Control overhead detected in this isolated high-FPS scenario.** This is not a general performance guarantee and does not cover other GPUs/stacks, long gameplay, GC/memory, Control Home open, shader packs or the owner's personal OneClient. One all-off phase had a hitch (p99 0.7508 ms, 1% low 1331.9 FPS); the remaining all-off phases and median were in line with baseline.
+
+### 0.4.0 final JAR re-check (run 2026-12-17)
+
+- Same isolated Polydium `1.4.43` lite Vulkan client and external probe, now loading the final `control-0.4.0-alpha.jar` JAR; `DEFAULT_IDLE` enables Inspector, Quick Actions, Pack X-Ray, Sound Inspector and Change Receipt (Performance Lab and Input Scope off), and `PERFLAB` adds Performance Lab. Protocol: 1.2 s warmup + 4.0 s per phase, 3 runs × 7 alternating phases (9 OFF, 6 idle, 6 PerfLab) + 2 runs × 4 no-Control phases (8 phases).
+- Results (medians): no Control **5260.8 FPS** avg / 0.1901 ms mean / 0.2412 ms p95 / 3151.9 FPS 1% low; all modules off **5169.9** / 0.1934 / 0.2800 / 2688.9; default idle **5348.1** / 0.1870 / 0.2397 / 3251.5; Performance Lab active **5402.7** / 0.1851 / 0.2374 / 3229.9. Avg FPS ranges: no Control 4811.8–5598.1, OFF 4049.5–5644.6, idle 4930.9–5709.6, PerfLab 5000.8–5658.0.
+- vs no-Control median avg FPS: all-off −1.73% (+0.0033 ms mean), default idle +1.66% (−0.0031 ms), Performance Lab active +2.70% (−0.0050 ms). All differences are inside the run-to-run spread and low-sample noise (one OFF phase reached p99 0.7151 ms and 1% low 1398.4 FPS). **No measurable Control overhead detected in this isolated high-FPS scenario; no speedup is claimed.**
 
 ## Repeatable manual protocol (for future scenes/devices)
 
@@ -91,5 +98,5 @@ Protocol executed with an external local probe mod (not tracked) in an isolated 
 - Measurements cover client render-thread frame intervals (including vsync/FPS-limit waits), client tick duration and whole-JVM memory. No GPU timing, server tick, shader-pack detection or per-mod profiling inside Control. Paused screens/menus are excluded from samples; wall-clock elapsed time is reported separately.
 - Live cards use the bounded 10 s `TimedSampleWindow` (max 8192 frames) and 200-tick ring; the graph shows the bounded 15 s `FrameHistory`. At very high FPS the 8192-sample cap covers less than 10 s (~1.6 s at ~5000 FPS), so live statistics are time-based only while frame rate stays below ~819 FPS in that window; the cap is a fixed-memory tradeoff. Use benchmark sessions for whole-recording statistics.
 - `MINECRAFT NOW` uses `Minecraft.getFps()`, Minecraft's live 1-second FPS counter, labeled `1 s counter` in the card; it is not a per-frame instantaneous value and can differ from Control's measured average, especially while a screen is open because Minecraft keeps counting UI frames while Control's sampler pauses.
-- Overhead measurements used the isolated Polydium `1.4.43` lite Vulkan target and a pre-release build of the `0.3.4` runtime code; the owner's `1.4.45` install was not touched. No overhead result is claimed for other hardware, modpacks, scenes or the GUI-open state.
+- Overhead measurements used the isolated Polydium `1.4.43` lite Vulkan target with pre-release `0.3.4` runtime code and the final `0.4.0` JAR; the owner's `1.4.45` install was not touched. No overhead result is claimed for other hardware, modpacks, scenes or the GUI-open state.
 - Optional Swift optimizer integration API is not implemented; Swift remains a separate project.

@@ -2,6 +2,32 @@
 
 A successful build is not proof that a feature works in game. Results below separate what actually ran from what is still manual.
 
+## 0.4.0-alpha automated checks (run 2026-12-17)
+
+Stabilization pass over the 0.3.6 navigation candidate: shared pure-Java navigation/tool model, complete `/control open` command-key registration, pin-limit feedback, contiguous Diagnostics order, Tools keyboard scrolling, narrow-width polish, migrated config persistence and a fresh overhead check on the final JAR. Commands (Git Bash, Windows 11):
+
+```bash
+./gradlew build --console=plain
+./gradlew runClientGameTest --console=plain
+./gradlew runClientGameTest --console=plain -PcontrolCompatMods
+```
+
+- `./gradlew build --console=plain` succeeded; **127 unit tests, 0 failures, 0 errors, 0 skipped** across 23 test classes (`build/test-results/test/TEST-*.xml`). Added `ControlPageTest` (3: primary sidebar/tool grouping, enum/legacy alias mapping, every documented alias registered) and `ToolCatalogTest` (2: stable six-tool catalog/ids/config parity, experimental/module mapping). `ConfigStoreTest` (15) now asserts `LoadResult.migrated()` for migration and recovery. Production JAR: `build/libs/control-0.4.0-alpha.jar` only (SHA-256 `ef26b5c7e4a32912a480d1482dc28f456076c78f997ce8384f740492b152b387`). Archived verified `0.3.6-alpha` candidate: `artifacts/phase5-0.3.6/control-0.3.6-alpha.jar` (SHA-256 `30f1baf6b1a50d14ea7020e89f30d9e3309f4e7cbccab2c01fedaee3a3f716bf`); earlier preserved JARs under `artifacts/phase5-0.3.5/`, `phase5-0.3.4/`, `phase5-0.3.3/`, `phase5-0.3.2/`, `phase5-0.3.1/` and `phase4-0.3.0/` remain unchanged.
+- Clean Fabric Client GameTest (final run after UI fixes): **539 checks passed**, exit 0, **72 screenshots** in local `artifacts/phase4/screenshots/`.
+- Compatibility Client GameTest (Sodium 0.8.15, Iris 1.10.8, ImmediatelyFast 1.14.4, Mod Menu 17.0.1; final run): **551 checks passed**, exit 0, **74 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- Screenshot review (0.4.0, clean and compat): `02-home-tools-default.png`, `02b-home-tools-favorited.png`, `02c-home-tools-pinned.png`, `02d-home-tools-favorites-filter.png`, `02e-home-diagnostics.png`, `02f-home-tools-shortcut-limit.png`, `layout-640x360-auto-tools.png`, `layout-640x360-auto-receipt.png`, `layout-1280x720-auto-receipt.png`, `12d-home-receipt-health.png`, `12d-home-receipt-health-expanded.png` and compat equivalents. Review fixes: sidebar now degrades `Performance Lab` → `Performance` → `Perf` (427x240 shows `Performance`), Tools toolbar hint moves to a second line instead of disappearing at narrow widths, and pin-limit feedback reads `Shortcut limit: 4 max.` and fits beside the search box. Re-verified in both reruns.
+
+### 0.4.0 checks and regressions
+
+- **Navigation model**: `ControlPage` lives in `src/main/java/com/gingewe/control/navigation/` with `ToolCatalog`; `ControlPageTest` asserts the six-entry primary sidebar, tool-page grouping, enum/legacy aliases and that `commandKeys()` includes every documented alias. `ToolCatalogTest` asserts six unique tools in stable order, `ControlConfig.KNOWN_TOOLS` parity, experimental flag only on Input Scope and module mappings.
+- **Command registration**: GameTest `command registration uses every documented alias` checks the registered `/control open` branches against `ControlPage.commandKeys()`; `/control open` now derives from the same map as `fromKey`.
+- **Pin/favorite limits**: GameTest pins all four shortcuts, checks all four render in the sidebar, rejects the fifth pin, checks visible feedback contains `Shortcut limit: 4 max.`, and verifies cleanup saves empty lists. `toggleToolFavorite`/`toggleSidebarShortcut` return explicit `ToggleResult` values.
+- **Tools keyboard scrolling**: GameTest selects downward at narrow height, checks the selected card stays inside the visible body, checks `Up` selects the first card again and resets Tools page scroll to 0.
+- **Diagnostics order**: GameTest checks `Mod Health card starts after the complete Change Receipt section` via `receiptDetailsBottom <= modHealthCardTop`; health scan, copy, expand and collapse checks now scroll each control into view first, verifying reachability after the reorder at 427x240.
+- **Config migration persistence**: `ConfigStore.LoadResult` reports `migrated` (recovery false, migration true) and client initialization saves a migrated non-recovered config immediately; `ConfigStoreTest` covers both flags and migration/sanitization behavior.
+- **Overhead check (final 0.4.0 JAR)**: isolated Polydium `1.4.43` lite Vulkan target with external `WorldRenderEvents.END_MAIN` probe, 3 × 7 alternating phases (9 OFF, 6 default-idle incl. Sound Inspector, 6 Performance Lab active) plus 2 × 4 no-Control phases. Median avg FPS: no Control 5260.8, OFF 5169.9 (−1.73%), default idle 5348.1 (+1.66%), Performance Lab active 5402.7 (+2.70%); all differences lie inside the run-to-run spread and low-sample noise (OFF range 4049.5–5644.6 FPS). No measurable overhead detected in this isolated high-FPS scenario; no speedup claimed. Details in `PERFORMANCE_LAB.md`.
+- **Not run**: isolated production startup with the 0.4.0 JAR; startup evidence remains from the earlier 0.3.3/0.3.2 production runs on the unchanged startup path, and the 0.4.0 production packaging test passes.
+
 ## 0.3.6-alpha automated checks (run 2026-12-17)
 
 Source, tests, docs and version changed for the navigation reorganization: minimal six-entry sidebar, central Tools page with searchable cards/favorites/sidebar shortcuts, Diagnostics grouping and config version 3. Commands (Git Bash, Windows 11):
@@ -142,13 +168,13 @@ Source, resources, tests, docs, CI and version changed for branding, focused aud
 - Isolated production startup with `control-0.3.0-alpha.jar`: clean 49 mods and full OneClient 408 mods `STARTUP_OK`; no VulkanMod jar in that set.
 - 0.3.0 fixes retained in 0.3.1: Pack X-Ray `blit` UV order with rendered four-color pixel regression; `GameRendererMixin` frame hook; bounded `SampleAccumulator` full-session stats; search focus/spacing; graphite redesign; direct enable controls; paused recording checks; >600-frame session checks.
 
-## Unit tests — 120 tests, 0 failures, 0 errors, 0 skipped
+## Unit tests — 127 tests, 0 failures, 0 errors, 0 skipped
 
 Run by `./gradlew test`. Pure Java only; no Minecraft classes are loaded. `test` depends on `remapJar`, and `ProductionJarPackagingTest` inspects the real remapped production JAR.
 
 | Test class | Coverage |
 | --- | --- |
-| `ConfigStoreTest` | defaults on missing file, save/load round trip, atomic temp cleanup, malformed/empty/oversized recovery with `.corrupt` backup, newer config version recovery, invalid hotkey/accent sanitization, missing fields, F10 new default and legacy hotkey preservation, new module defaults, **>1 MB backup skip**, version-2 explicit `soundInspectorEnabled=false` preservation, version-1 migration enabling Sound Inspector without recovery message |
+| `ConfigStoreTest` | defaults on missing file, save/load round trip, atomic temp cleanup, malformed/empty/oversized recovery with `.corrupt` backup, newer config version recovery, invalid hotkey/accent sanitization, missing fields, F10 new default and legacy hotkey preservation, new module defaults, **>1 MB backup skip**, version-2 explicit `soundInspectorEnabled=false` preservation, version-1 migration enabling Sound Inspector without recovery message, navigation list sanitization, `LoadResult.migrated()` flags (migration true, recovery false) |
 | `SoundResolverTest` | `sounds.json` layer merge, defaults, unqualified `minecraft` namespace, append/subtitle retention, `replace` reset, event references, malformed/missing/unreadable notes, layer/variant bounds, token filter, qualification/invalid ids |
 | `SoundMixerTest` | 5% stepping and clamping, percentage text/rounding, vanilla effective-volume math, non-finite inputs |
 | `InputScopeServiceTest` | inactive/disabled behavior, gameplay Space/E routes, inventory/screen route difference, 5 s auto-disarm, expiry edge, unsupported keys, F/Q action-only handling, text-entry disarm + trace drop, bounded last-test-only events, grace window, clear/re-arm |
@@ -168,6 +194,8 @@ Run by `./gradlew test`. Pure Java only; no Minecraft classes are loaded. `test`
 | `ModHealthScannerTest` | Loader-resolved snapshot (nested mods, `provides`, built-ins, version predicates), installed-not-loaded INFO, `BREAKS` ERROR vs `CONFLICTS` INFO, mutual dedup, non-matching ranges, duplicate IDs, missing dependencies, malformed/unreadable/non-Fabric/oversized JARs, missing mixin/access widener, server-only, resource overlap INFO, missing folder, nested jars, snapshot truncation notes/flags, sanitized report |
 | `QuickActionRegistryTest` | register/filter/run, duplicate id rejection |
 | `ModuleRegistryTest` | toggle callback only on change, duplicate rejection and filtering |
+| `ControlPageTest` | six-entry primary sidebar and Performance Lab primary grouping, tool-page classification, enum/legacy alias mapping, `commandKeys()` includes every documented alias |
+| `ToolCatalogTest` | six unique tools in stable order, shared ids with `ControlConfig.KNOWN_TOOLS`, only Input Scope experimental, module mappings |
 | `ProductionJarPackagingTest` | remapped JAR has expanded `fabric.mod.json` version and client entrypoint, icon entry present, every declared mixin class exists, no `.java` entries, exactly one JAR in `build/libs` |
 
 ## Fabric Client GameTest coverage (0.3.1 retains 0.3.0 checks)
@@ -182,6 +210,7 @@ Covered checks include:
 - Pack X-Ray backend: vanilla stone/grass, multipart `oak_fence`, multi-variant `oak_log`, texture role bound ≤4, unknown/missing empty reports; custom `control-test-override` pack (format 75 incl. `min_format`/`max_format`) wins blockstate/model/texture candidates and restores vanilla after removal; non-PNG fixture is rejected with `Texture preview requires a PNG file.` before decode, failure is not cached and repeats without eviction; rendered four-color preview pixel check via `05c-home-pack-xray-override-details.png`; resource reload invalidates cache.
 - Sound Inspector: default enabled; 7-module list/search; event list/default selection and 11 mixer rows; stone break resolution (registered, subtitle key, 4 variants, vanilla winners); preview via Enter with real `SoundManager.play` and unknown-event rejection; Master minus/plus updates value, saves `options.txt` and restores; override pack sound event in list and real `SoundManager`, 3 variants with declared fields/namespaces/event reference and override pack winners; `block.stone.break` replace definition (1 variant, replace layer/note, shadowed vanilla candidates); override UI search; pack removal restores 4 vanilla variants and removes custom event; resource reload invalidates `SoundInspectorService.cacheGeneration()`; `soundInspectorEnabled` on-disk config match; SOUND layout captures.
 - Control Home navigation/search/Modules/Inspector/Quick Actions: search not focused on open/page switch/row click; Tab toggles; field click focuses; elsewhere blurs; typing/backspace auto-focuses; disabled pages expose direct enable buttons that persist config.
+- Navigation stabilization (0.4.0): full `/control open` alias registration; pin limit rejection/feedback/save cleanup; Tools keyboard selection scrolling, selected card bounds and Up scroll reset; Diagnostics title/subtitle and Change Receipt-before-Mod-Health ordering; scrolled reachability of health scan/copy/expand controls.
 - Inspector: default confirmed overlaps 0, duplicate detection/restore, direct rebind to K and back to F10; Hotwire synthetic checks.
 - Mod Menu/Iris navigation (compat run): real `ModsScreen` opens from Quick Actions, Esc returns; search `iris` opens real Iris `ShaderPackScreen`, Esc returns; unknown id/missing config fail cleanly.
 - Settings/About: hotkey rebind/restore, accent/reduced motion, optional component list, compatibility notes match installed Sodium+Iris, renderer cached summary, scrolled screenshots.
@@ -206,8 +235,9 @@ These were not performed by a human in a normal client and are not claimed as pa
 | Item | Status |
 | --- | --- |
 | Owner visual/interactive pass with `control-0.3.3-alpha.jar` in OneClient `1.4.45`/Vulkan | **Passed (owner report, 2026-12-17)**: Mod Health (145 JARs / 405 mods / 0 errors / 0 warnings / 3 INFO overlaps), Pack X-Ray, Change Receipt, benchmark recording, A/B comparison, diagnostic export; personal instance untouched by automated runs |
-| Owner visual/interactive pass with `control-0.3.6-alpha.jar` in OneClient `1.4.45`/Vulkan (six-entry sidebar, Tools search/cards/favorites/pinned shortcuts, Diagnostics grouping, preserved deep links/module toggles, retained pages) | Manual follow-up; automated GameTests verified on clean and compat runs, owner personal instance untouched |
-| Owner visual/interactive pass with `control-0.3.5-alpha.jar` in OneClient `1.4.45`/Vulkan (Sound page mixer/preview/detail, override pack explanation, retained 0.3.4 performance/health pages) | Manual follow-up; automated GameTests verified on clean and compat runs, owner personal instance untouched |
+| Owner visual/interactive pass with `control-0.4.0-alpha.jar` in OneClient `1.4.45`/Vulkan (Tools sidebar labels/hint/pin-limit feedback, Diagnostics order and scrolled Mod Health, `/control open` aliases, retained 0.3.6/0.3.5 pages) | Manual follow-up; automated GameTests verified on clean and compat runs, owner personal instance untouched |
+| Owner visual/interactive pass with `control-0.3.6-alpha.jar` in OneClient `1.4.45`/Vulkan (six-entry sidebar, Tools search/cards/favorites/pinned shortcuts, Diagnostics grouping, preserved deep links/module toggles, retained pages) | Manual follow-up (retained behavior covered by the 0.4.0 candidate); automated GameTests verified on clean and compat runs, owner personal instance untouched |
+| Owner visual/interactive pass with `control-0.3.5-alpha.jar` in OneClient `1.4.45`/Vulkan (Sound page mixer/preview/detail, override pack explanation, retained 0.3.4 performance/health pages) | Manual follow-up (retained behavior covered by the 0.4.0 candidate); automated GameTests verified on clean and compat runs, owner personal instance untouched |
 | Owner visual/interactive pass with `control-0.3.4-alpha.jar` in OneClient `1.4.45`/Vulkan (time-based live FPS with honest window labels, Minecraft Now, ms axis, expandable health and scan notes, stacked narrow comparison/scrollbar, Polydium in diagnostics) | Manual follow-up (superseded by 0.3.5 candidate); automated GameTests and isolated overhead runs verified, owner personal instance untouched |
 | Human listening check for Sound Inspector preview and channel steps | Manual follow-up; preview verified through real `SoundManager.play` result and UI status, mixer through `options.txt`; automated runs cannot judge audio output |
 | Interactive VulkanMod UI/gameplay rendering (Control Home, Pack X-Ray previews, Performance Lab) | Manual follow-up; startup verified with VulkanMod `0.6.8+1.21.11` only. Do not combine VulkanMod + Polydium (Polydium declares conflict; isolated startup failed) |

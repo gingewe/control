@@ -1,11 +1,11 @@
 # Control documentation
 
-This folder contains the development, verification, branding and research documentation for Control `0.3.6-alpha`. User-facing setup and an overview live in the root [README](../README.md).
+This folder contains the development, verification, branding and research documentation for Control `0.4.0-alpha`. User-facing setup and an overview live in the root [README](../README.md).
 
 ## Project and design
 
 - [Architecture](ARCHITECTURE.md) — source layout, data flow and technical contracts
-- [Navigation, Tools and Diagnostics](NAVIGATION.md) — primary sidebar, searchable tool cards, favorites, sidebar shortcuts, deep links and config v3
+- [Navigation, Tools and Diagnostics](NAVIGATION.md) — primary sidebar, searchable tool cards, favorites, sidebar shortcuts, deep links and config v3 (including the 0.4.0 shared model and UX refinements)
 - [Branding and logo concepts](BRANDING.md) — original logo concepts, selected Core Cube mark and asset paths
 - [Roadmap](ROADMAP.md) — completed milestone and future work
 - [Backlog](BACKLOG.md) — known gaps and manual follow-ups

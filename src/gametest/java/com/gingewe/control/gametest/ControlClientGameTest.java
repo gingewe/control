@@ -2,7 +2,6 @@ package com.gingewe.control.gametest;
 
 import com.gingewe.control.client.ControlClient;
 import com.gingewe.control.client.ControlHomeScreen;
-import com.gingewe.control.client.ControlPage;
 import com.gingewe.control.client.EnvironmentInfo;
 import com.gingewe.control.client.PackXrayService;
 import com.gingewe.control.client.PackXrayTextureCache;
@@ -30,6 +29,7 @@ import com.gingewe.control.inspector.KeybindConflict;
 import com.gingewe.control.inspector.KeybindEntry;
 import com.gingewe.control.inspector.KeybindInspector;
 import com.gingewe.control.module.ControlModule;
+import com.gingewe.control.navigation.ControlPage;
 import com.gingewe.control.perf.BenchmarkComparison;
 import com.gingewe.control.perf.FrameHistory;
 import com.gingewe.control.perf.FrameStats;
@@ -885,8 +885,20 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 
 		openHome(context, ControlPage.TOOLS);
 		context.getInput().pressKey(KEY_DOWN);
-		context.waitTicks(1);
+		context.waitTicks(2);
 		checkEquals("Down selects the second tool card", 1, field(screen(context), "selectedIndex"));
+		ControlHomeScreen toolsScrolled = (ControlHomeScreen) screen(context);
+		check("keyboard selection scrolls the Tools page at narrow height", intField(toolsScrolled, "pageScroll") > 0);
+		check("selected tool card stays inside the visible body",
+				intField(toolsScrolled, "toolSelectedY") >= intField(toolsScrolled, "bodyClipTop")
+						&& intField(toolsScrolled, "toolSelectedY") + intField(toolsScrolled, "toolSelectedH")
+								<= intField(toolsScrolled, "bodyClipBottom"));
+		context.getInput().pressKey(KEY_UP);
+		context.waitTicks(2);
+		checkEquals("Up selects the first tool card again", 0, field(screen(context), "selectedIndex"));
+		check("Up resets Tools page scroll", intField(screen(context), "pageScroll") == 0);
+		context.getInput().pressKey(KEY_DOWN);
+		context.waitTicks(2);
 		context.getInput().pressKey(KEY_ENTER);
 		context.waitTicks(2);
 		checkEquals("Enter opens the selected tool card", ControlPage.QUICK_ACTIONS, pageOf((ControlHomeScreen) screen(context)));
@@ -912,6 +924,39 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				ConfigStore.load(control.configPath()).config().sidebarShortcuts.isEmpty()
 						&& ConfigStore.load(control.configPath()).config().favoriteTools.isEmpty());
 
+		// Shortcut limit: four pinned tools render, a fifth pin is rejected with clear feedback.
+		String[] pinnedIds = {"inspector", "quick_actions", "pack_xray", "sound_inspector"};
+		context.runOnClient(c -> {
+			for (String id : pinnedIds) {
+				ControlClient.get().toggleSidebarShortcut(id);
+			}
+		});
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+		openHome(context, ControlPage.TOOLS);
+		for (int i = 0; i < 4; i++) {
+			context.getInput().pressKey(KEY_DOWN);
+			context.waitTicks(1);
+		}
+		context.waitTicks(2);
+		ControlHomeScreen shortcutSelected = (ControlHomeScreen) screen(context);
+		checkEquals("keyboard selects the fifth tool card", 4, field(shortcutSelected, "selectedIndex"));
+		check("all four pinned shortcuts render in the sidebar", intField(shortcutSelected, "sidebarShortcutsVisible") == 4);
+		clickAt(context, intField(shortcutSelected, "toolPinSelectedX") + 8, intField(shortcutSelected, "toolPinSelectedY") + 8);
+		context.waitTicks(2);
+		check("fifth shortcut is rejected at the limit",
+				control.config().sidebarShortcuts.size() == 4 && !control.config().sidebarShortcuts.contains("input_scope"));
+		String limitFeedback = control.currentFeedback();
+		check("shortcut limit gives clear feedback", limitFeedback != null && limitFeedback.contains("Shortcut limit: 4 max"));
+		screenshot(context, "02f-home-tools-shortcut-limit");
+		context.runOnClient(c -> {
+			for (String id : pinnedIds) {
+				ControlClient.get().toggleSidebarShortcut(id);
+			}
+		});
+		check("shortcut limit cleanup is saved",
+				ConfigStore.load(control.configPath()).config().sidebarShortcuts.isEmpty());
+
 		context.getInput().pressKey(KEY_RIGHT);
 		context.waitTicks(2);
 		ControlHomeScreen diagnostics = (ControlHomeScreen) screen(context);
@@ -922,8 +967,19 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("deep-link aliases preserve old and new page keys",
 				ControlPage.fromKey("diagnostics") == ControlPage.RECEIPT && ControlPage.fromKey("receipt") == ControlPage.RECEIPT
 						&& ControlPage.fromKey("tools") == ControlPage.TOOLS && ControlPage.fromKey("actions") == ControlPage.QUICK_ACTIONS
-						&& ControlPage.fromKey("xray") == ControlPage.PACK_XRAY && ControlPage.fromKey("perf") == ControlPage.PERFORMANCE
-						&& ControlPage.fromKey("sounds") == ControlPage.SOUND && ControlPage.fromKey("mixer") == ControlPage.SOUND);
+						&& ControlPage.fromKey("xray") == ControlPage.PACK_XRAY && ControlPage.fromKey("packxray") == ControlPage.PACK_XRAY
+						&& ControlPage.fromKey("perf") == ControlPage.PERFORMANCE && ControlPage.fromKey("performance_lab") == ControlPage.PERFORMANCE
+						&& ControlPage.fromKey("sounds") == ControlPage.SOUND && ControlPage.fromKey("mixer") == ControlPage.SOUND
+						&& ControlPage.fromKey("sound_inspector") == ControlPage.SOUND && ControlPage.fromKey("home") == ControlPage.OVERVIEW
+						&& ControlPage.fromKey("health") == ControlPage.RECEIPT && ControlPage.fromKey("mod_health") == ControlPage.RECEIPT
+						&& ControlPage.fromKey("modhealth") == ControlPage.RECEIPT && ControlPage.fromKey("change_receipt") == ControlPage.RECEIPT);
+		check("command registration uses every documented alias",
+				ControlPage.commandKeys().containsAll(List.of("home", "actions", "xray", "packxray", "perf", "performance_lab",
+						"sounds", "mixer", "sound_inspector", "diagnostics", "health", "mod_health", "modhealth", "change_receipt")));
+		int receiptDetailsBottom = intField(diagnostics, "receiptDetailsBottom");
+		int modHealthTop = intField(diagnostics, "modHealthCardTop");
+		check("Mod Health card starts after the complete Change Receipt section",
+				receiptDetailsBottom > intField(diagnostics, "bodyClipTop") && modHealthTop == receiptDetailsBottom);
 		check("Quick Actions include Tools and Diagnostics entries",
 				!control.actions().filter("Open Control Tools").isEmpty() && !control.actions().filter("Open Control Diagnostics").isEmpty());
 		screenshot(context, "02e-home-diagnostics");
@@ -1600,6 +1656,8 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 					"assets/control_health/c.txt");
 			ControlHomeScreen healthHome = openHome(context, ControlPage.RECEIPT);
 			context.waitTicks(2);
+			scrollHomeToFieldVisible(context, "healthScanButtonY", 20, 100);
+			healthHome = (ControlHomeScreen) screen(context);
 			int scanX = intField(healthHome, "healthScanButtonX");
 			int scanY = intField(healthHome, "healthScanButtonY");
 			int scanW = intField(healthHome, "healthScanButtonW");
@@ -1635,6 +1693,8 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			ModHealthReport preservedHealth = (ModHealthReport) field(healthHome, "modHealthReport");
 			check("mod health scan result is preserved when navigating between pages",
 					preservedHealth != null && preservedHealth == healthReport);
+			scrollHomeToFieldVisible(context, "healthCopyButtonY", 20, 100);
+			healthHome = (ControlHomeScreen) screen(context);
 			int copyX = intField(healthHome, "healthCopyButtonX");
 			int copyY = intField(healthHome, "healthCopyButtonY");
 			int copyW = intField(healthHome, "healthCopyButtonW");
@@ -1651,10 +1711,12 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			int expandW = intField(healthHome, "healthExpandButtonW");
 			int expandH = intField(healthHome, "healthExpandButtonH");
 			check("truncated health findings expose an expand button", expandW > 40 && expandH >= 16);
-			scrollHomeToBottom(context, 4);
+			scrollHomeToFieldVisible(context, "modHealthCardTop", 24, 100);
 			ControlHomeScreen healthScrolled = (ControlHomeScreen) screen(context);
 			screenshot(context, "12d-home-receipt-health");
 			int collapsedMaxScroll = intField(healthScrolled, "pageMaxScroll");
+			scrollHomeToFieldVisible(context, "healthExpandButtonY", 20, 100);
+			healthScrolled = (ControlHomeScreen) screen(context);
 			int currentExpandX = intField(healthScrolled, "healthExpandButtonX");
 			int currentExpandY = intField(healthScrolled, "healthExpandButtonY");
 			int currentExpandW = intField(healthScrolled, "healthExpandButtonW");
@@ -1719,7 +1781,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				ControlPage.PACK_XRAY, ControlPage.SOUND, ControlPage.PERFORMANCE, ControlPage.RECEIPT,
 				ControlPage.SETTINGS, ControlPage.ABOUT);
 		captureScale(context, "layout-1280x720-scale1-", 1280, 720, 1, ControlPage.TOOLS, ControlPage.MODULES);
-		captureScale(context, "layout-640x360-auto-", 640, 360, 0, ControlPage.TOOLS, ControlPage.MODULES, ControlPage.QUICK_ACTIONS, ControlPage.SOUND);
+		captureScale(context, "layout-640x360-auto-", 640, 360, 0, ControlPage.TOOLS, ControlPage.RECEIPT, ControlPage.MODULES, ControlPage.QUICK_ACTIONS, ControlPage.SOUND);
 
 		context.getInput().resizeWindow(defaultWidth, defaultHeight);
 		context.runOnClient(c -> {

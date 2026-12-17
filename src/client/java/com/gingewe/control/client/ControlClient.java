@@ -9,6 +9,7 @@ import com.gingewe.control.config.KeyNames;
 import com.gingewe.control.input.InputScopeService;
 import com.gingewe.control.module.ControlModule;
 import com.gingewe.control.module.ModuleRegistry;
+import com.gingewe.control.navigation.ControlPage;
 import com.gingewe.control.theme.AccentPalette;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
@@ -47,7 +48,6 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.util.Collections;
-import java.util.Locale;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Function;
@@ -105,6 +105,10 @@ public final class ControlClient implements ClientModInitializer {
 		configNotice = result.message();
 		if (result.message() != null) {
 			LOGGER.warn("Control config: {}", result.message());
+		}
+		if (result.migrated() && !result.recovered()) {
+			// Persist migrated config immediately instead of waiting for a later settings save.
+			saveConfig();
 		}
 		performanceLab.init(FabricLoader.getInstance().getConfigDir());
 		changeReceipt.init(FabricLoader.getInstance().getConfigDir());
@@ -212,54 +216,13 @@ public final class ControlClient implements ClientModInitializer {
 						openFromCommand(ControlPage.OVERVIEW);
 						return 1;
 					});
-			for (ControlPage candidate : ControlPage.values()) {
-				String key = candidate.name().toLowerCase(Locale.ROOT);
-				final ControlPage page = candidate;
+			for (String key : ControlPage.commandKeys()) {
+				final ControlPage page = ControlPage.fromKey(key);
 				open.then(ClientCommandManager.literal(key).executes(context -> {
 					openFromCommand(page);
 					return 1;
 				}));
 			}
-			open.then(ClientCommandManager.literal("actions").executes(context -> {
-				openFromCommand(ControlPage.QUICK_ACTIONS);
-				return 1;
-			}));
-			open.then(ClientCommandManager.literal("xray").executes(context -> {
-				openFromCommand(ControlPage.PACK_XRAY);
-				return 1;
-			}));
-			open.then(ClientCommandManager.literal("packxray").executes(context -> {
-				openFromCommand(ControlPage.PACK_XRAY);
-				return 1;
-			}));
-			open.then(ClientCommandManager.literal("perf").executes(context -> {
-				openFromCommand(ControlPage.PERFORMANCE);
-				return 1;
-			}));
-			open.then(ClientCommandManager.literal("sounds").executes(context -> {
-				openFromCommand(ControlPage.SOUND);
-				return 1;
-			}));
-			open.then(ClientCommandManager.literal("mixer").executes(context -> {
-				openFromCommand(ControlPage.SOUND);
-				return 1;
-			}));
-			open.then(ClientCommandManager.literal("diagnostics").executes(context -> {
-				openFromCommand(ControlPage.RECEIPT);
-				return 1;
-			}));
-			open.then(ClientCommandManager.literal("health").executes(context -> {
-				openFromCommand(ControlPage.RECEIPT);
-				return 1;
-			}));
-			open.then(ClientCommandManager.literal("mod_health").executes(context -> {
-				openFromCommand(ControlPage.RECEIPT);
-				return 1;
-			}));
-			open.then(ClientCommandManager.literal("change_receipt").executes(context -> {
-				openFromCommand(ControlPage.RECEIPT);
-				return 1;
-			}));
 			root.then(open);
 			dispatcher.register(root);
 		});
@@ -523,32 +486,44 @@ public final class ControlClient implements ClientModInitializer {
 		return toolId != null && config.favoriteTools.contains(toolId);
 	}
 
-	public void toggleToolFavorite(String toolId) {
+	public enum ToggleResult {
+		ADDED, REMOVED, LIMIT_REACHED, IGNORED
+	}
+
+	public ToggleResult toggleToolFavorite(String toolId) {
 		if (toolId == null || !ControlConfig.KNOWN_TOOLS.contains(toolId)) {
-			return;
+			return ToggleResult.IGNORED;
 		}
-		if (!config.favoriteTools.remove(toolId)) {
-			if (config.favoriteTools.size() < ControlConfig.MAX_FAVORITE_TOOLS) {
-				config.favoriteTools.add(toolId);
-			}
+		if (config.favoriteTools.remove(toolId)) {
+			saveConfig();
+			return ToggleResult.REMOVED;
 		}
+		if (config.favoriteTools.size() >= ControlConfig.MAX_FAVORITE_TOOLS) {
+			return ToggleResult.LIMIT_REACHED;
+		}
+		config.favoriteTools.add(toolId);
 		saveConfig();
+		return ToggleResult.ADDED;
 	}
 
 	public boolean isSidebarShortcut(String toolId) {
 		return toolId != null && config.sidebarShortcuts.contains(toolId);
 	}
 
-	public void toggleSidebarShortcut(String toolId) {
+	public ToggleResult toggleSidebarShortcut(String toolId) {
 		if (toolId == null || !ControlConfig.KNOWN_TOOLS.contains(toolId)) {
-			return;
+			return ToggleResult.IGNORED;
 		}
-		if (!config.sidebarShortcuts.remove(toolId)) {
-			if (config.sidebarShortcuts.size() < ControlConfig.MAX_SIDEBAR_SHORTCUTS) {
-				config.sidebarShortcuts.add(toolId);
-			}
+		if (config.sidebarShortcuts.remove(toolId)) {
+			saveConfig();
+			return ToggleResult.REMOVED;
 		}
+		if (config.sidebarShortcuts.size() >= ControlConfig.MAX_SIDEBAR_SHORTCUTS) {
+			return ToggleResult.LIMIT_REACHED;
+		}
+		config.sidebarShortcuts.add(toolId);
 		saveConfig();
+		return ToggleResult.ADDED;
 	}
 
 	public void openHomePage(ControlPage page) {

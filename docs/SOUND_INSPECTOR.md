@@ -1,8 +1,8 @@
 # Sound Inspector — implementation and limits
 
-Status: implemented and verified in `0.3.5-alpha`. Read-only sound event resolution over the active resource-pack stack, a compact mixer for the 11 vanilla sound channels, and selected-event preview. It does not add per-sound volume overrides, mute lists, presets or frequency controls.
+Status: implemented and verified in `0.3.5-alpha`, retained unchanged through `0.4.0-alpha`. Read-only sound event resolution over the active resource-pack stack, a compact mixer for the 11 vanilla sound channels, and selected-event preview. It does not add per-sound volume overrides, mute lists, presets or frequency controls.
 
-> `0.3.6-alpha` note: the Sound page is unchanged and remains reachable from the Tools page (Sound Inspector card), Quick Actions, deep links (`sounds`, `mixer`, `sound_inspector`) and optional pinned sidebar shortcuts. Config version 3 keeps `soundInspectorEnabled` and preserves explicit `false` when migrating from version 2.
+> `0.4.0-alpha` note: the Sound page is unchanged and remains reachable from the Tools page (Sound Inspector card), Quick Actions, deep links (`sounds`, `mixer`, `sound_inspector`) and optional pinned sidebar shortcuts. In 0.4.0 every documented `/control open` alias, including `sound_inspector`, is registered from `ControlPage.commandKeys()`. Config version 3 keeps `soundInspectorEnabled` and preserves explicit `false` when migrating from version 2.
 
 ## Why this shape
 

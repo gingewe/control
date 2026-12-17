@@ -23,7 +23,7 @@ public final class ConfigStore {
 	private ConfigStore() {
 	}
 
-	public record LoadResult(ControlConfig config, boolean recovered, String message) {
+	public record LoadResult(ControlConfig config, boolean recovered, String message, boolean migrated) {
 	}
 
 	public static LoadResult load(Path file) {
@@ -32,10 +32,10 @@ public final class ConfigStore {
 
 	public static LoadResult load(Path file, Gson gson) {
 		if (file == null) {
-			return new LoadResult(new ControlConfig(), false, null);
+			return new LoadResult(new ControlConfig(), false, null, false);
 		}
 		if (!Files.exists(file)) {
-			return new LoadResult(new ControlConfig(), false, null);
+			return new LoadResult(new ControlConfig(), false, null, false);
 		}
 
 		String text;
@@ -45,7 +45,7 @@ public final class ConfigStore {
 			}
 			text = Files.readString(file, StandardCharsets.UTF_8);
 		} catch (IOException e) {
-			return new LoadResult(new ControlConfig(), true, "Config file could not be read; defaults loaded.");
+			return new LoadResult(new ControlConfig(), true, "Config file could not be read; defaults loaded.", false);
 		}
 
 		if (text.isBlank()) {
@@ -66,9 +66,10 @@ public final class ConfigStore {
 			return recover(file, "Config version " + parsed.configVersion + " is newer than supported; defaults loaded.", text);
 		}
 
+		boolean migrated = parsed.configVersion > 0 && parsed.configVersion < ControlConfig.CURRENT_VERSION;
 		boolean repaired = parsed.sanitize();
 		String message = repaired ? "Invalid config values were replaced with defaults." : null;
-		return new LoadResult(parsed, false, message);
+		return new LoadResult(parsed, false, message, migrated);
 	}
 
 	public static boolean save(Path file, ControlConfig config) {
@@ -118,7 +119,7 @@ public final class ConfigStore {
 		String fullMessage = backupName != null
 				? message + " Backup saved as " + backupName + "."
 				: (tooLargeToBackUp ? message + " Backup skipped because the file exceeds 1 MB." : message);
-		return new LoadResult(new ControlConfig(), true, fullMessage);
+		return new LoadResult(new ControlConfig(), true, fullMessage, false);
 	}
 
 	private static LoadResult recover(Path file, String message, String originalText) {
@@ -136,6 +137,6 @@ public final class ConfigStore {
 		String fullMessage = backupName != null
 				? message + " Backup saved as " + backupName + "."
 				: message;
-		return new LoadResult(new ControlConfig(), true, fullMessage);
+		return new LoadResult(new ControlConfig(), true, fullMessage, false);
 	}
 }

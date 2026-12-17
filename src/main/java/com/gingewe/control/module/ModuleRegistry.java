@@ -19,6 +19,10 @@ public final class ModuleRegistry {
 		return List.copyOf(modules.values());
 	}
 
+	public int size() {
+		return modules.size();
+	}
+
 	public ControlModule find(String id) {
 		return modules.get(id);
 	}

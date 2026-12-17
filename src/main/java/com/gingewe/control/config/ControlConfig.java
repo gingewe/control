@@ -1,5 +1,6 @@
 package com.gingewe.control.config;
 
+import com.gingewe.control.navigation.ToolCatalog;
 import com.gingewe.control.theme.AccentPalette;
 
 import java.util.ArrayList;
@@ -13,8 +14,7 @@ import java.util.Locale;
 public final class ControlConfig {
 	public static final int CURRENT_VERSION = 3;
 	/** Tool ids that can be favorited or pinned as optional sidebar shortcuts. */
-	public static final List<String> KNOWN_TOOLS = List.of("inspector", "quick_actions", "pack_xray", "sound_inspector",
-			"input_scope", "modules");
+	public static final List<String> KNOWN_TOOLS = ToolCatalog.ids();
 	public static final int MAX_FAVORITE_TOOLS = 8;
 	public static final int MAX_SIDEBAR_SHORTCUTS = 4;
 	/** F10 is the candidate default; existing configs keep their saved binding. */

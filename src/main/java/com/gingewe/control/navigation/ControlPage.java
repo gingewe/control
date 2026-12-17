@@ -1,6 +1,10 @@
-package com.gingewe.control.client;
+package com.gingewe.control.navigation;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public enum ControlPage {
 	OVERVIEW("Overview", "Modules, keybinds and status"),
@@ -16,6 +20,29 @@ public enum ControlPage {
 	ABOUT("About", "Version, renderer and components");
 
 	private static final ControlPage[] PRIMARY_PAGES = {OVERVIEW, TOOLS, RECEIPT, PERFORMANCE, SETTINGS, ABOUT};
+	private static final Map<String, ControlPage> KEYS;
+
+	static {
+		Map<String, ControlPage> keys = new LinkedHashMap<>();
+		for (ControlPage page : values()) {
+			keys.put(page.name().toLowerCase(Locale.ROOT), page);
+		}
+		keys.put("home", OVERVIEW);
+		keys.put("actions", QUICK_ACTIONS);
+		keys.put("xray", PACK_XRAY);
+		keys.put("packxray", PACK_XRAY);
+		keys.put("perf", PERFORMANCE);
+		keys.put("performance_lab", PERFORMANCE);
+		keys.put("sounds", SOUND);
+		keys.put("mixer", SOUND);
+		keys.put("sound_inspector", SOUND);
+		keys.put("diagnostics", RECEIPT);
+		keys.put("health", RECEIPT);
+		keys.put("mod_health", RECEIPT);
+		keys.put("modhealth", RECEIPT);
+		keys.put("change_receipt", RECEIPT);
+		KEYS = Collections.unmodifiableMap(keys);
+	}
 
 	private final String title;
 	private final String subtitle;
@@ -42,35 +69,16 @@ public enum ControlPage {
 		return this == MODULES || this == INSPECTOR || this == QUICK_ACTIONS || this == PACK_XRAY || this == SOUND;
 	}
 
+	/** All keys accepted by {@link #fromKey(String)}, in stable command-registration order. */
+	public static List<String> commandKeys() {
+		return List.copyOf(KEYS.keySet());
+	}
+
 	public static ControlPage fromKey(String key) {
 		if (key == null) {
 			return OVERVIEW;
 		}
 		String normalized = key.trim().toLowerCase(Locale.ROOT).replace('-', '_');
-		if (normalized.equals("home")) {
-			return OVERVIEW;
-		}
-		if (normalized.equals("actions")) {
-			return QUICK_ACTIONS;
-		}
-		if (normalized.equals("xray") || normalized.equals("packxray")) {
-			return PACK_XRAY;
-		}
-		if (normalized.equals("perf") || normalized.equals("performance_lab")) {
-			return PERFORMANCE;
-		}
-		if (normalized.equals("sounds") || normalized.equals("mixer") || normalized.equals("sound_inspector")) {
-			return SOUND;
-		}
-		if (normalized.equals("diagnostics") || normalized.equals("health") || normalized.equals("mod_health")
-				|| normalized.equals("modhealth") || normalized.equals("change_receipt")) {
-			return RECEIPT;
-		}
-		for (ControlPage page : values()) {
-			if (page.name().toLowerCase(Locale.ROOT).equals(normalized)) {
-				return page;
-			}
-		}
-		return OVERVIEW;
+		return KEYS.getOrDefault(normalized, OVERVIEW);
 	}
 }

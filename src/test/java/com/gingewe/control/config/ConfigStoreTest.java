@@ -33,6 +33,7 @@ class ConfigStoreTest {
 		assertFalse(config.reducedMotion);
 		assertTrue(config.favoriteTools.isEmpty(), "favorites start empty");
 		assertTrue(config.sidebarShortcuts.isEmpty(), "sidebar shortcuts are opt-in");
+		assertFalse(result.migrated());
 	}
 
 	@Test
@@ -172,6 +173,7 @@ class ConfigStoreTest {
 		assertFalse(result.config().performanceLabEnabled);
 		assertTrue(result.config().changeReceiptEnabled);
 		assertEquals(ControlConfig.CURRENT_VERSION, result.config().configVersion);
+		assertTrue(result.migrated());
 		assertTrue(result.config().soundInspectorEnabled, "version 1 configs migrate to Sound Inspector enabled");
 		assertEquals("blue", result.config().accentColor);
 		assertFalse(result.config().reducedMotion);
@@ -185,6 +187,7 @@ class ConfigStoreTest {
 		assertFalse(result.recovered());
 		assertNull(result.message());
 		assertEquals(ControlConfig.CURRENT_VERSION, result.config().configVersion);
+		assertTrue(result.migrated());
 		assertFalse(result.config().soundInspectorEnabled);
 		assertFalse(result.config().inspectorEnabled, "version 2 module settings must be preserved");
 		assertTrue(result.config().favoriteTools.isEmpty());
@@ -200,6 +203,7 @@ class ConfigStoreTest {
 		ConfigStore.LoadResult result = ConfigStore.load(file);
 		assertFalse(result.recovered());
 		assertEquals("Invalid config values were replaced with defaults.", result.message());
+		assertFalse(result.migrated());
 		assertEquals(java.util.List.of("inspector", "modules"), result.config().favoriteTools);
 		assertEquals(java.util.List.of("sound_inspector", "pack_xray", "quick_actions", "modules"),
 				result.config().sidebarShortcuts);
@@ -223,6 +227,7 @@ class ConfigStoreTest {
 		assertFalse(result.recovered());
 		assertNull(result.message());
 		assertEquals(ControlConfig.CURRENT_VERSION, result.config().configVersion);
+		assertTrue(result.migrated());
 		assertTrue(result.config().soundInspectorEnabled);
 		assertEquals("key.keyboard.k", result.config().controlHotkey);
 	}

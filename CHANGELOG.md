@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.4.0-alpha — Review and stabilization: shared navigation model, UX fixes, migration persistence and overhead check (2026-12-17)
+
+Candidate build for owner testing from `0.3.6-alpha` (commit `cb53de8`). The verified `0.3.6-alpha` candidate JAR is preserved locally at `artifacts/phase5-0.3.6/control-0.3.6-alpha.jar` (SHA-256 `30f1baf6b1a50d14ea7020e89f30d9e3309f4e7cbccab2c01fedaee3a3f716bf`); earlier preserved JARs remain unchanged. No public release.
+
+### Review and stabilization
+
+- **Shared pure-Java navigation model**: moved `ControlPage` and added `ToolCatalog` under `src/main/java/com/gingewe/control/navigation/`. `ToolCatalog` is the single source for the six Tools cards (id, name, short name, category, description, module id, experimental flag); `ControlConfig.KNOWN_TOOLS = ToolCatalog.ids()`; config validation, UI and tests no longer duplicate tool metadata.
+- **Complete `/control open` key registration**: command registration now iterates `ControlPage.commandKeys()` from the same alias map used by `fromKey`, so every documented key (including `modhealth`, `performance_lab`, `sound_inspector` and `home`) is registered instead of a hand-maintained subset.
+- **Explicit favorite/shortcut toggle results**: `ControlClient.toggleToolFavorite` and `toggleSidebarShortcut` return `ToggleResult` (`ADDED`, `REMOVED`, `LIMIT_REACHED`, `IGNORED`). At the 4-shortcut limit the action is rejected with visible feedback, and the message fits the narrow header: `Shortcut limit: 4 max.` (the previous long message truncated beside search).
+- **Contiguous Diagnostics sections**: Change Receipt now renders completely (baseline/diff/settings/support report/note) before the Mod Health card; `receiptDetailsBottom` and `modHealthCardTop` expose the separation. Mod Health stays available below the disabled Change Receipt card when Change Receipt is off.
+- **Tools keyboard scrolling**: moving selection with Up/Down scrolls the selected card into the visible body; moving to the first row resets page scroll to 0. Selected card/favorite/pin fields reset when scrolled out of view.
+- **Narrow-width polish**: sidebar labels degrade progressively (`Performance Lab` → `Performance` → `Perf`; `Diagnostics` → `Diag`; Overview/Settings compact forms only when needed), so 427x240 shows `Performance` instead of `Perf`. On the Tools page the toolbar hint moves to a second line (toolbar height 34 → 44) instead of disappearing when it cannot fit beside the filter chips.
+- **Config migration persistence**: `ConfigStore.LoadResult` now reports `migrated`; `ControlClient.onInitializeClient` immediately saves a migrated config when it was not recovered, so a version-1/2 file is upgraded on disk without waiting for a later settings save. Existing recovery behavior is unchanged.
+- **Render-path allocations**: sidebar shortcut list, Tools favorites label and per-card status labels are cached in `refreshCaches()` and invalidated at the existing refresh points; `ModuleRegistry.size()` avoids copying the module list for the Tools status line.
+
+### Retained
+
+- All 0.3.6 navigation/page behavior, 0.3.5 Sound Inspector/mixer, 0.3.4 Performance Lab/Health, config version 3, hotkeys, deep links, Quick Actions and module settings retained. Input Scope remains experimental and off by default; Performance Lab remains opt-in; disabled modules do no background work. No new mixins, dependencies, networking or framebuffers.
+
+### Tests and verification
+
+- Unit tests: **127 total, 0 failures, 0 errors, 0 skipped**. Added `ControlPageTest` (3: primary sidebar/tool grouping, enum/legacy alias mapping, every documented alias registered) and `ToolCatalogTest` (2: stable six-tool catalog/ids/validation shared with config, experimental/module mapping); `ConfigStoreTest` now asserts the `migrated()` flag (recovery false, migration true).
+- Clean Fabric Client GameTest: **539 checks passed**, exit 0, **72 screenshots** in local `artifacts/phase4/screenshots/`.
+- Compatibility GameTest (Sodium `0.8.15`, Iris `1.10.8`, ImmediatelyFast `1.14.4`, Mod Menu `17.0.1`): **551 checks passed**, exit 0, **74 screenshots** in local `artifacts/phase4/compat-screenshots/`.
+- New GameTest checks cover: `/control open` aliases incl. `commandKeys` coverage; pin limit rejection/feedback/persistence cleanup; Tools keyboard selection scrolling, selected card bounds and Up reset; Diagnostics title/subtitle and Change Receipt-before-Mod-Health ordering (`receiptDetailsBottom <= modHealthCardTop`); receipt health controls reachable by scrolling after the reorder; updated layout captures (Diagnostics at 640x360).
+- Screenshot review (clean and compat): Tools default/favorited/pinned/favorites-filter/shortcut-limit at 427x240, 640x360/1280x720 layouts, Diagnostics and health screenshots. Narrow review fixes applied: progressive sidebar labels (`Performance` at 427 px), two-line Tools toolbar hint, short pin-limit feedback. Re-verified in both reruns.
+- Build: `./gradlew build --console=plain` succeeded; only `build/libs/control-0.4.0-alpha.jar` in `build/libs` (SHA-256 `ef26b5c7e4a32912a480d1482dc28f456076c78f997ce8384f740492b152b387`).
+- Docs: updated README, AGENTS, CHANGELOG, HANDOFF, TESTING, ARCHITECTURE, COMPATIBILITY, ROADMAP, BACKLOG, DEVELOPMENT, NAVIGATION, docs index, MOD_HEALTH and PERFORMANCE_LAB for 0.4.0.
+
+### Measured (overhead check, 0.4.0 JAR)
+
+- Method: same isolated Polydium `1.4.43` Vulkan lite production client and external `WorldRenderEvents.END_MAIN` probe as 0.3.4 (NVIDIA GTX 1660 SUPER Vulkan, Java 21, 854x480, FPS limit setting 1500, fixed copied test world, screen closed): 1.2 s warmup + 4.0 s per phase; 3 runs × 7 alternating phases (9 OFF, 6 DEFAULT_IDLE, 6 PERFLAB) + 2 runs × 4 no-Control phases (8 phases). `DEFAULT_IDLE` enables Inspector, Quick Actions, Pack X-Ray, Sound Inspector and Change Receipt (Performance Lab off, Input Scope off); `PERFLAB` adds Performance Lab.
+- Results (medians): no Control 5260.8 FPS avg / 0.1901 ms mean / 0.2412 ms p95 / 3151.9 FPS 1% low; all modules off 5169.9 / 0.1934 / 0.2800 / 2688.9; default idle 5348.1 / 0.1870 / 0.2397 / 3251.5; Performance Lab active 5402.7 / 0.1851 / 0.2374 / 3229.9. Avg FPS ranges: no Control 4811.8–5598.1, OFF 4049.5–5644.6, idle 4930.9–5709.6, PerfLab 5000.8–5658.0.
+- Differences vs no-Control median avg FPS: all-off −1.73% (+0.0033 ms mean), default idle +1.66% (−0.0031 ms), Performance Lab active +2.70% (−0.0050 ms). All differences are inside the run-to-run spread and low-sample noise (for example an OFF phase reached p99 0.7151 ms and 1% low 1398.4 FPS). **No measurable Control overhead detected in this isolated high-FPS scenario; no speedup is claimed.**
+
+### Not yet verified
+
+- Owner manual pass with `control-0.4.0-alpha.jar` (or archived `0.3.6-alpha`/`0.3.5-alpha`) in OneClient `1.4.45`/Vulkan; isolated production startup with the 0.4.0 JAR; human listening check; interactive VulkanMod UI; other scenes/GPUs/modpacks; long sessions or Control Home open. See `TESTING.md`.
+
 ## 0.3.6-alpha — Navigation reorganization: Tools hub, favorites, sidebar shortcuts and Diagnostics (2026-12-17)
 
 Candidate build for owner testing from `0.3.5-alpha` (commit `b1dc1f2`). The `0.3.5-alpha` build directory JAR was overwritten before archiving; a local archive copy rebuilt from commit `b1dc1f2` is at `artifacts/phase5-0.3.5/control-0.3.5-alpha.jar` (SHA-256 `4849681c69dcf5c0dffb5de2f1bd308beabb8fe9bb643438aa3ec1ad3135774b`). Earlier archived JARs remain unchanged. No public release.
