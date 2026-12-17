@@ -185,6 +185,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		checkSettingsAndAbout(context, control);
 		checkPerformanceAndReceipt(context, control);
 		captureLayoutVariants(context);
+		checkResponsiveComparisonAndScroll(context, control);
 		checkInputScopeInWorld(context, control);
 		checkResourceReload(context, control);
 		checkOnDiskConfig(context, control, true);
@@ -1048,25 +1049,36 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitTicks(8);
 		check("recording resumes after closing Control", !control.performanceLab().isPaused()
 				&& control.performanceLab().recordingSampleCount() > samplesBeforePause);
-		context.waitFor(c -> ControlClient.get().performanceLab().recordingSampleCount() > PerformanceLabService.FRAME_CAPACITY, 500);
+		long fullRecordingTarget = 700L;
+		context.waitFor(c -> ControlClient.get().performanceLab().recordingSampleCount() > fullRecordingTarget, 500);
 		long samplesBeforeStop = control.performanceLab().recordingSampleCount();
-		check("full recording exceeds the bounded live frame window", samplesBeforeStop > PerformanceLabService.FRAME_CAPACITY);
+		check("full recording exceeds 700 frames", samplesBeforeStop > fullRecordingTarget);
 		check("live frame window stays bounded during a long recording",
-				control.performanceLab().frameSampleCount() <= PerformanceLabService.FRAME_CAPACITY);
+				control.performanceLab().frameSampleCount() <= PerformanceLabService.LIVE_MAX_SAMPLES);
 		context.runOnClient(c -> control.performanceLab().stopSession());
 		check("manual benchmark sessions are saved in memory", control.performanceLab().sessions().size() == 2);
 		check("benchmark sessions record window seconds and spike rate fields",
 				control.performanceLab().sessions().stream().allMatch(session -> session.windowSeconds > 0.0));
 		var fullSession = control.performanceLab().sessions().get(1);
 		check("saved session statistics cover the entire recording, not just the live window",
-				fullSession.samples > PerformanceLabService.FRAME_CAPACITY && fullSession.samples <= samplesBeforeStop
+				fullSession.samples > fullRecordingTarget && fullSession.samples <= samplesBeforeStop
 						&& fullSession.samples >= samplesBeforeStop - 2);
 		check("saved session reports accurate elapsed and active duration",
 				fullSession.elapsedSeconds > fullSession.windowSeconds && fullSession.windowSeconds > 0.5);
 		check("benchmark sessions are saved locally", Files.exists(FabricLoader.getInstance().getConfigDir().resolve("control-benchmarks.json")));
 		ControlHomeScreen perf = openHome(context, ControlPage.PERFORMANCE);
+		context.waitTicks(2);
 		check("Performance page lists saved sessions", listField(perf, "perfSessionRows").size() == 2);
 		check("Performance page has a before/after comparison", !listField(perf, "perfComparison").isEmpty());
+		String[] perfCardValues = (String[]) field(perf, "perfCardValues");
+		String perfCurrentFpsText = String.valueOf(field(perf, "perfCurrentFpsText"));
+		check("Performance page shows measured average and instantaneous Minecraft FPS in separate cards",
+				perfCardValues.length == 5 && perfCardValues[0].equals(String.valueOf(field(perf, "perfAvgText")))
+						&& perfCardValues[1].equals(perfCurrentFpsText) && perfCurrentFpsText.endsWith(" fps")
+						&& !perfCardValues[1].equals(perfCardValues[0]));
+		check("Frame-time graph exposes millisecond axis labels",
+				String.valueOf(field(perf, "perfGraphTopLabel")).endsWith(" ms")
+						&& String.valueOf(field(perf, "perfGraphMidLabel")).endsWith(" ms"));
 		boolean expectedCompatNotes = FabricLoader.getInstance().isModLoaded("sodium") && FabricLoader.getInstance().isModLoaded("iris");
 		check("Performance environment notes match installed renderer mods",
 				!listField(perf, "environmentNotes").isEmpty() == expectedCompatNotes);
@@ -1223,6 +1235,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		Path modsDir = FabricLoader.getInstance().getGameDir().resolve("mods");
 		Path healthJarA = modsDir.resolve("control-health-a.jar");
 		Path healthJarB = modsDir.resolve("control-health-b.jar");
+		Path healthJarC = modsDir.resolve("control-health-c.jar");
 		try {
 			try {
 				Files.createDirectories(modsDir);
@@ -1233,6 +1246,8 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 					"assets/control_health/shared.txt");
 			writeSyntheticModJar(healthJarB, "{\"schemaVersion\":1,\"id\":\"health-a\",\"name\":\"Health A Duplicate\",\"version\":\"1.0.0\"}",
 					"assets/control_health/shared.txt");
+			writeSyntheticModJar(healthJarC, "{\"schemaVersion\":1,\"id\":\"health-c\",\"name\":\"Health C\",\"environment\":\"server\",\"mixins\":[\"health-c.mixins.json\"]}",
+					"assets/control_health/c.txt");
 			ControlHomeScreen healthHome = openHome(context, ControlPage.RECEIPT);
 			context.waitTicks(2);
 			int scanX = intField(healthHome, "healthScanButtonX");
@@ -1247,7 +1262,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			ModHealthReport healthReport = (ModHealthReport) field(healthHome, "modHealthReport");
 			check("mod health scan produces a report", healthReport != null && healthReport == control.modHealth().report());
 			check("mod health scan separates installed JARs from loaded mods", healthReport != null
-					&& healthReport.jarsScanned() == 2 && healthReport.activeMods() > 0 && healthReport.builtinMods() >= 2
+					&& healthReport.jarsScanned() == 3 && healthReport.activeMods() > 0 && healthReport.builtinMods() >= 2
 					&& healthReport.summary().contains("JARs installed") && healthReport.summary().contains("mods loaded"));
 			String healthText = healthReport == null ? "" : healthReport.toText();
 			check("mod health scan finds duplicate ids, missing mixin files, server-only mods and resource overlap",
@@ -1278,13 +1293,38 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			check("health report copy puts the sanitized report on the clipboard",
 					copiedHealth.contains("Control mod folder health report") && copiedHealth.contains("health-a")
 							&& !copiedHealth.contains(modsDir.toString()));
-			scrollHomeToBottom(context, 5);
+			int healthIssueCount = healthReport == null ? 0 : healthReport.issues().size();
+			check("synthetic health report has more than six findings", healthIssueCount > 6);
+			int expandW = intField(healthHome, "healthExpandButtonW");
+			int expandH = intField(healthHome, "healthExpandButtonH");
+			check("truncated health findings expose an expand button", expandW > 40 && expandH >= 16);
+			scrollHomeToBottom(context, 4);
+			ControlHomeScreen healthScrolled = (ControlHomeScreen) screen(context);
 			screenshot(context, "12d-home-receipt-health");
+			int collapsedMaxScroll = intField(healthScrolled, "pageMaxScroll");
+			int currentExpandX = intField(healthScrolled, "healthExpandButtonX");
+			int currentExpandY = intField(healthScrolled, "healthExpandButtonY");
+			int currentExpandW = intField(healthScrolled, "healthExpandButtonW");
+			int currentExpandH = intField(healthScrolled, "healthExpandButtonH");
+			clickAt(context, currentExpandX + currentExpandW / 2.0, currentExpandY + currentExpandH / 2.0);
+			context.waitTicks(2);
+			check("health findings expand to show all entries", Boolean.TRUE.equals(field(healthScrolled, "healthExpanded")));
+			check("expanded health findings add scrollable content", intField(healthScrolled, "pageMaxScroll") > collapsedMaxScroll);
+			screenshot(context, "12d-home-receipt-health-expanded");
+			scrollHomeToBottom(context, 25);
+			screenshot(context, "12d-home-receipt-health-expanded-lower");
+			scrollHomeToFieldVisible(context, "healthExpandButtonY", 18, 60);
+			ControlHomeScreen healthExpanded = (ControlHomeScreen) screen(context);
+			clickAt(context, intField(healthExpanded, "healthExpandButtonX") + intField(healthExpanded, "healthExpandButtonW") / 2.0,
+					intField(healthExpanded, "healthExpandButtonY") + intField(healthExpanded, "healthExpandButtonH") / 2.0);
+			context.waitTicks(2);
+			check("health findings collapse again", Boolean.FALSE.equals(field(healthExpanded, "healthExpanded")));
 			context.getInput().pressKey(KEY_ESCAPE);
 			context.waitFor(c -> c.screen == null);
 		} finally {
 			deleteQuietly(healthJarA);
 			deleteQuietly(healthJarB);
+			deleteQuietly(healthJarC);
 		}
 	}
 
@@ -1308,6 +1348,131 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			c.resizeDisplay();
 		});
 		context.waitTicks(3);
+	}
+
+	private void checkResponsiveComparisonAndScroll(ClientGameTestContext context, ControlClient control) {
+		int defaultWidth = context.computeOnClient(c -> c.getWindow().getWidth());
+		int defaultHeight = context.computeOnClient(c -> c.getWindow().getHeight());
+		boolean wasEnabled = control.performanceLabModule().isEnabled();
+		if (!wasEnabled) {
+			context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().performanceLabModule(), true));
+			context.waitTicks(8);
+		}
+		try {
+			// Wide layout: 4-column comparison table at 640x360 (GUI scale auto/1).
+			context.getInput().resizeWindow(640, 360);
+			context.runOnClient(c -> {
+				c.options.guiScale().set(0);
+				c.resizeDisplay();
+			});
+			context.waitTicks(3);
+			ControlHomeScreen wide = openHome(context, ControlPage.PERFORMANCE);
+			context.waitTicks(2);
+			check("wide comparison uses the four-column table", Boolean.FALSE.equals(field(wide, "perfComparisonStacked")));
+			check("performance page overflows and shows a scrollbar", intField(wide, "pageMaxScroll") > 0
+					&& Boolean.TRUE.equals(field(wide, "scrollbarVisible"))
+					&& intField(wide, "scrollbarThumbH") >= 12
+					&& intField(wide, "scrollbarThumbH") <= intField(wide, "scrollbarTrackH"));
+			int scrollTop = intField(wide, "pageScroll");
+			int thumbTop = intField(wide, "scrollbarThumbY");
+			scrollHomeToFieldVisible(context, "perfGraphTop", 80, 140);
+			screenshot(context, "11h-home-performance-graph-axis");
+			scrollHomeToFieldVisible(context, "perfComparisonTop", 110, 140);
+			ControlHomeScreen wideComparison = (ControlHomeScreen) screen(context);
+			check("mouse wheel scrolls to the comparison table", intField(wideComparison, "pageScroll") > scrollTop
+					&& intField(wideComparison, "perfComparisonTop") >= intField(wideComparison, "bodyClipTop")
+					&& intField(wideComparison, "perfComparisonTop") < intField(wideComparison, "bodyClipBottom"));
+			check("scrollbar thumb moves when scrolled", intField(wideComparison, "scrollbarThumbY") > thumbTop);
+			screenshot(context, "11f-home-performance-comparison-wide");
+			scrollHomeToBottom(context, 90);
+			ControlHomeScreen wideBottom = (ControlHomeScreen) screen(context);
+			check("mouse wheel scrolling clamps at the bottom",
+					intField(wideBottom, "pageScroll") == intField(wideBottom, "pageMaxScroll"));
+			check("scrollbar thumb reaches the track bottom at max scroll",
+					intField(wideBottom, "scrollbarThumbY") + intField(wideBottom, "scrollbarThumbH")
+							== intField(wideBottom, "scrollbarTrackY") + intField(wideBottom, "scrollbarTrackH"));
+			context.runOnClient(c -> {
+				if (c.screen != null) {
+					for (int i = 0; i < 200; i++) {
+						c.screen.mouseScrolled(200.0, 120.0, 0.0, 6.0);
+					}
+				}
+			});
+			context.waitTicks(2);
+			ControlHomeScreen wideTop = (ControlHomeScreen) screen(context);
+			check("mouse wheel scrolling clamps at the top", intField(wideTop, "pageScroll") == 0
+					&& intField(wideTop, "scrollbarThumbY") == intField(wideTop, "scrollbarTrackY"));
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitFor(c -> c.screen == null);
+
+			// Narrow layout: 854x480 at GUI scale 2 (427x240 scaled) stacks comparison rows.
+			context.getInput().resizeWindow(854, 480);
+			context.runOnClient(c -> {
+				c.options.guiScale().set(2);
+				c.resizeDisplay();
+			});
+			context.waitTicks(3);
+			ControlHomeScreen narrow = openHome(context, ControlPage.PERFORMANCE);
+			context.waitTicks(2);
+			int scaledWidth = context.computeOnClient(c -> c.getWindow().getGuiScaledWidth());
+			check("narrow test viewport is actually narrow", scaledWidth <= 440);
+			check("narrow comparison switches to stacked rows", Boolean.TRUE.equals(field(narrow, "perfComparisonStacked")));
+			scrollHomeToFieldVisible(context, "perfComparisonTop", 110, 180);
+			ControlHomeScreen narrowComparison = (ControlHomeScreen) screen(context);
+			check("narrow comparison table is reachable by scrolling",
+					intField(narrowComparison, "perfComparisonTop") >= intField(narrowComparison, "bodyClipTop")
+							&& intField(narrowComparison, "perfComparisonTop") < intField(narrowComparison, "bodyClipBottom"));
+			screenshot(context, "11g-home-performance-comparison-narrow");
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitFor(c -> c.screen == null);
+
+			ControlHomeScreen narrowReceipt = openHome(context, ControlPage.RECEIPT);
+			context.waitTicks(2);
+			check("narrow receipt page overflows and shows a scrollbar", intField(narrowReceipt, "pageMaxScroll") > 0
+					&& Boolean.TRUE.equals(field(narrowReceipt, "scrollbarVisible")));
+			scrollHomeToBottom(context, 90);
+			ControlHomeScreen narrowReceiptBottom = (ControlHomeScreen) screen(context);
+			check("narrow receipt scrolling clamps at the bottom",
+					intField(narrowReceiptBottom, "pageScroll") == intField(narrowReceiptBottom, "pageMaxScroll"));
+			screenshot(context, "12e-home-receipt-narrow-bottom");
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitFor(c -> c.screen == null);
+		} finally {
+			context.getInput().resizeWindow(defaultWidth, defaultHeight);
+			context.runOnClient(c -> {
+				c.options.guiScale().set(0);
+				c.resizeDisplay();
+			});
+			context.waitTicks(3);
+			if (!wasEnabled) {
+				context.runOnClient(c -> ControlClient.get().setModuleEnabled(ControlClient.get().performanceLabModule(), false));
+				context.waitTicks(2);
+			}
+		}
+	}
+
+	private static void scrollHomeToFieldVisible(ClientGameTestContext context, String fieldName, int minVisible, int maxSteps) {
+		for (int i = 0; i < maxSteps; i++) {
+			int top = context.computeOnClient(c -> {
+				if (!(c.screen instanceof ControlHomeScreen home)) {
+					return -1;
+				}
+				return intField(home, fieldName);
+			});
+			int clipTop = context.computeOnClient(c -> c.screen instanceof ControlHomeScreen home ? intField(home, "bodyClipTop") : 0);
+			int clipBottom = context.computeOnClient(c -> c.screen instanceof ControlHomeScreen home ? intField(home, "bodyClipBottom") : 0);
+			int targetVisible = Math.min(minVisible, Math.max(24, clipBottom - clipTop - 12));
+			if (top >= clipTop && top + targetVisible <= clipBottom) {
+				return;
+			}
+			boolean scrollDown = top > clipBottom - targetVisible;
+			context.runOnClient(c -> {
+				if (c.screen != null) {
+					c.screen.mouseScrolled(200.0, 120.0, 0.0, scrollDown ? -6.0 : 6.0);
+				}
+			});
+			context.waitTicks(1);
+		}
 	}
 
 	private void captureScale(ClientGameTestContext context, String prefix, int width, int height, int guiScale, ControlPage... pages) {

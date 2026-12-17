@@ -20,6 +20,13 @@ public record FrameStats(int samples, double windowSeconds, double avgFps, doubl
 		return from(buffer.toArray());
 	}
 
+	public static FrameStats from(TimedSampleWindow window) {
+		if (window == null || window.recentCount() == 0) {
+			return empty();
+		}
+		return from(window.toArray());
+	}
+
 	public static FrameStats from(long[] samples) {
 		if (samples == null || samples.length == 0) {
 			return empty();

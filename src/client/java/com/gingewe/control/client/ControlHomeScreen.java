@@ -63,14 +63,15 @@ public final class ControlHomeScreen extends Screen {
 	private static final String[] OVERVIEW_NAV_LABELS = {"Inspector", "Pack X-Ray", "Performance", "Command Palette"};
 	private static final ControlPage[] OVERVIEW_NAV_TARGETS = {ControlPage.INSPECTOR, ControlPage.PACK_XRAY,
 			ControlPage.PERFORMANCE, ControlPage.QUICK_ACTIONS};
-	private static final String[] PERF_CARD_LABELS = {"AVERAGE FPS", "1% LOW", "5% LOW", "JVM MEMORY"};
-	private static final String[] PERF_CARD_SUBS = {"", "p99 frame time", "p95 frame time", "used / max"};
+	private static final String[] PERF_CARD_LABELS = {"AVERAGE FPS", "MINECRAFT NOW", "1% LOW", "5% LOW", "JVM MEMORY"};
+	private static final String[] PERF_CARD_SUBS = {"", "Instantaneous", "p99 frame time", "p95 frame time", "used / max"};
 	private static final String PERF_LIMITS = "Measurements: client render-thread frame intervals (includes vsync and FPS-limit waits), client tick duration and whole-JVM memory. No GPU timing, server tick or per-mod breakdown. Paused screens are excluded.";
-	private static final String PERF_NON_RECORDING_NOTE = "Session stats cover the full recording; live cards use the last "
-			+ PerformanceLabService.FRAME_CAPACITY + " frames and the graph uses the last "
+	private static final String PERF_NON_RECORDING_NOTE = "Session stats cover the full recording; live cards use a "
+			+ (int) PerformanceLabService.LIVE_WINDOW_SECONDS + " s time window (bounded at "
+			+ PerformanceLabService.LIVE_MAX_SAMPLES + " frames) and the graph uses the last "
 			+ (int) FrameHistory.WINDOW_SECONDS + " s.";
 	private static final String PERF_GRAPH_RANGE = "Last " + (int) FrameHistory.WINDOW_SECONDS + " s";
-	private static final String PERF_GRAPH_NOTE = "Lower is better. Amber marks spikes. Worst frame per "
+	private static final String PERF_GRAPH_NOTE = "Frame time in ms; lower is better. Amber marks spikes. Worst frame per "
 			+ (FrameHistory.BUCKET_NANOS / 1_000_000L) + " ms bucket, last " + (int) FrameHistory.WINDOW_SECONDS + " s.";
 
 	private record Hit(int x, int y, int w, int h, int clipTop, int clipBottom, Runnable action) {
@@ -179,8 +180,9 @@ public final class ControlHomeScreen extends Screen {
 	private String perfMemoryText = "--";
 	private String perfTickText = "--";
 	private String perfTickLine = "Client tick avg -- (p95 0.00 ms)";
-	private final String[] perfCardValues = {"--", "--", "--", "--"};
+	private final String[] perfCardValues = {"--", "--", "--", "--", "--"};
 	private String perfCurrentSub = "Enable sampling to measure";
+	private String perfCurrentFpsText = "--";
 	private int perfCurrentFps;
 	private String perfRecordingStatus = "";
 	private String perfRecordingPausedNote = "";
@@ -193,6 +195,17 @@ public final class ControlHomeScreen extends Screen {
 	private int perfCompareAfter = -1;
 	private List<BenchmarkComparison.Row> perfComparison = List.of();
 	private List<SessionRow> perfSessionRows = List.of();
+	private boolean perfComparisonStacked;
+	private int perfComparisonTop = -1;
+	private int perfComparisonH;
+	private String perfGraphTopLabel = "";
+	private String perfGraphMidLabel = "";
+	private int perfGraphTop = -1;
+	private boolean scrollbarVisible;
+	private int scrollbarThumbY;
+	private int scrollbarThumbH;
+	private int scrollbarTrackY;
+	private int scrollbarTrackH;
 
 	private Identifier xrayTarget;
 	private PackXrayService.BlockReport xrayReport;
@@ -229,6 +242,11 @@ public final class ControlHomeScreen extends Screen {
 	private int healthCopyButtonY;
 	private int healthCopyButtonW;
 	private int healthCopyButtonH;
+	private boolean healthExpanded;
+	private int healthExpandButtonX;
+	private int healthExpandButtonY;
+	private int healthExpandButtonW;
+	private int healthExpandButtonH;
 
 	public ControlHomeScreen(Screen previousScreen, ControlPage page) {
 		super(Component.literal("Control"));
@@ -868,6 +886,11 @@ public final class ControlHomeScreen extends Screen {
 
 	private int beginScroll(GuiGraphics g, int x, int y, int w, int h) {
 		g.enableScissor(x, y, x + w, y + h);
+		scrollbarVisible = false;
+		scrollbarThumbY = 0;
+		scrollbarThumbH = 0;
+		scrollbarTrackY = 0;
+		scrollbarTrackH = 0;
 		return y - pageScroll;
 	}
 
@@ -890,6 +913,11 @@ public final class ControlHomeScreen extends Screen {
 			int thumbY = trackY + (int) ((long) (trackH - thumbH) * pageScroll / Math.max(1, pageMaxScroll));
 			UiDraw.rounded(g, barX, trackY, 3, trackH, theme.panelAlt);
 			UiDraw.rounded(g, barX, thumbY, 3, thumbH, theme.accentDim);
+			scrollbarVisible = true;
+			scrollbarThumbY = thumbY;
+			scrollbarThumbH = thumbH;
+			scrollbarTrackY = trackY;
+			scrollbarTrackH = trackH;
 		}
 	}
 
@@ -971,6 +999,11 @@ public final class ControlHomeScreen extends Screen {
 
 	private int wrappedHeight(String text, int width) {
 		return Math.max(1, cachedWrap(text, Math.max(20, width)).size()) * 10;
+	}
+
+	private static String graphAxisMs(long nanos) {
+		double ms = Math.max(0L, nanos) / 1_000_000.0;
+		return ms >= 10.0 ? String.format(Locale.ROOT, "%.0f ms", ms) : String.format(Locale.ROOT, "%.1f ms", ms);
 	}
 
 	private int keyValueHeight(String key, String value, int width) {
@@ -2314,11 +2347,13 @@ public final class ControlHomeScreen extends Screen {
 			perfMemoryText = "--";
 			perfTickText = "--";
 			perfCurrentSub = "Sampling disabled";
+			perfCurrentFpsText = "--";
 			perfTickLine = "Client tick avg -- (p95 0.00 ms)";
 			perfCardValues[0] = "--";
 			perfCardValues[1] = "--";
 			perfCardValues[2] = "--";
 			perfCardValues[3] = "--";
+			perfCardValues[4] = "--";
 			perfRecording = false;
 			perfRecordingPaused = false;
 			perfRecordingSamples = 0L;
@@ -2337,11 +2372,13 @@ public final class ControlHomeScreen extends Screen {
 			perfTickText = perfTicks.samples() > 0 ? String.format(Locale.ROOT, "%.2f ms", perfTicks.avgMs()) : "--";
 			perfTickLine = "Client tick avg " + perfTickText + " (p95 "
 					+ String.format(Locale.ROOT, "%.2f", perfTicks.p95Ms()) + " ms)";
+			perfCurrentFpsText = perfCurrentFps + " fps";
 			perfCardValues[0] = perfAvgText;
-			perfCardValues[1] = perfLow1Text;
-			perfCardValues[2] = perfLow5Text;
-			perfCardValues[3] = perfMemoryText;
-			perfCurrentSub = "Minecraft now " + perfCurrentFps + " fps";
+			perfCardValues[1] = perfCurrentFpsText;
+			perfCardValues[2] = perfLow1Text;
+			perfCardValues[3] = perfLow5Text;
+			perfCardValues[4] = perfMemoryText;
+			perfCurrentSub = "Last " + (int) PerformanceLabService.LIVE_WINDOW_SECONDS + " s average";
 			perfRecording = service.isRecordingSession();
 			perfRecordingPaused = service.isPaused();
 			if (perfRecording) {
@@ -2415,12 +2452,15 @@ public final class ControlHomeScreen extends Screen {
 		}
 		updatePerfSnapshot(false);
 		PerformanceLabService service = control.performanceLab();
+		perfComparisonTop = -1;
+		perfComparisonStacked = false;
 
 		int gap = 8;
-		int cols = w >= 310 ? 4 : 2;
+		int cardCount = PERF_CARD_LABELS.length;
+		int cols = w >= 560 ? cardCount : (w >= 310 ? 3 : 2);
 		int cardW = Math.max(40, (w - gap * (cols - 1)) / cols);
 		int cardH = 50;
-		for (int i = 0; i < 4; i++) {
+		for (int i = 0; i < cardCount; i++) {
 			int row = i / cols;
 			int col = i % cols;
 			int cx = x + col * (cardW + gap);
@@ -2432,24 +2472,16 @@ public final class ControlHomeScreen extends Screen {
 			g.drawString(this.font, UiDraw.ellipsize(this.font, perfCardValues[i], cardW - 20), cx + 10, cyCard + 20, theme.text, true);
 			g.drawString(this.font, UiDraw.ellipsize(this.font, sub, cardW - 20), cx + 10, cyCard + 36, theme.muted, false);
 		}
-		int rows = (4 + cols - 1) / cols;
+		int rows = (cardCount + cols - 1) / cols;
 		cy += rows * (cardH + gap) + 1;
 
 		int graphH = 86;
+		perfGraphTop = cy;
 		UiDraw.card(g, x, cy, w, graphH, theme.panel, theme.border);
 		UiDraw.cardTitle(g, this.font, "Frame-time history", tx, cy + 9, theme.accent);
 		int rangeW = this.font.width(PERF_GRAPH_RANGE);
 		if (rangeW + 80 < tw) {
 			g.drawString(this.font, PERF_GRAPH_RANGE, x + w - 12 - rangeW, cy + 9, theme.muted, false);
-		}
-		int gx = tx;
-		int gy = cy + 24;
-		int gw = tw;
-		int gh = 38;
-		UiDraw.rounded(g, gx - 2, gy - 2, gw + 4, gh + 4, theme.panelAlt);
-		for (int line = 1; line <= 3; line++) {
-			int ly = gy + (gh * line) / 4;
-			g.fill(gx, ly, gx + gw, ly + 1, theme.border);
 		}
 		int bucketCount = control.performanceLab().copyGraphHistory(graphSamples, graphSamples.length);
 		long maxSample = 0L;
@@ -2458,11 +2490,29 @@ public final class ControlHomeScreen extends Screen {
 				maxSample = graphSamples[i];
 			}
 		}
+		long scale = Math.max(maxSample, 33_333_333L);
+		String topLabel = graphAxisMs(scale);
+		String midLabel = graphAxisMs(scale / 2L);
+		String bottomLabel = "0 ms";
+		perfGraphTopLabel = topLabel;
+		perfGraphMidLabel = midLabel;
+		int axisW = Math.max(this.font.width(topLabel), Math.max(this.font.width(midLabel), this.font.width(bottomLabel)));
+		int gx = tx + axisW + 6;
+		int gy = cy + 24;
+		int gw = Math.max(20, tw - axisW - 6);
+		int gh = 38;
+		UiDraw.rounded(g, gx - 2, gy - 2, gw + 4, gh + 4, theme.panelAlt);
+		for (int line = 1; line <= 3; line++) {
+			int ly = gy + (gh * line) / 4;
+			g.fill(gx, ly, gx + gw, ly + 1, theme.border);
+		}
+		g.drawString(this.font, topLabel, gx - 5 - this.font.width(topLabel), gy - 4, theme.faint, false);
+		g.drawString(this.font, midLabel, gx - 5 - this.font.width(midLabel), gy + gh / 2 - 4, theme.faint, false);
+		g.drawString(this.font, bottomLabel, gx - 5 - this.font.width(bottomLabel), gy + gh - 4, theme.faint, false);
 		if (bucketCount <= 0 || maxSample <= 0L) {
 			String wait = "Collecting frames...";
 			g.drawString(this.font, wait, gx + (gw - this.font.width(wait)) / 2, gy + 15, theme.faint, false);
 		} else {
-			long scale = Math.max(maxSample, 33_333_333L);
 			long threshold = Math.max((long) (perfFrames.medianFrameMs() * 2_000_000.0), 33_333_333L);
 			for (int i = 0; i < bucketCount; i++) {
 				long value = graphSamples[i];
@@ -2583,41 +2633,61 @@ public final class ControlHomeScreen extends Screen {
 			}
 			String compNote = "Observed differences only, not proof of cause. Compare similar scenes and settings.";
 			int compNoteH = wrappedHeight(compNote, tw);
-			int compH = 21 + 11 + 11 + compRows * 11 + 3 + compNoteH + 5;
+			boolean stacked = tw < 300;
+			int compH = stacked ? 41 + compRows * 22 + compNoteH : 51 + compRows * 11 + compNoteH;
+			perfComparisonTop = cy;
+			perfComparisonH = compH;
+			perfComparisonStacked = stacked;
 			UiDraw.card(g, x, cy, w, compH, theme.panel, theme.border);
 			UiDraw.cardTitle(g, this.font, "Before / after (A to B)", tx, cy + 9, theme.accent);
 			g.drawString(this.font, UiDraw.ellipsize(this.font, "A: " + beforeLabel + "   B: " + afterLabel, tw),
 					tx, cy + 21, theme.muted, false);
-			int maxBefore = this.font.width("A");
-			int maxAfter = this.font.width("B");
-			int maxDelta = this.font.width("Delta");
-			for (BenchmarkComparison.Row row : perfComparison) {
-				maxBefore = Math.max(maxBefore, this.font.width(row.beforeText()));
-				maxAfter = Math.max(maxAfter, this.font.width(row.afterText()));
-				maxDelta = Math.max(maxDelta, this.font.width(row.deltaText()));
+			if (stacked) {
+				int rowY = cy + 34;
+				for (BenchmarkComparison.Row row : perfComparison) {
+					String delta = row.deltaText();
+					int deltaColor = Math.abs(row.delta()) < 0.0001 ? theme.faint : (row.improved() ? theme.success : theme.warn);
+					int deltaW = this.font.width(delta);
+					g.drawString(this.font, UiDraw.ellipsize(this.font, row.metric(), Math.max(20, tw - deltaW - 6)),
+							tx, rowY, theme.text, false);
+					g.drawString(this.font, delta, x + w - 12 - deltaW, rowY, deltaColor, false);
+					String ab = "A " + row.beforeText() + "   B " + row.afterText();
+					g.drawString(this.font, UiDraw.ellipsize(this.font, ab, tw), tx, rowY + 10, theme.muted, false);
+					rowY += 22;
+				}
+				drawWrapped(g, compNote, tx, rowY + 3, tw, theme.muted, cy + compH - 4, 4);
+			} else {
+				int maxBefore = this.font.width("A");
+				int maxAfter = this.font.width("B");
+				int maxDelta = this.font.width("Delta");
+				for (BenchmarkComparison.Row row : perfComparison) {
+					maxBefore = Math.max(maxBefore, this.font.width(row.beforeText()));
+					maxAfter = Math.max(maxAfter, this.font.width(row.afterText()));
+					maxDelta = Math.max(maxDelta, this.font.width(row.deltaText()));
+				}
+				int deltaRight = x + w - 12;
+				int afterRight = deltaRight - maxDelta - 8;
+				int beforeRight = afterRight - maxAfter - 8;
+				int metricWidth = Math.max(20, beforeRight - maxBefore - tx - 6);
+				int headerY = cy + 34;
+				g.drawString(this.font, "Metric", tx, headerY, theme.faint, false);
+				g.drawString(this.font, "A", beforeRight - this.font.width("A"), headerY, theme.faint, false);
+				g.drawString(this.font, "B", afterRight - this.font.width("B"), headerY, theme.faint, false);
+				g.drawString(this.font, "Delta", deltaRight - this.font.width("Delta"), headerY, theme.faint, false);
+				int rowY = cy + 45;
+				for (BenchmarkComparison.Row row : perfComparison) {
+					g.drawString(this.font, UiDraw.ellipsize(this.font, row.metric(), metricWidth), tx, rowY, theme.text, false);
+					String before = row.beforeText();
+					String after = row.afterText();
+					String delta = row.deltaText();
+					g.drawString(this.font, before, beforeRight - this.font.width(before), rowY, theme.muted, false);
+					g.drawString(this.font, after, afterRight - this.font.width(after), rowY, theme.text, false);
+					int deltaColor = Math.abs(row.delta()) < 0.0001 ? theme.faint : (row.improved() ? theme.success : theme.warn);
+					g.drawString(this.font, delta, deltaRight - this.font.width(delta), rowY, deltaColor, false);
+					rowY += 11;
+				}
+				drawWrapped(g, compNote, tx, rowY + 3, tw, theme.muted, cy + compH - 4, 4);
 			}
-			int deltaRight = x + w - 12;
-			int afterRight = deltaRight - maxDelta - 8;
-			int beforeRight = afterRight - maxAfter - 8;
-			int metricWidth = Math.max(20, beforeRight - maxBefore - tx - 6);
-			int headerY = cy + 34;
-			g.drawString(this.font, "Metric", tx, headerY, theme.faint, false);
-			g.drawString(this.font, "A", beforeRight - this.font.width("A"), headerY, theme.faint, false);
-			g.drawString(this.font, "B", afterRight - this.font.width("B"), headerY, theme.faint, false);
-			g.drawString(this.font, "Delta", deltaRight - this.font.width("Delta"), headerY, theme.faint, false);
-			int rowY = cy + 45;
-			for (BenchmarkComparison.Row row : perfComparison) {
-				g.drawString(this.font, UiDraw.ellipsize(this.font, row.metric(), metricWidth), tx, rowY, theme.text, false);
-				String before = row.beforeText();
-				String after = row.afterText();
-				String delta = row.deltaText();
-				g.drawString(this.font, before, beforeRight - this.font.width(before), rowY, theme.muted, false);
-				g.drawString(this.font, after, afterRight - this.font.width(after), rowY, theme.text, false);
-				int deltaColor = Math.abs(row.delta()) < 0.0001 ? theme.faint : (row.improved() ? theme.success : theme.warn);
-				g.drawString(this.font, delta, deltaRight - this.font.width(delta), rowY, deltaColor, false);
-				rowY += 11;
-			}
-			drawWrapped(g, compNote, tx, rowY + 3, tw, theme.muted, cy + compH - 4, 4);
 			cy += compH + 8;
 		}
 
@@ -2907,24 +2977,42 @@ public final class ControlHomeScreen extends Screen {
 			modHealthReport = latestReport;
 			healthReportVersion = latestVersion;
 			if (reportArrived) {
+				healthExpanded = false;
 				control.setFeedback("Scanned " + latestReport.summary() + ".");
 			}
 		}
+		healthExpandButtonX = 0;
+		healthExpandButtonY = 0;
+		healthExpandButtonW = 0;
+		healthExpandButtonH = 0;
 		boolean scanning = healthService.isScanning();
 		String description = "Read-only scan using Fabric Loader's resolved mods and local mods/ metadata: missing dependencies, version mismatches, breaks, conflicts, duplicate ids, missing files and resource overlaps. No files are changed.";
 		int descH = Math.min(50, wrappedHeight(description, tw));
 		int buttonsY = cy + 23 + descH + 4;
 		int scanW = Math.min(140, Math.max(90, Math.max(this.font.width("Scan mods folder"), this.font.width("Scanning...")) + 18));
 		int copyW = Math.min(130, Math.max(84, this.font.width("Copy health report") + 18));
-		int shown = 0;
-		int more = 0;
-		if (modHealthReport != null) {
-			shown = Math.min(modHealthReport.issues().size(), 6);
-			more = modHealthReport.issues().size() > shown ? 1 : 0;
-		}
+		int totalIssues = modHealthReport == null ? 0 : modHealthReport.issues().size();
+		boolean hasMore = totalIssues > 6;
+		boolean expanded = hasMore && healthExpanded;
+		int shown = expanded ? totalIssues : Math.min(totalIssues, 6);
+		String toggleText = expanded ? "Show less" : "Show all " + totalIssues;
+		int toggleW = Math.min(tw, this.font.width(toggleText) + 16);
 		int summaryLines = modHealthReport == null ? 0 : Math.min(2, cachedWrap(modHealthReport.summary(), tw).size());
 		int summaryH = summaryLines * 10;
-		int resultH = modHealthReport == null ? 0 : 6 + summaryH + Math.max(1, shown) * 10 + more * 10 + 4;
+		int issueAreaH = 0;
+		if (modHealthReport != null) {
+			if (totalIssues == 0) {
+				issueAreaH = 10;
+			} else if (expanded) {
+				for (ModHealthIssue issue : modHealthReport.issues()) {
+					issueAreaH += healthIssueHeight(issue, tw);
+				}
+			} else {
+				issueAreaH = shown * 10;
+			}
+		}
+		int toggleBlockH = hasMore ? 4 + 16 + 4 : 0;
+		int resultH = modHealthReport == null ? 0 : 6 + summaryH + toggleBlockH + issueAreaH + 4;
 		int cardH = 23 + descH + 4 + 18 + resultH + 6;
 		UiDraw.card(g, x, cy, w, cardH, theme.panel, theme.border);
 		UiDraw.cardTitle(g, this.font, "Mod folder health", tx, cy + 9, theme.accent);
@@ -2967,8 +3055,28 @@ public final class ControlHomeScreen extends Screen {
 			int summaryColor = modHealthReport.errors() > 0 ? UiDraw.DANGER
 					: (modHealthReport.warnings() > 0 ? theme.warn : theme.success);
 			ry = drawWrapped(g, modHealthReport.summary(), tx, ry, tw, summaryColor, ry + summaryH, 2);
-			if (modHealthReport.issues().isEmpty()) {
+			if (hasMore) {
+				int toggleY = ry + 4;
+				healthExpandButtonX = tx;
+				healthExpandButtonY = toggleY;
+				healthExpandButtonW = toggleW;
+				healthExpandButtonH = 16;
+				drawButton(g, toggleText, tx, toggleY, toggleW, 16, mouseX, mouseY, false);
+				hit(tx, toggleY, toggleW, 16, () -> healthExpanded = !healthExpanded);
+				ry = toggleY + 16 + 4;
+			}
+			if (totalIssues == 0) {
 				g.drawString(this.font, "No structural issues found.", tx + 2, ry, theme.muted, false);
+			} else if (expanded) {
+				for (ModHealthIssue issue : modHealthReport.issues()) {
+					int color = switch (issue.severity()) {
+						case ERROR -> UiDraw.DANGER;
+						case WARNING -> theme.warn;
+						case INFO -> theme.muted;
+					};
+					int lineH = healthIssueHeight(issue, tw);
+					ry = drawWrapped(g, issue.line(), tx + 2, ry, tw - 4, color, ry + lineH, 12);
+				}
 			} else {
 				for (int i = 0; i < shown; i++) {
 					ModHealthIssue issue = modHealthReport.issues().get(i);
@@ -2980,13 +3088,13 @@ public final class ControlHomeScreen extends Screen {
 					g.drawString(this.font, UiDraw.ellipsize(this.font, issue.line(), tw - 4), tx + 2, ry, color, false);
 					ry += 10;
 				}
-				if (more > 0) {
-					g.drawString(this.font, "... " + (modHealthReport.issues().size() - shown)
-							+ " more in health report", tx + 2, ry, theme.faint, false);
-				}
 			}
 		}
 		return cy + cardH + 6;
+	}
+
+	private int healthIssueHeight(ModHealthIssue issue, int tw) {
+		return Math.min(12, cachedWrap(issue.line(), Math.max(20, tw - 4)).size()) * 10;
 	}
 
 	private int drawReceiptModSection(GuiGraphics g, String title, List<ReceiptDiff.ModChange> changes, boolean added,

@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.3.4-alpha — Time-based live FPS, Minecraft Now card, Polydium diagnostics, graph ms axis, expandable health findings and overhead A/B measurements (2026-12-17)
+
+Candidate build for owner testing from `0.3.3-alpha` (commit `16293a1`). The verified `0.3.3-alpha` JAR is preserved locally at `artifacts/phase5-0.3.3/control-0.3.3-alpha.jar` (SHA-256 `9bd546d6fe1bc880d0d4328d2c6e2edf0fc3f45d5d3754c34abcb568dd27db40`); earlier candidate JARs remain preserved. No public release.
+
+### Owner manual testing (2026-12-17, personal OneClient `1.4.45` + Polydium + Vulkan)
+
+- Control `0.3.3-alpha` passed owner testing for **Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison and diagnostic export**.
+- Owner Mod Health result on the real personal install: **145 JARs installed, 405 loaded mods, 0 errors, 0 warnings, 3 informational resource overlaps**.
+- The owner's personal OneClient installation was not touched by automated runs in this work.
+
+### Improved (Performance Lab)
+
+- **Time-based live FPS statistics**: new pure-Java `TimedSampleWindow` (10 s window, bounded at 8192 samples) replaces the fixed 600-frame live frame ring. The old ring covered only ~0.3 s at 2000 FPS; the new window keeps ~10 s of samples at low/moderate FPS and ~1.6 s at ~5000 FPS while staying bounded (`PerformanceLabService.LIVE_MAX_SAMPLES = TimedSampleWindow.MAX_SAMPLES`, `LIVE_WINDOW_SECONDS = 10.0`). `FrameStats.from(TimedSampleWindow)` computes the live cards from the recent window. Tick timing keeps its 200-tick ring; the graph keeps the bounded 15 s `FrameHistory` (60 × 250 ms worst-frame buckets).
+- **Minecraft Now card**: five cards — `AVERAGE FPS` (subtext `Last 10 s average`), `MINECRAFT NOW` (`Minecraft.getFps()` live reading, subtext `Instantaneous`), `1% LOW`, `5% LOW`, `JVM MEMORY` — with responsive 5/3/2-column packing. Average FPS is measured by Control; Minecraft Now is shown separately.
+- **Frame-time graph millisecond axis**: y-axis labels (`0 ms`, mid, top) scale with the worst frame (minimum 33.333 ms) and reserve label width inside the graph card; the top/mid labels are exposed for automated checks.
+- **Responsive comparison table**: keeps the four-column table (`Metric`/`A`/`B`/`Delta`) when the content width is at least 300 px and switches to stacked two-line `A`/`B`/`Delta` rows below 300 px (for example 854×480 at GUI scale 2). Additions/methods: `perfComparisonStacked`, `perfComparisonTop`, `perfComparisonH`.
+- **Polydium in diagnostics**: moved the optimization mod list to pure-Java `OptimizationModCatalog` and added `polydium` → `Polydium`; `EnvironmentInfo.optimizationMods()` uses the catalog. Unit tested.
+- **Mod Health expanded findings**: truncated issue lists show `Show all N` / `Show less`; expanded findings wrap up to 12 lines each and can be scrolled, and expansion resets when a new report arrives.
+
+### Measured (Control overhead A/B/A, isolated production client)
+
+- Method: isolated Polydium `1.4.43` Vulkan lite client (Sodium `0.8.15`, Iris `1.10.8`, OneConfig `1.12.0`, AsyncLogger `2.2.3`, fabric-language-kotlin `1.14.4`, Polycompose `3.2.1`, Fabric API, Control `0.3.4` code; NVIDIA GTX 1660 SUPER Vulkan, Java 21, 854×480, FPS limit setting 1500 effectively uncapped, fixed copied test world, screen closed). An external probe measured raw frame intervals via `WorldRenderEvents.END_MAIN` (not Control's own numbers): 1.2 s warmup + 4.0 s measure per phase, states `OFF` (all Control modules disabled), `DEFAULT_IDLE` (Inspector/Quick Actions/Pack X-Ray/Change Receipt enabled, Performance Lab off), `PERFLAB` (same + Performance Lab active), plus separate no-Control baseline runs. 3 runs × 7 phases A/B/C/A/B/C/A (9 OFF, 6 DEFAULT_IDLE, 6 PERFLAB phases) and 2 runs × 4 no-Control phases (8 phases).
+- Results (medians, phase range in parentheses): no-Control baseline **4755.6 FPS** avg (4493.3–4970.8), 0.2105 ms mean frame (0.2012–0.2226), 0.3147 ms p95, 2275.5 FPS 1% low; all modules off **4648.5 FPS** (4236.1–4918.8), 0.2151 ms (0.2033–0.2361), 0.3222 ms p95, 2209.0 FPS 1% low; default idle **4798.8 FPS** (4236.4–5043.3), 0.2085 ms (0.1983–0.2360), 0.3165 ms p95, 2233.1 FPS 1% low; Performance Lab active **4701.8 FPS** (4625.4–5056.8), 0.2127 ms (0.1978–0.2162), 0.3124 ms p95, 2208.7 FPS 1% low.
+- Difference vs no-Control baseline: all-off −2.25% median avg FPS (+0.0046 ms mean), default idle +0.91% (−0.0020 ms), Performance Lab active −1.13% (+0.0023 ms); Performance Lab vs all-off +1.14% (−0.0024 ms). Every difference is inside the run-to-run phase spread (for example all-off FPS range spanned ~15% and mean frame time 0.2033–0.2361 ms). **No measurable Control overhead was detected in this isolated high-FPS scenario.** This does not cover other GPUs/stacks, long gameplay, Control Home open or the owner's personal `1.4.45` install.
+
+### Verified
+
+- `./gradlew build --console=plain`: success; **94 unit tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/test/TEST-*.xml`), adding `TimedSampleWindowTest` (4 tests) and `OptimizationModCatalogTest` (1 test) and updating `SampleAccumulatorTest` wording. Only `build/libs/control-0.3.4-alpha.jar` in `build/libs` (SHA-256 `5c1a7f8954362caa59bce237775b37dfc5fd62ab8f72ee6598cee134d4cfbae2`).
+- Clean Fabric Client GameTest: **409 checks passed**, exit 0, 56 screenshots in local `artifacts/phase4/screenshots/`; compatibility GameTest: **421 checks passed**, exit 0, 58 screenshots in local `artifacts/phase4/compat-screenshots/`. New GameTest checks cover separate average/Minecraft Now cards, millisecond graph labels, wide four-column and narrow stacked comparison layouts, mouse-wheel scrolling and clamping, scrollbar visibility/thumb movement/track bounds, expanded Mod Health findings adding scrollable content and collapsing again.
+- Reviewed screenshots: `11-home-performance.png` (five cards with `Last 10 s average` and Minecraft Now), `11h-home-performance-graph-axis.png` (`33 ms`/`17 ms`/`0 ms` axis), `11f-home-performance-comparison-wide.png` (full four-column table), `11g-home-performance-comparison-narrow.png` (stacked rows at 854×480 scale 2), `12d-home-receipt-health.png`, `12d-home-receipt-health-expanded.png`, `12d-home-receipt-health-expanded-lower.png` (wrapped expanded findings) and `12e-home-receipt-narrow-bottom.png` (narrow receipt scrollbar and scrolled content).
+- Owner manual pass on `0.3.3-alpha` (recorded above) plus isolated A/B/A overhead runs and FPS parity GameTest (clean 30 vs 29.99, uncapped 75 vs 76.02; compat 30 vs 29.98, uncapped 75 vs 75.65) passed.
+
+### Not yet verified
+
+- Owner manual pass with `control-0.3.4-alpha.jar` on the personal OneClient (the owner pass above was for `0.3.3-alpha`).
+- Interactive VulkanMod UI/gameplay rendering; exact FPS parity at 1500 unlimited; overhead in other scenes/GPUs/modpacks or with Control Home open; long-session memory/GC behavior; live Hotwire rebind/voice overlay; manual Input Scope decision. No FPS improvement is claimed.
+
 ## 0.3.3-alpha — Mod Health false-positive fixes, high-FPS graph and UI polish (2026-12-17)
 
 Candidate build for owner testing from `0.3.2-alpha` (commit `805b912`). The verified `0.3.2-alpha` JAR is preserved locally at `artifacts/phase5-0.3.2/control-0.3.2-alpha.jar` (SHA-256 `b913bb1ceb65e120c501ed137089a79271b1b7af14214c20c405fb0263cc8a7f`); `0.3.1-alpha` and `0.3.0-alpha` remain preserved. No public release.
@@ -27,7 +64,7 @@ Candidate build for owner testing from `0.3.2-alpha` (commit `805b912`). The ver
 
 ### Not yet verified
 
-- Owner manual pass with `control-0.3.3-alpha.jar` in personal OneClient `1.4.45`/Vulkan; exact FPS parity at 1500 unlimited (short-window variance measured); interactive VulkanMod UI/gameplay rendering; real gameplay benchmark sessions/noise floor; live Hotwire rebind; external voice overlay; manual Input Scope decision. No FPS improvement is claimed.
+- Owner manual pass with `control-0.3.3-alpha.jar` in personal OneClient `1.4.45`/Vulkan (completed 2026-12-17 — see 0.3.4-alpha above); exact FPS parity at 1500 unlimited (short-window variance measured); interactive VulkanMod UI/gameplay rendering; real gameplay benchmark sessions/noise floor; live Hotwire rebind; external voice overlay; manual Input Scope decision. No FPS improvement is claimed.
 
 ## 0.3.2-alpha — Read-only mod folder health and final audit fixes (2026-12-16)
 

@@ -1,6 +1,7 @@
 package com.gingewe.control.client;
 
 import com.gingewe.control.perf.EnvironmentCompatibility;
+import com.gingewe.control.perf.OptimizationModCatalog;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.loader.api.FabricLoader;
@@ -42,25 +43,6 @@ public final class EnvironmentInfo {
 			{"oneconfig", "OneConfig"},
 			{"polydium", "Polydium"},
 			{"vulkanmod", "VulkanMod"}
-	};
-
-	private static final String[][] OPTIMIZATION_MODS = {
-			{"sodium", "Sodium"},
-			{"sodium-extra", "Sodium Extra"},
-			{"lithium", "Lithium"},
-			{"immediatelyfast", "ImmediatelyFast"},
-			{"ferritecore", "FerriteCore"},
-			{"modernfix", "ModernFix"},
-			{"c2me", "C2ME"},
-			{"entityculling", "EntityCulling"},
-			{"moreculling", "MoreCulling"},
-			{"scalablelux", "ScalableLux"},
-			{"noisium", "Noisium"},
-			{"vmp-fabric", "Very Many Players"},
-			{"krypton", "Krypton"},
-			{"lazydfu", "LazyDFU"},
-			{"memoryleakfix", "MemoryLeakFix"},
-			{"debugify", "Debugify"}
 	};
 
 	private EnvironmentInfo() {
@@ -114,10 +96,10 @@ public final class EnvironmentInfo {
 
 	public static List<String> optimizationMods() {
 		List<String> found = new ArrayList<>();
-		for (String[] entry : OPTIMIZATION_MODS) {
-			String version = versionOf(entry[0]);
+		for (OptimizationModCatalog.Entry entry : OptimizationModCatalog.known()) {
+			String version = versionOf(entry.id());
 			if (version != null) {
-				found.add(entry[1] + " " + version);
+				found.add(entry.name() + " " + version);
 			}
 		}
 		return List.copyOf(found);

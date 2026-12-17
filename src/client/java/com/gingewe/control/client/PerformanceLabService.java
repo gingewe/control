@@ -8,6 +8,7 @@ import com.gingewe.control.perf.SampleAccumulator;
 import com.gingewe.control.perf.SampleBuffer;
 import com.gingewe.control.perf.SessionStore;
 import com.gingewe.control.perf.TickStats;
+import com.gingewe.control.perf.TimedSampleWindow;
 import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,17 +21,18 @@ import java.util.List;
  * Bounded, opt-in client measurement service. Disabled state does one boolean
  * check per hook and stores nothing.
  *
- * The live graph and cards use a bounded ring buffer of recent samples. A
- * manual benchmark session additionally feeds a fixed-size histogram
- * accumulator so the saved session describes the entire recording without
- * growing memory.
+ * The live cards use a bounded time-based sample window; the live graph uses a
+ * bounded 15 s bucket history. A manual benchmark session additionally feeds a
+ * fixed-size histogram accumulator so the saved session describes the entire
+ * recording without growing memory.
  */
 public final class PerformanceLabService {
 	private static final Logger LOGGER = LoggerFactory.getLogger("Control");
-	public static final int FRAME_CAPACITY = 600;
+	public static final int LIVE_MAX_SAMPLES = TimedSampleWindow.MAX_SAMPLES;
+	public static final double LIVE_WINDOW_SECONDS = TimedSampleWindow.WINDOW_SECONDS;
 	public static final int TICK_CAPACITY = 200;
 
-	private final SampleBuffer frameSamples = new SampleBuffer(FRAME_CAPACITY);
+	private final TimedSampleWindow frameWindow = new TimedSampleWindow();
 	private final SampleBuffer tickSamples = new SampleBuffer(TICK_CAPACITY);
 	private final FrameHistory frameHistory = new FrameHistory();
 	private final List<BenchmarkSession> sessions = new ArrayList<>();
@@ -74,7 +76,7 @@ public final class PerformanceLabService {
 	}
 
 	public void resetWindow() {
-		frameSamples.clear();
+		frameWindow.clear();
 		frameHistory.clear();
 		tickSamples.clear();
 		lastFrameNanos = 0L;
@@ -92,7 +94,7 @@ public final class PerformanceLabService {
 		if (lastFrameNanos != 0L) {
 			long delta = nowNanos - lastFrameNanos;
 			if (delta > 0L && delta <= SampleAccumulator.MAX_SAMPLE_NANOS) {
-				frameSamples.add(delta);
+				frameWindow.add(nowNanos, delta);
 				frameHistory.add(nowNanos, delta);
 				if (recordingSession && sessionFrames != null) {
 					sessionFrames.add(delta);
@@ -142,9 +144,9 @@ public final class PerformanceLabService {
 		tickStartNanos = 0L;
 	}
 
-	/** Bounded live window statistics for the graph and summary cards. */
+	/** Bounded time-based live statistics for the summary cards. */
 	public FrameStats frameStats() {
-		return FrameStats.from(frameSamples);
+		return frameWindow.recentCount() == 0 ? FrameStats.empty() : FrameStats.from(frameWindow.toArray());
 	}
 
 	public TickStats tickStats() {
@@ -152,7 +154,7 @@ public final class PerformanceLabService {
 	}
 
 	public int frameSampleCount() {
-		return frameSamples.size();
+		return frameWindow.recentCount();
 	}
 
 	public int ignoredFrameGaps() {

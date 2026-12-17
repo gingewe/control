@@ -15,7 +15,7 @@ class SampleAccumulatorTest {
 	void accumulatorKeepsFullSessionStatisticsBeyondLiveWindow() {
 		SampleAccumulator accumulator = new SampleAccumulator();
 		// 1200 fast frames (10 ms) followed by 1000 slow frames (50 ms).
-		// The live window is capped at 600 samples, so on its own it would see only the slow tail.
+		// The bounded live sample window would not cover the whole 2,200-frame recording.
 		for (int i = 0; i < 1200; i++) {
 			accumulator.add(10_000_000L);
 		}
@@ -25,7 +25,7 @@ class SampleAccumulatorTest {
 		FrameStats stats = accumulator.frameStats();
 		assertEquals(2200, stats.samples());
 		assertEquals(28.18, stats.meanFrameMs(), 0.01, "mean covers both halves of the recording");
-		assertEquals(35.48, stats.avgFps(), 0.1, "average FPS uses all 2200 frames, not the last 600");
+		assertEquals(35.48, stats.avgFps(), 0.1, "average FPS uses all 2200 frames, not just the live window");
 		assertEquals(62.0, stats.windowSeconds(), 0.01, "recorded time is the full 62 s");
 		assertEquals(10.0, stats.medianFrameMs(), 0.01);
 		assertEquals(50.0, stats.p95FrameMs(), 0.01);

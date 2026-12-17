@@ -1,6 +1,6 @@
 # Mod folder health (read-only)
 
-Control `0.3.3-alpha` uses a lightweight, read-only structural scan of the local `mods/` folder inside the existing **Change Receipt** page. It is not a new sidebar page or module and shares Change Receipt's local metadata approach. No mods are loaded, executed, changed, downloaded or deleted.
+Control `0.3.4-alpha` uses a lightweight, read-only structural scan of the local `mods/` folder inside the existing **Change Receipt** page (introduced in 0.3.2, false-positive fixes in 0.3.3, expandable findings in 0.3.4). It is not a new sidebar page or module and shares Change Receipt's local metadata approach. No mods are loaded, executed, changed, downloaded or deleted.
 
 ## What it checks
 
@@ -41,23 +41,24 @@ Installed files (`jarsScanned`) and actively loaded mods (`activeMods`, excludin
 - The report contains only folder-relative JAR names, mod IDs/names/versions, resource paths and structural messages. It never includes absolute filesystem paths, player names, server addresses, world names, chat or tokens.
 - The scan runs only when the user presses **Scan mods folder**. It performs no network access and writes no files. **Copy health report** copies the sanitized plain-text report to the clipboard only when pressed.
 - The scan runs asynchronously on a single daemon worker (`Control-ModHealth`) so the render thread is not blocked. The latest result is kept across page switches and screen reopen until the client stops.
-- The UI shows the summary (wrapping up to two lines when needed) and up to six issue lines; the full report is available through the copy button.
+- The UI shows the summary (wrapping up to two lines when needed) and collapsed findings show up to six issue lines. When there are more than six findings a `Show all N` button expands the full list in place (each finding wraps up to 12 lines; the page scrolls) and becomes `Show less`; expansion resets when a new report arrives. The full sanitized report is always available through the copy button.
 
 ## Implementation
 
 - Pure Java (`src/main/java/com/gingewe/control/health`): `ModHealthIssue`, `ModHealthReport`, `ModHealthScanner`, `ModHealthSnapshot`, `ResolvedMod`, `ResolvedDependency`.
 - Client wrapper (`src/client/java/com/gingewe/control/client/ModHealthService.java`): resolves `<game dir>/mods`, builds the sanitized Loader snapshot and runs the scan asynchronously.
-- UI: `ControlHomeScreen.drawModHealthCard` in `drawReceiptPage`; fields `modHealthReport`, `healthScanButtonX/Y/W/H`, `healthCopyButtonX/Y/W/H`.
-- Tests: `ModHealthScannerTest` (9 tests: clean folder with built-ins/`provides`/present mixin/access widener, duplicate IDs, missing dependency, version-range mismatch, declared breaks/conflicts present/absent, mutual dedup, malformed/unreadable/non-Fabric/oversized JARs, missing mixin/access widener, server-only, resource overlap INFO, installed-not-loaded INFO, missing folder, nested jars, sanitized report) and the Change Receipt GameTest section with synthetic JARs, async completion, separate counts, page preservation, clipboard copy and screenshot `12d-home-receipt-health.png`.
+- UI: `ControlHomeScreen.drawModHealthCard` in `drawReceiptPage`; fields `modHealthReport`, `healthExpandButtonX/Y/W/H`, `healthExpanded` plus `healthScanButtonX/Y/W/H` and `healthCopyButtonX/Y/W/H`. Expanded issue heights use `healthIssueHeight(issue, tw)` and wrapped text up to 12 lines.
+- Tests: `ModHealthScannerTest` (9 tests: clean folder with built-ins/`provides`/present mixin/access widener, duplicate IDs, missing dependency, version-range mismatch, declared breaks/conflicts present/absent, mutual dedup, malformed/unreadable/non-Fabric/oversized JARs, missing mixin/access widener, server-only, resource overlap INFO, installed-not-loaded INFO, missing folder, nested jars, sanitized report) and the Change Receipt GameTest section with synthetic JARs (three JARs / 10 findings), async completion, separate counts, page preservation, clipboard copy, expand/collapse with increased scroll content, and screenshots `12d-home-receipt-health.png`, `12d-home-receipt-health-expanded.png` and `12d-home-receipt-health-expanded-lower.png`.
 
-## Verified (2026-12-17, 0.3.3-alpha)
+## Verified (2026-12-17, 0.3.4-alpha)
 
-- `./gradlew build --console=plain`: 89 unit tests pass, including 9 `ModHealthScannerTest` tests and 3 `FrameHistoryTest` tests.
-- Clean GameTest: 384 checks pass, 0 failures; screenshot `12d-home-receipt-health.png` reviewed (summary wraps cleanly, issue lines visible).
-- Compatibility GameTest: 396 checks pass, 0 failures.
-- Real isolated OneClient health verification with a temporary probe mod (local isolated copy; personal install untouched): **149 JARs installed, 407 mods loaded, 0 errors, 0 warnings**, 2 INFO resource overlaps (`respackopts`/`modmenu`, `shieldstatus`/`shieldfixes`); full OneClient startup `STARTUP_OK`; Vulkan confirmed on NVIDIA GTX 1660 SUPER.
+- `./gradlew build --console=plain`: 94 unit tests pass, including 9 `ModHealthScannerTest` tests, 4 `TimedSampleWindowTest` tests and 1 `OptimizationModCatalogTest` test.
+- Clean GameTest: 409 checks pass, 0 failures (56 screenshots); expanded synthetic findings show 10 findings, `Show all 10` expands, `pageMaxScroll` increases, wrapped lower content is reachable and `Show less` collapses. Reviewed `12d-home-receipt-health.png`, `12d-home-receipt-health-expanded.png` and `12d-home-receipt-health-expanded-lower.png`.
+- Compatibility GameTest: 421 checks pass, 0 failures (58 screenshots).
+- **Owner manual pass on `0.3.3-alpha` (personal OneClient `1.4.45` + Polydium + Vulkan, 2026-12-17)**: Mod Health passed and reported **145 JARs installed, 405 loaded mods, 0 errors, 0 warnings, 3 informational resource overlaps**. Personal install untouched by automated runs.
+- Earlier isolated full OneClient health verification with a temporary probe mod (`0.3.3-alpha`, local isolated copy; personal install untouched): **149 JARs installed, 407 mods loaded, 0 errors, 0 warnings**, 2 INFO resource overlaps (`respackopts`/`modmenu`, `shieldstatus`/`shieldfixes`), `truncated=false`; full OneClient startup `STARTUP_OK`; Vulkan confirmed on NVIDIA GTX 1660 SUPER.
 
 ## Manual follow-up
 
-- Owner visual/interactive pass with `control-0.3.3-alpha.jar` on the real OneClient `1.4.45`/Vulkan install.
+- Owner visual/interactive pass with `control-0.3.4-alpha.jar` on the real OneClient `1.4.45`/Vulkan install, including `Show all N`/`Show less` on real findings.
 - Decide whether nested-jar file-level scanning is worth the added complexity; nested mods are already covered through Loader metadata.
