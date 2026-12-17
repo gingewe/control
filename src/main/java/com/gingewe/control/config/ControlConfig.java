@@ -7,7 +7,7 @@ import com.gingewe.control.theme.AccentPalette;
  * Pure Java so it can be tested without Minecraft.
  */
 public final class ControlConfig {
-	public static final int CURRENT_VERSION = 1;
+	public static final int CURRENT_VERSION = 2;
 	/** F10 is the candidate default; existing configs keep their saved binding. */
 	public static final String DEFAULT_CONTROL_HOTKEY = "key.keyboard.f10";
 	public static final String DEFAULT_INPUT_SCOPE_HOTKEY = "key.keyboard.i";
@@ -23,6 +23,7 @@ public final class ControlConfig {
 	/** Performance Lab is opt-in: sampling stays off until enabled. */
 	public boolean performanceLabEnabled = false;
 	public boolean changeReceiptEnabled = true;
+	public boolean soundInspectorEnabled = true;
 	public String accentColor = AccentPalette.DEFAULT_KEY;
 	public boolean reducedMotion = false;
 
@@ -36,6 +37,10 @@ public final class ControlConfig {
 		if (configVersion <= 0) {
 			configVersion = CURRENT_VERSION;
 			changed = true;
+		} else if (configVersion < 2) {
+			// Version 2 adds Sound Inspector enabled by default for existing configs.
+			soundInspectorEnabled = true;
+			configVersion = CURRENT_VERSION;
 		}
 		String control = KeyNames.sanitize(controlHotkey, DEFAULT_CONTROL_HOTKEY);
 		if (!control.equals(controlHotkey)) {

@@ -1,6 +1,6 @@
 # Pack X-Ray — implementation and limits
 
-Status: implemented and verified in `0.3.3-alpha` (unchanged from 0.3.2; 0.3.0 preview fix and 0.3.1 hardening retained; 0.3.2 caps JSON reads at 1 MB). Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
+Status: implemented and verified in `0.3.3-alpha`, retained unchanged in `0.3.4-alpha` and `0.3.5-alpha` (unchanged from 0.3.2; 0.3.0 preview fix and 0.3.1 hardening retained; 0.3.2 caps JSON reads at 1 MB). Targeted-block resource-pack inspection with model-chain resolution, candidates, cache invalidation, texture previews and a Control Home page. Not an ore or player X-ray: it reads resource-pack files only and never reveals hidden world information.
 
 `0.3.0-alpha` fix: the preview was rendered as a solid color because `GuiGraphics.blit` takes `(u0, u1, v0, v1)` on 1.21.11, and the old call passed `0, 0, 1, 1` (zero-width U range). `UiDraw.preview` now passes `(0.0F, 1.0F, 0.0F, 1.0F)`; the fix is verified by rendered screenshot pixel checks, not only texture registration.
 

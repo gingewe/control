@@ -1,11 +1,12 @@
 # Research overview and recommendations
 
-Date: 2026-12-15 (updated 2026-12-16). This summary covers the research documents in this folder. Facts come from their linked sources; opportunities, architecture choices and milestones are proposals unless marked as already verified in Control `0.3.2-alpha`. Lens and Swift are **separate future projects** and are not implemented in Control.
+Date: 2026-12-15 (updated 2026-12-17). This summary covers the research documents in this folder. Facts come from their linked sources; opportunities, architecture choices and milestones are proposals unless marked as already verified in Control `0.3.5-alpha`. Lens and Swift are **separate future projects** and are not implemented in Control.
 
 - [Competitive landscape and integration research](2026-12-15-competitive-landscape.md)
 - [Lens smart-glasses research](2026-12-15-lens-research.md)
 - [Swift performance optimizer research](2026-12-15-swift-research.md)
 - [Competitive utilities and VulkanMod follow-up (2026-12-16)](2026-12-16-competitive-and-vulkan.md)
+- [Next capabilities research (2026-12-17)](2026-12-17-next-capabilities.md)
 
 ## Bottom line
 
@@ -35,6 +36,7 @@ Date: 2026-12-15 (updated 2026-12-16). This summary covers the research document
 3. **Scoped Change Receipt** — local baseline, exact mod/setting differences and sanitized non-causal support reports.
 4. **Opt-in Performance Lab** — reproducible local observations, duration-aware comparisons, environment caution notes and no automatic graphics changes.
 5. **Safe optional integrations** — Mod Menu config entry and mod-ID detection through public APIs only; never reflect into renderer internals or use Hotwire's API without license review.
+6. **Sound Inspector** — implemented in `0.3.5-alpha` as the strongest next capability after the 2026-12-17 research: read-only `sounds.json` layer/pack explanation, missing-file notes, selected-event preview and a compact mixer for the 11 vanilla channels. Per-sound volume/mute/frequency/presets remain intentionally out of scope because established sound mods already cover them; deeper Inspector, generic resource diagnostics and configuration tooling were deferred as duplicative or higher-risk.
 
 **Compatibility cautions:** Sodium, Iris and VulkanMod have documented conflicts upstream; Iris says Vulkan mods are incompatible. Sodium + Iris versions should be paired. ImmediatelyFast/VulkanMod coexistence is version-dependent. Polydium `1.4.43` declares a conflict with any VulkanMod version, and isolated startup with both failed in VulkanMod device enumeration; treat the pair as unsupported. VulkanMod `0.6.8+1.21.11` isolated startup with Control is verified (startup only; interactive UI unverified). Popular custom clients do not publish authoritative arbitrary-mod compatibility lists, so Control makes no claim. Runtime-verified: Sodium + Iris + ImmediatelyFast + Mod Menu, isolated OneClient startup, and isolated VulkanMod startup.
 
@@ -83,6 +85,6 @@ Date: 2026-12-15 (updated 2026-12-16). This summary covers the research document
 
 ## Shared next steps for Control
 
-- Preserve `0.3.1-alpha` and `0.3.0-alpha` for owner manual testing; `0.3.2-alpha` is the current candidate. Complete the human checklist in [TESTING.md](../TESTING.md).
-- Do not add another major feature to Control from this research. Keep optional integration points documented and implement them only when a separate project exists and a verified API is available. The best non-overlap candidate from the 2026-12-16 follow-up, a local read-only mod-folder health audit, is implemented in 0.3.2 as a bounded card inside Change Receipt; version-range evaluation and nested-jar scanning remain deferred.
-- Revisit these proposals only with new evidence: a real benchmark profile for Swift, explicit license/permission for any NoxPhone+ reuse, or a concrete user need for Pack X-Ray depth.
+- `0.3.5-alpha` is the current candidate for owner testing; complete the human checklist in [TESTING.md](../TESTING.md).
+- Sound Inspector (0.3.5) and the read-only mod-folder health card (0.3.2) were the two non-overlap candidates selected from this research. Deeper Inspector, generic resource diagnostics and configuration tools stay deferred unless new evidence shows a gap not covered by existing mods.
+- Revisit these proposals only with new evidence: a real benchmark profile for Swift, explicit license/permission for any NoxPhone+ reuse, owner feedback on Sound Inspector depth (for example recursive event references or missing-file filters), or a concrete user need for Pack X-Ray variant enumeration.

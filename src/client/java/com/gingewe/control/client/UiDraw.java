@@ -32,7 +32,7 @@ public final class UiDraw {
 	public static final int BUTTON_HOVER = 0xFF2F333A;
 
 	public enum Icon {
-		OVERVIEW, MODULES, INSPECTOR, COMMAND, CUBE, PULSE, RECEIPT, GEAR, INFO, SEARCH, POWER, PLAY, STOP
+		OVERVIEW, MODULES, INSPECTOR, COMMAND, CUBE, PULSE, RECEIPT, GEAR, INFO, SEARCH, POWER, PLAY, STOP, SOUND
 	}
 
 	/**
@@ -357,6 +357,15 @@ public final class UiDraw {
 			}
 			case STOP -> {
 				px(g, x, y, u, 2, 2, 5, 5, color);
+			}
+			case SOUND -> {
+				// Small speaker body and cone with a single sound wave.
+				px(g, x, y, u, 1, 3, 2, 3, color);
+				px(g, x, y, u, 3, 2, 1, 5, color);
+				px(g, x, y, u, 4, 1, 1, 7, color);
+				px(g, x, y, u, 6, 2, 1, 1, color);
+				px(g, x, y, u, 7, 3, 1, 3, color);
+				px(g, x, y, u, 6, 6, 1, 1, color);
 			}
 		}
 	}

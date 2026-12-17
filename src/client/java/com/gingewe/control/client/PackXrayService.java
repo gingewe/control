@@ -194,8 +194,24 @@ public final class PackXrayService {
 		if (stack.isEmpty()) {
 			return List.of();
 		}
-		PackRepository repository = client.getResourcePackRepository();
+		Map<String, String> names = packLabels(client);
+		List<ResourceCandidate> candidates = new ArrayList<>(stack.size());
+		for (int i = 0; i < stack.size(); i++) {
+			String packId = stack.get(i).sourcePackId();
+			String packName = names.getOrDefault(packId, packId);
+			boolean isWinner = packId.equals(winningPackId);
+			candidates.add(new ResourceCandidate(packId, packName, resourceId.toString(), isWinner, i));
+		}
+		return List.copyOf(candidates);
+	}
+
+	/** Selected resource-pack id to readable label map; shared with Sound Inspector. */
+	static Map<String, String> packLabels(Minecraft client) {
 		Map<String, String> names = new LinkedHashMap<>();
+		if (client == null) {
+			return names;
+		}
+		PackRepository repository = client.getResourcePackRepository();
 		if (repository != null) {
 			for (Pack pack : repository.getSelectedPacks()) {
 				String label = pack.getTitle().getString();
@@ -209,14 +225,7 @@ public final class PackXrayService {
 				names.put(pack.getId(), label);
 			}
 		}
-		List<ResourceCandidate> candidates = new ArrayList<>(stack.size());
-		for (int i = 0; i < stack.size(); i++) {
-			String packId = stack.get(i).sourcePackId();
-			String packName = names.getOrDefault(packId, packId);
-			boolean isWinner = packId.equals(winningPackId);
-			candidates.add(new ResourceCandidate(packId, packName, resourceId.toString(), isWinner, i));
-		}
-		return List.copyOf(candidates);
+		return names;
 	}
 
 	private static Identifier resourceId(String qualified, String directoryPrefix) {

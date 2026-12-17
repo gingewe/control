@@ -8,6 +8,7 @@ public enum ControlPage {
 	INSPECTOR("Inspector", "Keybinds, conflicts and routes"),
 	QUICK_ACTIONS("Quick Actions", "Search actions and settings"),
 	PACK_XRAY("Pack X-Ray", "Targeted block resources"),
+	SOUND("Sound", "Events, packs and mixer"),
 	PERFORMANCE("Performance Lab", "Frame, tick and memory stats"),
 	RECEIPT("Change Receipt", "Mods, folder health and baseline"),
 	SETTINGS("Settings", "Hotkeys, accent and config"),
@@ -42,6 +43,9 @@ public enum ControlPage {
 		}
 		if (normalized.equals("perf")) {
 			return PERFORMANCE;
+		}
+		if (normalized.equals("sounds") || normalized.equals("mixer")) {
+			return SOUND;
 		}
 		for (ControlPage page : values()) {
 			if (page.name().toLowerCase(Locale.ROOT).equals(normalized)) {

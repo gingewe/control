@@ -12,6 +12,8 @@ import com.gingewe.control.client.KeybindCollector;
 import com.gingewe.control.client.KeybindOriginResolver;
 import com.gingewe.control.client.ModMenuIntegration;
 import com.gingewe.control.client.ScreenInspector;
+import com.gingewe.control.client.SoundInspectorService;
+import com.gingewe.control.sound.SoundResolver;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -63,6 +65,7 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.PackRepository;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.server.packs.resources.Resource;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
@@ -145,6 +148,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		check("default config: Pack X-Ray enabled", config.packXrayEnabled && control.packXrayModule().isEnabled());
 		check("default config: Performance Lab opt-in disabled", !config.performanceLabEnabled && !control.performanceLabModule().isEnabled() && !control.performanceLab().isActive());
 		check("default config: Change Receipt enabled", config.changeReceiptEnabled && control.changeReceiptModule().isEnabled());
+		check("default config: Sound Inspector enabled", config.soundInspectorEnabled && control.soundInspectorModule().isEnabled());
 		check("default accent and motion settings", "blue".equals(config.accentColor) && !config.reducedMotion);
 		check("Input Scope inactive by default", !scope.isActive() && !scope.isArmed() && !scope.isVisible());
 		List<String> controlMappings = new ArrayList<>();
@@ -167,6 +171,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		try {
 			checkCustomOverrideBackend(context, overridePackId);
 			checkCustomOverrideNonPngRejected(context);
+			checkSoundOverride(context, overridePackId);
 			checkPackXrayUi(context, overridePackId);
 		} finally {
 			disableCustomOverridePack(context, overridePackId);
@@ -184,6 +189,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 
 		checkControlHomeAndNavigation(context, control);
 		checkInspector(context, control);
+		checkSoundInspector(context, control);
 		checkQuickActions(context, control);
 		checkSettingsAndAbout(context, control);
 		checkPerformanceAndReceipt(context, control);
@@ -410,6 +416,17 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 					StandardCharsets.UTF_8);
 			Files.write(packDir.resolve("assets/control_test/textures/block/bad_texture.png"),
 					"this is not a PNG file".getBytes(StandardCharsets.UTF_8));
+			Files.createDirectories(packDir.resolve("assets/control_test/sounds/test"));
+			String customSounds = "{\"test.sound\":{\"subtitle\":\"subtitles.control_test.test_sound\",\"sounds\":["
+					+ "{\"name\":\"control_test:test/sample\",\"volume\":0.5,\"pitch\":1.25,\"weight\":2,\"stream\":true,\"preload\":false,\"attenuation_distance\":8},"
+					+ "\"dig/stone1\","
+					+ "{\"name\":\"minecraft:block.stone.break\",\"type\":\"event\",\"volume\":0.75}]}}";
+			Files.writeString(packDir.resolve("assets/control_test/sounds.json"), customSounds, StandardCharsets.UTF_8);
+			Files.write(packDir.resolve("assets/control_test/sounds/test/sample.ogg"),
+					"declaration fixture, not decodable audio".getBytes(StandardCharsets.UTF_8));
+			String overrideSounds = "{\"block.stone.break\":{\"replace\":true,\"subtitle\":\"subtitles.block.generic.break\","
+					+ "\"sounds\":[{\"name\":\"control_test:test/sample\",\"volume\":0.5,\"pitch\":1.0}]}}";
+			Files.writeString(packDir.resolve("assets/minecraft/sounds.json"), overrideSounds, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			throw new AssertionError("Could not write the isolated test resource pack", e);
 		}
@@ -509,6 +526,14 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				stone.modelCandidates().stream().anyMatch(candidate -> candidate.winning() && "vanilla".equals(candidate.packId()))
 						&& stone.textureCandidates().values().stream().flatMap(List::stream)
 								.noneMatch(candidate -> candidate.winning() && candidate.resourcePath().contains("control_override")));
+		SoundInspectorService.InspectedEvent stoneSound = context.computeOnClient(c ->
+				SoundInspectorService.inspect(c, Identifier.fromNamespaceAndPath("minecraft", "block.stone.break")));
+		check("removing the override pack restores vanilla sound definitions",
+				stoneSound.report().variants().size() == 4
+						&& stoneSound.winningSoundsJsonCandidate() != null
+						&& "vanilla".equals(stoneSound.winningSoundsJsonCandidate().packId()));
+		check("removing the override pack removes its custom sound event",
+				!context.computeOnClient(c -> SoundInspectorService.events(c)).contains("control_test:test.sound"));
 		// Remove the temporary pack files after the reload completed.
 		context.runOnClient(c -> {
 			try {
@@ -570,6 +595,152 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				&& !log.modelCandidates().isEmpty() && !log.textureRoles().isEmpty());
 		check("Pack X-Ray bounds texture roles per block",
 				fence.textureRoles().size() <= 4 && log.textureRoles().size() <= 4);
+	}
+
+	private void checkSoundInspector(ClientGameTestContext context, ControlClient control) {
+		ControlHomeScreen sound = openHome(context, ControlPage.SOUND);
+		List<?> events = listField(sound, "soundEvents");
+		check("Sound Inspector lists loaded sound events", events.size() > 100);
+		check("Sound Inspector lists vanilla block and UI events",
+				events.contains("minecraft:block.stone.break") && events.contains("minecraft:ui.button.click"));
+		check("Sound Inspector selects a default event", "minecraft:ui.button.click".equals(field(sound, "soundSelectedEvent")));
+		List<?> mixerRows = listField(sound, "soundMixerRows");
+		check("Sound Inspector mixer lists every vanilla channel", mixerRows.size() == SoundSource.values().length);
+		if (!mixerRows.isEmpty()) {
+			Object masterRow = mixerRows.get(0);
+			check("Sound Inspector mixer row 0 is Master at 100%",
+					"master".equals(paletteAccessor(masterRow, "sourceId"))
+							&& SoundInspectorService.categoryLabel(SoundSource.MASTER).equals(paletteAccessor(masterRow, "label"))
+							&& "100%".equals(paletteAccessor(masterRow, "valueText"))
+							&& ((Number) paletteAccessor(masterRow, "effectivePercent")).intValue() == 100);
+		}
+		screenshot(context, "17-home-sound");
+
+		context.getInput().typeChars("block.stone.break");
+		context.waitTicks(2);
+		ControlHomeScreen filtered = (ControlHomeScreen) screen(context);
+		checkEquals("Sound Inspector search filters to the stone break event", 1, listField(filtered, "soundEvents").size());
+		checkEquals("Sound Inspector selects the filtered event", "minecraft:block.stone.break", field(filtered, "soundSelectedEvent"));
+		SoundInspectorService.InspectedEvent inspected = (SoundInspectorService.InspectedEvent) field(filtered, "soundReport");
+		check("Sound Inspector resolves the vanilla stone break event",
+				inspected != null && inspected.report().defined() && inspected.report().registered());
+		if (inspected != null) {
+			checkEquals("stone break subtitle key", "subtitles.block.generic.break", inspected.report().subtitleKey());
+			checkEquals("stone break has four vanilla variants", 4, inspected.report().variants().size());
+			check("stone break variants resolve vanilla sound files", inspected.variantResources().stream()
+					.allMatch(entry -> entry.variant().file() && entry.candidates().stream()
+							.anyMatch(candidate -> candidate.winning() && "vanilla".equals(candidate.packId()))));
+			check("stone break sounds.json winner is vanilla", inspected.winningSoundsJsonCandidate() != null
+					&& "vanilla".equals(inspected.winningSoundsJsonCandidate().packId()));
+		}
+
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(1);
+		context.getInput().pressKey(KEY_ENTER);
+		context.waitTicks(2);
+		ControlHomeScreen previewed = (ControlHomeScreen) screen(context);
+		String previewStatus = String.valueOf(field(previewed, "soundPreviewStatus"));
+		check("Sound Inspector preview reports a request for a loaded event", previewStatus.startsWith("Preview requested"));
+
+		double originalMaster = context.computeOnClient(c -> c.options.getSoundSourceVolume(SoundSource.MASTER));
+		int minusX = intField(previewed, "soundMixerRow0MinusX");
+		int minusY = intField(previewed, "soundMixerRow0MinusY");
+		clickAt(context, minusX + 6.5, minusY + 6.5);
+		context.waitTicks(1);
+		double lowered = context.computeOnClient(c -> c.options.getSoundSourceVolume(SoundSource.MASTER));
+		double expectedLowered = Math.max(0.0, Math.round((originalMaster - 0.05) * 100.0) / 100.0);
+		check("Mixer minus lowers Master by 5%", Math.abs(lowered - expectedLowered) < 1e-6);
+		ControlHomeScreen loweredHome = (ControlHomeScreen) screen(context);
+		Object loweredRow = listField(loweredHome, "soundMixerRows").get(0);
+		check("Mixer row shows the lowered percentage",
+				String.valueOf(paletteAccessor(loweredRow, "valueText")).equals(Math.round(lowered * 100.0) + "%"));
+		Path optionsPath = context.computeOnClient(c -> c.gameDirectory.toPath().resolve("options.txt"));
+		String optionsText = readTextFile(optionsPath);
+		double savedMaster = optionsText.lines().filter(line -> line.startsWith("soundCategory_master:"))
+				.map(line -> Double.parseDouble(line.substring("soundCategory_master:".length())))
+				.findFirst().orElse(Double.NaN);
+		check("Mixer change is saved to options.txt", Math.abs(savedMaster - lowered) < 1e-4);
+		int plusX = intField(loweredHome, "soundMixerRow0PlusX");
+		int plusY = intField(loweredHome, "soundMixerRow0PlusY");
+		clickAt(context, plusX + 6.5, plusY + 6.5);
+		context.waitTicks(1);
+		double restored = context.computeOnClient(c -> c.options.getSoundSourceVolume(SoundSource.MASTER));
+		check("Mixer plus restores Master", Math.abs(restored - originalMaster) < 1e-6);
+
+		context.runOnClient(c -> ControlClient.get().clearFeedback());
+		scrollHomeToFieldVisible(context, "soundDetailTop", 120, 120);
+		screenshot(context, "17b-home-sound-detail");
+
+		SoundInspectorService.PreviewResult missing = context.computeOnClient(c ->
+				SoundInspectorService.preview(c, Identifier.fromNamespaceAndPath("control_test", "missing_sound")));
+		check("Sound Inspector preview rejects an unknown event", !missing.started() && missing.message().contains("Preview unavailable"));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
+	}
+
+	private void checkSoundOverride(ClientGameTestContext context, String overridePackId) {
+		List<String> events = context.computeOnClient(SoundInspectorService::events);
+		check("override pack adds its sound event to the event list", events.contains("control_test:test.sound"));
+		check("override pack keeps vanilla sound events in the event list", events.contains("minecraft:block.stone.break"));
+		SoundInspectorService.InspectedEvent custom = context.computeOnClient(c ->
+				SoundInspectorService.inspect(c, Identifier.fromNamespaceAndPath("control_test", "test.sound")));
+		check("override sound event resolves from the custom pack", custom.report().defined() && !custom.report().registered());
+		checkEquals("override sound event subtitle key", "subtitles.control_test.test_sound", custom.report().subtitleKey());
+		checkEquals("override sound event has three variants", 3, custom.report().variants().size());
+		if (custom.report().variants().size() == 3) {
+			SoundResolver.Variant sample = custom.report().variants().get(0);
+			check("override sample variant keeps declared fields", sample.file()
+					&& "control_test:sounds/test/sample.ogg".equals(sample.resourcePath())
+					&& sample.volume() == 0.5F && sample.pitch() == 1.25F && sample.weight() == 2
+					&& sample.stream() && !sample.preload() && sample.attenuationDistance() == 8);
+			check("override sample variant comes from the override pack layer",
+					overridePackId.equals(sample.packId()) && OVERRIDE_PACK_TITLE.equals(sample.packName()));
+			SoundResolver.Variant unqualified = custom.report().variants().get(1);
+			check("unqualified override sound name resolves in the minecraft namespace",
+					"minecraft:sounds/dig/stone1.ogg".equals(unqualified.resourcePath()));
+			SoundResolver.Variant alias = custom.report().variants().get(2);
+			check("override event reference variant is labeled as an event", alias.eventReference()
+					&& "minecraft:block.stone.break".equals(alias.name()) && alias.resourcePath() == null);
+			SoundInspectorService.VariantResources sampleResources = custom.variantResources().get(0);
+			check("override sample file winner is the override pack", sampleResources.candidates().stream()
+					.anyMatch(candidate -> candidate.winning() && overridePackId.equals(candidate.packId())
+							&& OVERRIDE_PACK_TITLE.equals(candidate.packName())));
+			SoundInspectorService.VariantResources vanillaResources = custom.variantResources().get(1);
+			check("vanilla sound file candidate still resolves from vanilla", vanillaResources.candidates().stream()
+					.anyMatch(candidate -> candidate.winning() && "vanilla".equals(candidate.packId())));
+		}
+		check("override sounds.json layer is listed for the custom event", custom.report().layers().stream()
+				.anyMatch(layer -> overridePackId.equals(layer.packId()) && OVERRIDE_PACK_TITLE.equals(layer.packName())));
+		check("override sounds.json winner is the override pack", custom.winningSoundsJsonCandidate() != null
+				&& overridePackId.equals(custom.winningSoundsJsonCandidate().packId()));
+		check("custom event is loaded by the real SoundManager", context.computeOnClient(c ->
+				c.getSoundManager().getSoundEvent(Identifier.fromNamespaceAndPath("control_test", "test.sound")) != null));
+
+		SoundInspectorService.InspectedEvent stone = context.computeOnClient(c ->
+				SoundInspectorService.inspect(c, Identifier.fromNamespaceAndPath("minecraft", "block.stone.break")));
+		check("override pack replaces the vanilla stone break definition", stone.report().defined()
+				&& stone.report().variants().size() == 1
+				&& "control_test:sounds/test/sample.ogg".equals(stone.report().variants().get(0).resourcePath()));
+		check("replace layer is recorded with the override pack", stone.report().layers().stream()
+				.anyMatch(layer -> layer.replace() && layer.replacedEarlier() && overridePackId.equals(layer.packId())));
+		check("replace note is reported", stone.report().notes().stream()
+				.anyMatch(note -> note.contains("replaces earlier definitions")));
+		check("override pack wins the stone break sounds.json stack", stone.soundsJsonCandidates().stream()
+				.anyMatch(candidate -> candidate.winning() && overridePackId.equals(candidate.packId()))
+				&& stone.soundsJsonCandidates().stream().anyMatch(candidate -> !candidate.winning() && "vanilla".equals(candidate.packId())));
+		check("replaced stone break variant winner is the override pack", stone.variantResources().stream()
+				.flatMap(entry -> entry.candidates().stream())
+				.anyMatch(candidate -> candidate.winning() && overridePackId.equals(candidate.packId())));
+
+		ControlHomeScreen home = openHome(context, ControlPage.SOUND);
+		context.getInput().typeChars("control_test:test.sound");
+		context.waitTicks(2);
+		ControlHomeScreen filtered = (ControlHomeScreen) screen(context);
+		checkEquals("Sound Inspector finds the override event through search", "control_test:test.sound", field(filtered, "soundSelectedEvent"));
+		scrollHomeToFieldVisible(context, "soundDetailTop", 120, 120);
+		screenshot(context, "17c-home-sound-override");
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitFor(c -> c.screen == null);
 	}
 
 	private void checkPackXrayUi(ClientGameTestContext context, String overridePackId) {
@@ -670,14 +841,15 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		checkEquals("typed module search text appears in the search box", "insp", searchBoxValue(context));
 		List<?> filtered = listField(screen(context), "visibleModules");
-		check("search filters the module list to Inspector",
-				filtered.size() == 1 && ((ControlModule) filtered.get(0)).id().equals("inspector"));
+		check("search filters the module list to Inspector and Sound Inspector",
+				filtered.size() == 2 && filtered.stream().map(module -> ((ControlModule) module).id())
+						.toList().containsAll(List.of("inspector", "sound_inspector")));
 		for (int i = 0; i < 4; i++) {
 			context.getInput().pressKey(KEY_BACKSPACE);
 		}
 		context.waitTicks(2);
 		checkEquals("backspace clears the search text", "", searchBoxValue(context));
-		check("clearing search restores all six modules", listField(screen(context), "visibleModules").size() == 6);
+		check("clearing search restores all seven modules", listField(screen(context), "visibleModules").size() == 7);
 
 		ControlHomeScreen modulesHome = (ControlHomeScreen) screen(context);
 		clickAt(context, intField(modulesHome, "moduleRow0X") + 24, intField(modulesHome, "moduleRow0Y") + intField(modulesHome, "moduleRow0H") / 2.0);
@@ -1441,9 +1613,10 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		captureScale(context, "layout-854x480-scale2-", 854, 480, 2, ControlPage.MODULES, ControlPage.INSPECTOR);
 		captureScale(context, "layout-1280x720-auto-", 1280, 720, 0,
 				ControlPage.OVERVIEW, ControlPage.MODULES, ControlPage.INSPECTOR, ControlPage.QUICK_ACTIONS,
-				ControlPage.PACK_XRAY, ControlPage.PERFORMANCE, ControlPage.RECEIPT, ControlPage.SETTINGS, ControlPage.ABOUT);
+				ControlPage.PACK_XRAY, ControlPage.SOUND, ControlPage.PERFORMANCE, ControlPage.RECEIPT,
+				ControlPage.SETTINGS, ControlPage.ABOUT);
 		captureScale(context, "layout-1280x720-scale1-", 1280, 720, 1, ControlPage.MODULES);
-		captureScale(context, "layout-640x360-auto-", 640, 360, 0, ControlPage.MODULES, ControlPage.QUICK_ACTIONS);
+		captureScale(context, "layout-640x360-auto-", 640, 360, 0, ControlPage.MODULES, ControlPage.QUICK_ACTIONS, ControlPage.SOUND);
 
 		context.getInput().resizeWindow(defaultWidth, defaultHeight);
 		context.runOnClient(c -> {
@@ -1571,7 +1744,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			boolean scrollDown = top > clipBottom - targetVisible;
 			context.runOnClient(c -> {
 				if (c.screen != null) {
-					c.screen.mouseScrolled(200.0, 120.0, 0.0, scrollDown ? -6.0 : 6.0);
+					c.screen.mouseScrolled(5.0, 120.0, 0.0, scrollDown ? -6.0 : 6.0);
 				}
 			});
 			context.waitTicks(1);
@@ -1868,6 +2041,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 	private void checkResourceReload(ClientGameTestContext context, ControlClient control) {
 		InputScopeService scope = control.inputScope();
 		int xrayGeneration = PackXrayService.cacheGeneration();
+		int soundGeneration = SoundInspectorService.cacheGeneration();
 		openHome(context, ControlPage.MODULES);
 		CompletableFuture<Void> reloadWithHome = context.computeOnClient(Minecraft::reloadResourcePacks);
 		context.waitFor(c -> reloadWithHome.isDone(), 400);
@@ -1892,6 +2066,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.waitFor(c -> c.getOverlay() == null, 400);
 		context.waitTicks(3);
 		check("resource reload invalidates the Pack X-Ray cache", PackXrayService.cacheGeneration() > xrayGeneration);
+		check("resource reload invalidates the Sound Inspector cache", SoundInspectorService.cacheGeneration() > soundGeneration);
 		check("Input Scope stays enabled after resource reload", scope.isActive() && control.inputScopeModule().isEnabled());
 		context.getInput().pressKey(KEY_F10);
 		context.waitForScreen(ControlHomeScreen.class);
@@ -1955,6 +2130,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 						&& disk.inspectorEnabled == live.inspectorEnabled
 						&& disk.quickActionsEnabled == live.quickActionsEnabled
 						&& disk.packXrayEnabled == live.packXrayEnabled
+						&& disk.soundInspectorEnabled == live.soundInspectorEnabled
 						&& disk.performanceLabEnabled == live.performanceLabEnabled
 						&& disk.changeReceiptEnabled == live.changeReceiptEnabled);
 		check("on-disk appearance settings match live config",
@@ -2340,7 +2516,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		context.runOnClient(c -> {
 			if (c.screen != null) {
 				for (int i = 0; i < steps; i++) {
-					c.screen.mouseScrolled(200.0, 120.0, 0.0, -6.0);
+					c.screen.mouseScrolled(5.0, 120.0, 0.0, -6.0);
 				}
 			}
 		});

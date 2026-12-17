@@ -6,17 +6,18 @@ Control is an independent, client-side utility suite for **Minecraft Java Editio
 
 Control is inspired by Microsoft PowerToys, OneConfig, OneClient and Hotwire. Those projects are **inspiration and compatibility targets only**. Control is original code, has no mandatory dependency on them and does not bundle or copy their code or assets.
 
-> **Status:** `0.3.4-alpha` is a local candidate for owner testing. No public binary release is published. Build the mod from source with the instructions below.
+> **Status:** `0.3.5-alpha` is a local candidate for owner testing. No public binary release is published. Build the mod from source with the instructions below.
 
 ## Highlights
 
 | Feature | What it does |
 | --- | --- |
-| **Control Home** | Nine-page graphite/charcoal dashboard: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Performance Lab, Change Receipt, Settings and About. Original **Core Cube** brand mark and mod icon, global search without automatic focus stealing, original icons, customizable accents, reduced motion and direct enable controls on disabled pages. |
+| **Control Home** | Ten-page graphite/charcoal dashboard: Overview, Modules, Inspector, Quick Actions, Pack X-Ray, Sound, Performance Lab, Change Receipt, Settings and About. Original **Core Cube** brand mark and mod icon, global search without automatic focus stealing, original icons, customizable accents, reduced motion and direct enable controls on disabled pages. |
 | **Input Scope** *(experimental, off by default)* | Shows where an armed `Space` or `E` press is observed to travel in Minecraft. Bounded trace, text-entry guard, never records characters or cancels input. |
 | **Inspector** | Shows the previous screen and its widgets, resolves keybind origins, separates confirmed, potential and context-separated conflicts, and rebinds one selected key or mouse button. Includes free-key suggestions. |
 | **Quick Actions** | Searchable palette for Control pages, local copy actions, vanilla settings screens, keybinds and mod config screens through Mod Menu when installed. |
 | **Pack X-Ray** | Inspects the block under the crosshair through blockstate, model and texture resource stacks. Shows the winning pack and shadowed candidates, with bounded multi-color texture previews (fixed 1.21.11 `blit` UV range in 0.3.0; PNG-only precheck and no error-preview caching in 0.3.1) and honest notes. Resource-pack inspection only, not hidden world data. |
+| **Sound Inspector** | Read-only sound-event resolver over active `sounds.json` pack layers: shows append/replace merges, winning and shadowed packs, missing `.ogg` warnings, event references, translated subtitles and up to 8 variants. Searchable event list, selected-event preview through the UI channel, and a compact mixer for the 11 vanilla sound channels in 5% steps (saved to `options.txt`, same as vanilla Sound settings). No per-sound volume overrides, mute lists or presets. |
 | **Performance Lab** *(opt-in, off by default)* | Per-frame `GameRenderer` hook sampling, time-based live FPS statistics (10 s window, bounded at 8192 samples; 200-tick ring), separate average FPS and `MINECRAFT NOW` cards, millisecond frame-time graph axis with a time-based 15 s graph (`FrameHistory`, worst frame per 250 ms bucket), whole-recording benchmark statistics with active/elapsed time and frame count, paused-state reporting, responsive A/B comparison, Polydium-aware environment notes and sanitized local diagnostics. |
 | **Change Receipt** | Saves a local baseline of installed mods and supported Minecraft settings, shows exact differences, copies a sanitized non-causal support report, and scans local `mods/` metadata read-only using Fabric Loader's resolved mod list (nested mods, `provides` aliases, built-ins, version predicates; installed vs active counts; hard breaks vs soft conflicts; missing mixin/access-widener files; server-only mods; informational resource overlaps). Findings can be expanded (`Show all N` / `Show less`) with wrapped lines and scrolling. Never loads, changes or downloads mods. |
 
@@ -42,7 +43,7 @@ No public JAR is released yet. Build it locally:
 gradlew.bat build
 ```
 
-Install **only** `build/libs/control-0.3.4-alpha.jar` in your Minecraft `mods` folder. The build intentionally does not create a sources JAR: a JAR with a mod metadata file and mixin configs but no compiled classes is treated as a broken mod by Fabric Loader. `build/libs` must contain only the production JAR.
+Install **only** `build/libs/control-0.3.5-alpha.jar` in your Minecraft `mods` folder. The build intentionally does not create a sources JAR: a JAR with a mod metadata file and mixin configs but no compiled classes is treated as a broken mod by Fabric Loader. `build/libs` must contain only the production JAR.
 
 ## Usage
 
@@ -58,8 +59,8 @@ Verified in isolated Minecraft instances on 2026-12-17. See [docs/COMPATIBILITY.
 
 | Environment | Status |
 | --- | --- |
-| Clean Fabric 1.21.11 | Verified: 429 automated client checks (56 screenshots) and 104 unit tests pass. |
-| Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 441 automated client checks (58 screenshots) pass, including real Mod Menu and Iris config-screen navigation, responsive comparison/scrollbar checks and four-color Pack X-Ray preview pixel checks. |
+| Clean Fabric 1.21.11 | Verified: 479 automated client checks (61 screenshots) and 120 unit tests pass. |
+| Sodium 0.8.15 + Iris 1.10.8 + ImmediatelyFast 1.14.4 + Mod Menu 17.0.1 | Verified together: 491 automated client checks (63 screenshots) pass, including real Mod Menu and Iris config-screen navigation, responsive comparison/scrollbar checks, four-color Pack X-Ray preview pixel checks and Sound Inspector override-pack checks. |
 | Owner OneClient `1.4.45` + Polydium + Vulkan (manual, `0.3.3-alpha`) | Owner manual pass: Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison and diagnostic export passed. Mod Health reported **145 JARs, 405 loaded mods, 0 errors, 0 warnings, 3 informational resource overlaps**. |
 | Isolated OneClient `v2.0.682` 1.21.11 mod set (408 loaded mods; 0.3.3 health probe 149 JARs / 407 mods) | Production JAR (`control-0.3.3-alpha.jar`) startup verified with Hotwire, OneConfig, Polydium, Sodium and Iris loaded; no Control mixin errors. Mod Health reported 0 errors / 0 warnings on the isolated full set. Isolated `0.3.4` Polydium `1.4.43` lite Vulkan target reached world/sampling with no Control mixin errors. The owner's personal installation was not touched by automated runs. |
 | VulkanMod `0.6.8+1.21.11` | Isolated production startup verified with Fabric API + Control (63 loaded mods, reached `Sound engine started`, no Control mixin errors). Interactive VulkanMod UI/gameplay rendering is not verified. |
@@ -84,9 +85,9 @@ Start with the [documentation index](docs/README.md):
 - [Tooling and capabilities](docs/TOOLING.md) — local skills, RTK, Serena/MCP and Freebuff workflow notes
 - [Testing](docs/TESTING.md) — automated results and checks awaiting a human tester
 - [Compatibility](docs/COMPATIBILITY.md) — verified versions and limits
-- [Pack X-Ray](docs/PACK_XRAY.md), [Performance Lab](docs/PERFORMANCE_LAB.md) and [Mod folder health](docs/MOD_HEALTH.md) — implementation details and limits
+- [Pack X-Ray](docs/PACK_XRAY.md), [Sound Inspector](docs/SOUND_INSPECTOR.md), [Performance Lab](docs/PERFORMANCE_LAB.md) and [Mod folder health](docs/MOD_HEALTH.md) — implementation details and limits
 - [Roadmap](docs/ROADMAP.md) and [Backlog](docs/BACKLOG.md) — future work and known gaps
-- [Research overview](docs/research/README.md) — competitor findings, Lens and Swift summaries, opportunities, architecture and milestones
+- [Research overview](docs/research/README.md) — competitor findings, Lens and Swift summaries, opportunities, architecture and milestones; [next-capability research (2026-12-17)](docs/research/2026-12-17-next-capabilities.md)
 - [Changelog](CHANGELOG.md), [security](SECURITY.md), [third-party notices](THIRD_PARTY_NOTICES.md)
 
 ### Build and checks
@@ -94,15 +95,16 @@ Start with the [documentation index](docs/README.md):
 ```bash
 ./gradlew build                  # compile, unit tests and remapped production JAR
 ./gradlew runClient              # local development client
-./gradlew runClientGameTest      # isolated 429-check client suite in a flat test world
-./gradlew runClientGameTest -PcontrolCompatMods   # optional 441-check compatibility suite
+./gradlew runClientGameTest      # isolated 479-check client suite in a flat test world
+./gradlew runClientGameTest -PcontrolCompatMods   # optional 491-check compatibility suite
 ```
 
 GitHub Actions runs `./gradlew build --console=plain` on Java 21, validates the Gradle wrapper, verifies that the single artifact is a production JAR containing the mod metadata, mixin config, license, icon and entry point, with no source files, and scans tracked files for local user paths and credential patterns. Actions are pinned to full commit SHAs and Dependabot is configured for Actions and Gradle. CI does not upload a release or publish to Modrinth. Client game tests require a display/GPU and are run locally.
 
 ## Known limitations
 
-- `0.3.4-alpha` is a candidate for owner testing. The owner manual pass covered `0.3.3-alpha` (Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison, diagnostic export); human visual/interactive checks for `0.3.4-alpha` in OneClient `1.4.45`/Vulkan remain open; see [docs/TESTING.md](docs/TESTING.md).
+- `0.3.5-alpha` is a candidate for owner testing. The owner manual pass covered `0.3.3-alpha` (Mod Health, Pack X-Ray, Change Receipt, benchmark recording, A/B comparison, diagnostic export); human visual/interactive and listening checks for `0.3.5-alpha` in OneClient `1.4.45`/Vulkan remain open; see [docs/TESTING.md](docs/TESTING.md).
+- Sound Inspector is diagnostic plus vanilla channel mixing only: it does not add per-sound volume/mute/frequency, presets, zones or profiles. Preview always uses the UI and Master channels; playback category is chosen by game code or `/playsound`, not `sounds.json`. Missing `.ogg` files are listed with a warning, and event references are shown without recursive expansion. Bounds are 16 layers, 24 variants, 32 notes, 1 MB per JSON layer and 8 displayed variants.
 - Control's overhead was measured only in an isolated Polydium `1.4.43` lite Vulkan high-FPS scenario (no measurable difference beyond noise); other scenes, GPUs and the owner's personal install are not covered.
 - The 10 s live FPS window is bounded at 8192 samples, so at very high FPS it covers less than 10 s (~1.6 s at ~5000 FPS); `MINECRAFT NOW` is Minecraft's live 1-second FPS counter, not a per-frame instantaneous reading.
 - Mod folder health uses Fabric Loader's resolved metadata for active mods and version predicates; installed JARs that are not loaded are not dependency-verified, and findings do not prove a crash cause.

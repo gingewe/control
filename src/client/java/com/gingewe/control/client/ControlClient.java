@@ -75,6 +75,7 @@ public final class ControlClient implements ClientModInitializer {
 	private ToggleableModule inspectorModule;
 	private ToggleableModule quickActionsModule;
 	private ToggleableModule packXrayModule;
+	private ToggleableModule soundInspectorModule;
 	private ToggleableModule performanceLabModule;
 	private ToggleableModule changeReceiptModule;
 	private final Set<Screen> observedScreens = Collections.newSetFromMap(new WeakHashMap<>());
@@ -124,6 +125,9 @@ public final class ControlClient implements ClientModInitializer {
 		performanceLabModule = new ToggleableModule("performance_lab", "Performance Lab",
 				"Opt-in local FPS, frame-time, tick and memory measurements with manual benchmark sessions and before/after comparison.",
 				false, config.performanceLabEnabled, null);
+		soundInspectorModule = new ToggleableModule("sound_inspector", "Sound Inspector",
+				"Inspects sound event definitions, sound files and pack layers, previews events, and adjusts vanilla channel volumes.",
+				false, config.soundInspectorEnabled, null);
 		changeReceiptModule = new ToggleableModule("change_receipt", "Change Receipt",
 				"Saves a local baseline of installed mod versions and supported Minecraft settings, explains what differs later, and scans local mod folder metadata read-only.",
 				false, config.changeReceiptEnabled, null);
@@ -133,6 +137,7 @@ public final class ControlClient implements ClientModInitializer {
 		modules.register(inspectorModule);
 		modules.register(quickActionsModule);
 		modules.register(packXrayModule);
+		modules.register(soundInspectorModule);
 		modules.register(performanceLabModule);
 		modules.register(changeReceiptModule);
 		inputScope.setActive(config.inputScopeEnabled);
@@ -189,6 +194,7 @@ public final class ControlClient implements ClientModInitializer {
 					public void onResourceManagerReload(ResourceManager manager) {
 						PackXrayService.clearCache();
 						PackXrayTextureCache.clear(Minecraft.getInstance());
+						SoundInspectorService.clearCache();
 						KeybindOriginResolver.clearCache();
 					}
 				});
@@ -525,6 +531,8 @@ public final class ControlClient implements ClientModInitializer {
 			config.quickActionsEnabled = enabled;
 		} else if (module == packXrayModule) {
 			config.packXrayEnabled = enabled;
+		} else if (module == soundInspectorModule) {
+			config.soundInspectorEnabled = enabled;
 		} else if (module == performanceLabModule) {
 			config.performanceLabEnabled = enabled;
 			performanceLab.setActive(enabled);
@@ -589,6 +597,10 @@ public final class ControlClient implements ClientModInitializer {
 
 	public ToggleableModule packXrayModule() {
 		return packXrayModule;
+	}
+
+	public ToggleableModule soundInspectorModule() {
+		return soundInspectorModule;
 	}
 
 	public ToggleableModule performanceLabModule() {
@@ -658,6 +670,8 @@ public final class ControlClient implements ClientModInitializer {
 				"Open the searchable action palette."), () -> openHomeForAction(ControlPage.QUICK_ACTIONS));
 		actions.register(new ActionSpec("control.open_pack_xray", "Open Pack X-Ray", "Control",
 				"Inspect resource-pack models and textures for the targeted block."), () -> openHomeForAction(ControlPage.PACK_XRAY));
+		actions.register(new ActionSpec("control.open_sound", "Open Sound Inspector", "Control",
+				"Inspect sound events, sound files and pack layers, preview sounds and mix vanilla channels."), () -> openHomeForAction(ControlPage.SOUND));
 		actions.register(new ActionSpec("control.open_performance", "Open Performance Lab", "Control",
 				"View local frame, tick and memory measurements and benchmark sessions."), () -> openHomeForAction(ControlPage.PERFORMANCE));
 		actions.register(new ActionSpec("control.open_receipt", "Open Change Receipt", "Control",

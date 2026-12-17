@@ -18,6 +18,8 @@ import com.gingewe.control.perf.FrameStats;
 import com.gingewe.control.perf.TickStats;
 import com.gingewe.control.receipt.ClientBaseline;
 import com.gingewe.control.receipt.ReceiptDiff;
+import com.gingewe.control.sound.SoundMixer;
+import com.gingewe.control.sound.SoundResolver;
 import com.gingewe.control.theme.AccentPalette;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.loader.api.FabricLoader;
@@ -28,11 +30,13 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.options.SoundOptionsScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 
@@ -75,6 +79,9 @@ public final class ControlHomeScreen extends Screen {
 	private static final String PERF_GRAPH_RANGE = "Last " + (int) FrameHistory.WINDOW_SECONDS + " s";
 	private static final String PERF_GRAPH_NOTE = "Frame time in ms; lower is better. Amber marks spikes. Worst frame per "
 			+ (FrameHistory.BUCKET_NANOS / 1_000_000L) + " ms bucket, last " + (int) FrameHistory.WINDOW_SECONDS + " s.";
+	private static final String SOUND_MIXER_NOTE = "Percent is the channel setting. Effective volume is channel x Master; bars show effective level. Controls match vanilla Sound settings.";
+	private static final int SOUND_LIST_ROWS = 6;
+	private static final int SOUND_DETAIL_VARIANT_LIMIT = 8;
 
 	private record Hit(int x, int y, int w, int h, int clipTop, int clipBottom, Runnable action) {
 	}
@@ -83,6 +90,17 @@ public final class ControlHomeScreen extends Screen {
 	}
 
 	private record SessionRow(BenchmarkSession session, String label, String metrics, String time, boolean before, boolean after) {
+	}
+
+	private record SoundMixerRow(String sourceId, String label, String shortLabel, int percent, int effectivePercent,
+			String valueText) {
+	}
+
+	private enum SoundDetailStyle {
+		TEXT, MUTED, ACCENT, SUCCESS, WARN
+	}
+
+	private record SoundDetailLine(String text, SoundDetailStyle style) {
 	}
 
 	private enum InspectorFilter {
@@ -226,6 +244,31 @@ public final class ControlHomeScreen extends Screen {
 	private int xrayLinesWidth = -1;
 	private PackXrayService.BlockReport xrayLinesReport;
 
+	private List<String> soundEvents = List.of();
+	private String soundSelectedEvent;
+	private SoundInspectorService.InspectedEvent soundReport;
+	private int soundGeneration = -1;
+	private int soundListX;
+	private int soundListY;
+	private int soundListW;
+	private int soundListH;
+	private int soundMixerTop = -1;
+	private int soundDetailTop = -1;
+	private int soundMixerRow0MinusX;
+	private int soundMixerRow0MinusY;
+	private int soundMixerRow0PlusX;
+	private int soundMixerRow0PlusY;
+	private int soundPreviewButtonX;
+	private int soundPreviewButtonY;
+	private int soundPreviewButtonW;
+	private int soundPreviewButtonH;
+	private List<SoundMixerRow> soundMixerRows = List.of();
+	private String soundPreviewStatus = "";
+	private List<SoundDetailLine> soundDetailLines = List.of();
+	private SoundInspectorService.InspectedEvent soundDetailLinesReport;
+	private int soundDetailLinesWidth = -1;
+	private String soundDetailLinesStatus = "";
+
 	private ClientBaseline receiptBaseline;
 	private ClientBaseline receiptCurrent;
 	private ReceiptDiff.Diff receiptDiff;
@@ -313,6 +356,14 @@ public final class ControlHomeScreen extends Screen {
 		refreshSelectedKeybindDetail();
 		if (this.page == ControlPage.PACK_XRAY) {
 			ensureXrayReport();
+		} else if (this.page == ControlPage.SOUND) {
+			soundSelectedEvent = null;
+			soundReport = null;
+			soundDetailLinesReport = null;
+			soundPreviewStatus = "";
+			soundGeneration = SoundInspectorService.cacheGeneration();
+			refreshSoundData();
+			refreshMixerRows();
 		} else if (this.page == ControlPage.PERFORMANCE) {
 			updatePerfSnapshot(true);
 			refreshPerfSessions();
@@ -391,6 +442,9 @@ public final class ControlHomeScreen extends Screen {
 			rebuildOverviewResults();
 		} else if (!overviewResults.isEmpty()) {
 			overviewResults = List.of();
+		}
+		if (this.page == ControlPage.SOUND) {
+			refreshSoundData();
 		}
 		int max = currentListSize() - 1;
 		if (selectedIndex < 0) {
@@ -571,7 +625,8 @@ public final class ControlHomeScreen extends Screen {
 
 	private static boolean pageHasSearch(ControlPage target) {
 		return target == ControlPage.OVERVIEW || target == ControlPage.MODULES
-				|| target == ControlPage.INSPECTOR || target == ControlPage.QUICK_ACTIONS;
+				|| target == ControlPage.INSPECTOR || target == ControlPage.QUICK_ACTIONS
+				|| target == ControlPage.SOUND;
 	}
 
 	private static String searchHint(ControlPage target) {
@@ -580,6 +635,7 @@ public final class ControlHomeScreen extends Screen {
 			case MODULES -> "Search modules";
 			case INSPECTOR -> "Filter keybinds";
 			case QUICK_ACTIONS -> "Search actions";
+			case SOUND -> "Search sound events";
 			default -> "Search";
 		};
 	}
@@ -590,6 +646,7 @@ public final class ControlHomeScreen extends Screen {
 			case MODULES -> visibleModules.size();
 			case INSPECTOR -> visibleKeybinds.size();
 			case QUICK_ACTIONS -> paletteResults.size();
+			case SOUND -> soundEvents.size();
 			default -> 0;
 		};
 	}
@@ -711,6 +768,7 @@ public final class ControlHomeScreen extends Screen {
 			case INSPECTOR -> drawInspectorPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
 			case QUICK_ACTIONS -> drawQuickActionsPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
 			case PACK_XRAY -> drawPackXrayPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
+			case SOUND -> drawSoundPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
 			case PERFORMANCE -> drawPerformancePage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
 			case RECEIPT -> drawReceiptPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
 			case SETTINGS -> drawSettingsPage(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
@@ -781,6 +839,7 @@ public final class ControlHomeScreen extends Screen {
 			case "inspector" -> "Screens, keys";
 			case "quick_actions" -> "Action palette";
 			case "pack_xray" -> "Pack files";
+			case "sound_inspector" -> "Events and mixer";
 			case "performance_lab" -> "FPS and ticks";
 			case "change_receipt" -> "Diff and health";
 			default -> module.description();
@@ -792,6 +851,7 @@ public final class ControlHomeScreen extends Screen {
 			case "performance_lab" -> "Performance";
 			case "quick_actions" -> "Actions";
 			case "change_receipt" -> "Receipt";
+			case "sound_inspector" -> "Sound";
 			default -> module.name();
 		};
 	}
@@ -807,6 +867,7 @@ public final class ControlHomeScreen extends Screen {
 			case "inspector" -> UiDraw.Icon.SEARCH;
 			case "quick_actions" -> UiDraw.Icon.COMMAND;
 			case "pack_xray" -> UiDraw.Icon.CUBE;
+			case "sound_inspector" -> UiDraw.Icon.SOUND;
 			case "performance_lab" -> UiDraw.Icon.PULSE;
 			case "change_receipt" -> UiDraw.Icon.RECEIPT;
 			default -> UiDraw.Icon.MODULES;
@@ -820,6 +881,7 @@ public final class ControlHomeScreen extends Screen {
 			case INSPECTOR -> UiDraw.Icon.INSPECTOR;
 			case QUICK_ACTIONS -> UiDraw.Icon.COMMAND;
 			case PACK_XRAY -> UiDraw.Icon.CUBE;
+			case SOUND -> UiDraw.Icon.SOUND;
 			case PERFORMANCE -> UiDraw.Icon.PULSE;
 			case RECEIPT -> UiDraw.Icon.RECEIPT;
 			case SETTINGS -> UiDraw.Icon.GEAR;
@@ -1066,6 +1128,13 @@ public final class ControlHomeScreen extends Screen {
 			xrayRequested = false;
 			xrayReport = null;
 			ensureXrayReport();
+		} else if (module == control.soundInspectorModule()) {
+			soundGeneration = -1;
+			soundSelectedEvent = null;
+			soundReport = null;
+			soundDetailLinesReport = null;
+			refreshSoundData();
+			refreshMixerRows();
 		}
 		control.setFeedback(module.name() + " enabled.");
 	}
@@ -2338,6 +2407,440 @@ public final class ControlHomeScreen extends Screen {
 		return slash >= 0 ? path.substring(slash + 1) : path;
 	}
 
+	// PAGE_SOUND
+	private void drawSoundPage(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
+		ControlClient control = ControlClient.get();
+		int y0 = beginScroll(g, x, y, w, h);
+		int cy = y0;
+		if (!control.soundInspectorModule().isEnabled()) {
+			int disabledBottom = drawDisabledPage(g, x, cy, w, h, control.soundInspectorModule(),
+					"Inspect sound event definitions, sound files and pack layers, preview events and adjust vanilla channel volumes. Reads local resource-pack files only.",
+					UiDraw.Icon.SOUND, mouseX, mouseY);
+			endScroll(g, x, y, w, h, disabledBottom - y0);
+			return;
+		}
+		int generation = SoundInspectorService.cacheGeneration();
+		if (soundGeneration != generation) {
+			soundGeneration = generation;
+			soundSelectedEvent = null;
+			soundReport = null;
+			soundDetailLinesReport = null;
+			soundPreviewStatus = "";
+			soundEvents = List.of();
+			selectedIndex = 0;
+			scrollOffset = 0;
+			refreshSoundData();
+			refreshMixerRows();
+		}
+		if (soundMixerRows.isEmpty()) {
+			refreshMixerRows();
+		}
+		int tx = x + 12;
+		int tw = w - 24;
+
+		// Mixer card: vanilla channel volumes with effective-level bars.
+		soundMixerTop = cy;
+		boolean twoCols = tw >= 250;
+		int colCount = twoCols ? 2 : 1;
+		int rowCount = (soundMixerRows.size() + colCount - 1) / colCount;
+		int rowH = 19;
+		int noteLines = Math.max(1, cachedWrap(SOUND_MIXER_NOTE, tw).size());
+		int mixerH = 27 + rowCount * rowH + noteLines * 10 + 5;
+		UiDraw.card(g, x, cy, w, mixerH, theme.panel, theme.border);
+		UiDraw.cardTitle(g, this.font, "Mixer", tx, cy + 9, theme.accent);
+		String settingsLabel = "Sound settings";
+		int settingsW = Math.min(Math.max(64, this.font.width(settingsLabel) + 14), Math.max(50, tw / 2));
+		int settingsX = x + w - 12 - settingsW;
+		int settingsY = cy + 5;
+		drawButton(g, settingsLabel, settingsX, settingsY, settingsW, 16, mouseX, mouseY, false);
+		hit(settingsX, settingsY, settingsW, 16, () -> {
+			if (this.minecraft != null) {
+				this.minecraft.setScreen(new SoundOptionsScreen(this, this.minecraft.options));
+			}
+		});
+		int gridTop = cy + 26;
+		int gap = 8;
+		int cellW = Math.max(60, (tw - (colCount - 1) * gap) / colCount);
+		for (int i = 0; i < soundMixerRows.size(); i++) {
+			SoundMixerRow row = soundMixerRows.get(i);
+			int col = i / Math.max(1, rowCount);
+			int r = i % Math.max(1, rowCount);
+			int cx = tx + col * (cellW + gap);
+			int ry = gridTop + r * rowH;
+			int minusX = cx + cellW - 70;
+			int plusX = cx + cellW - 17;
+			int valueX = minusX + 21;
+			int labelW = Math.max(10, minusX - cx - 4);
+			String shownLabel = this.font.width(row.label()) <= labelW ? row.label() : row.shortLabel();
+			g.drawString(this.font, UiDraw.ellipsize(this.font, shownLabel, labelW), cx, ry + 4, theme.text, false);
+			drawButton(g, "-", minusX, ry + 1, 17, 13, mouseX, mouseY, false);
+			g.drawString(this.font, row.valueText(), valueX, ry + 4, theme.accentText, false);
+			drawButton(g, "+", plusX, ry + 1, 17, 13, mouseX, mouseY, false);
+			UiDraw.bar(g, cx, ry + 15, cellW, 2, row.effectivePercent() / 100.0, theme.panelAlt, theme.accent);
+			if (i == 0) {
+				soundMixerRow0MinusX = minusX;
+				soundMixerRow0MinusY = ry + 1;
+				soundMixerRow0PlusX = plusX;
+				soundMixerRow0PlusY = ry + 1;
+			}
+			SoundSource source = SoundSource.values()[i];
+			hit(minusX, ry + 1, 17, 13, () -> changeMixerVolume(source, -1));
+			hit(plusX, ry + 1, 17, 13, () -> changeMixerVolume(source, 1));
+		}
+		int noteY = gridTop + rowCount * rowH + 2;
+		drawWrapped(g, SOUND_MIXER_NOTE, tx, noteY, tw, theme.muted, cy + mixerH - 4, noteLines);
+		cy += mixerH + 8;
+
+		// Searchable sound event list.
+		int visibleRows = SOUND_LIST_ROWS;
+		visibleListRows = visibleRows;
+		int listH = 24 + visibleRows * 14 + 6;
+		soundListX = x;
+		soundListY = cy;
+		soundListW = w;
+		soundListH = listH;
+		UiDraw.card(g, x, cy, w, listH, theme.panel, theme.border);
+		UiDraw.cardTitle(g, this.font, "Sound events", tx, cy + 9, theme.accent);
+		String countText = soundEvents.size() + (soundEvents.size() == 1 ? " event" : " events");
+		String shownCount = UiDraw.ellipsize(this.font, countText, Math.max(20, tw - 90));
+		g.drawString(this.font, shownCount, x + w - 12 - this.font.width(shownCount), cy + 9, theme.faint, false);
+		int listTop = cy + 23;
+		int maxListScroll = Math.max(0, soundEvents.size() - visibleRows);
+		if (scrollOffset > maxListScroll) {
+			scrollOffset = maxListScroll;
+		}
+		if (scrollOffset < 0) {
+			scrollOffset = 0;
+		}
+		if (soundEvents.isEmpty()) {
+			g.drawString(this.font, UiDraw.ellipsize(this.font, "No sound events match this search.", tw), tx, listTop + 4, theme.muted, false);
+		} else {
+			int end = Math.min(soundEvents.size(), scrollOffset + visibleRows);
+			for (int i = scrollOffset; i < end; i++) {
+				int rowY = listTop + (i - scrollOffset) * 14;
+				boolean selected = i == selectedIndex;
+				boolean hover = inside(mouseX, mouseY, tx - 4, rowY, tw + 8, 13);
+				if (selected) {
+					UiDraw.rounded(g, tx - 4, rowY, tw + 8, 13, theme.accentDim);
+					g.fill(tx - 4, rowY + 3, tx - 2, rowY + 10, theme.accent);
+				} else if (hover) {
+					UiDraw.rounded(g, tx - 4, rowY, tw + 8, 13, theme.panelAlt);
+				}
+				String id = soundEvents.get(i);
+				g.drawString(this.font, UiDraw.ellipsize(this.font, id, tw - 8), tx + 2, rowY + 3,
+						selected ? theme.text : theme.muted, false);
+				final int index = i;
+				hit(tx - 4, rowY, tw + 8, 13, () -> {
+					selectedIndex = index;
+					ensureSelectedVisible(visibleRows);
+					refreshSoundSelection();
+				});
+			}
+			drawListScrollbar(g, x + w - 5, listTop, visibleRows * 14, scrollOffset, visibleRows, soundEvents.size());
+		}
+		cy += listH + 8;
+
+		// Selected event detail card.
+		soundDetailTop = cy;
+		if (soundReport == null) {
+			String msg = "Select a sound event to inspect its sounds.json layers, variants and sound files.";
+			int infoH = 23 + wrappedHeight(msg, tw) + 6;
+			UiDraw.card(g, x, cy, w, infoH, theme.panel, theme.border);
+			UiDraw.cardTitle(g, this.font, "Selected event", tx, cy + 9, theme.accent);
+			drawWrapped(g, msg, tx, cy + 23, tw, theme.muted, cy + infoH - 5, 4);
+			cy += infoH;
+			endScroll(g, x, y, w, h, cy - y0);
+			return;
+		}
+		ensureSoundDetailLines(tw);
+		int detailH = 27 + soundDetailLines.size() * 10 + 5;
+		UiDraw.card(g, x, cy, w, detailH, theme.panel, theme.border);
+		UiDraw.cardTitle(g, this.font, "Selected event", tx, cy + 9, theme.accent);
+		String previewLabel = "Preview";
+		int previewW = Math.min(64, Math.max(46, this.font.width(previewLabel) + 14));
+		soundPreviewButtonW = previewW;
+		soundPreviewButtonH = 16;
+		soundPreviewButtonX = x + w - 12 - previewW;
+		soundPreviewButtonY = cy + 5;
+		drawButton(g, previewLabel, soundPreviewButtonX, soundPreviewButtonY, previewW, 16, mouseX, mouseY, false);
+		hit(soundPreviewButtonX, soundPreviewButtonY, previewW, 16, this::previewSelectedSound);
+		int dy = cy + 27;
+		for (SoundDetailLine line : soundDetailLines) {
+			g.drawString(this.font, line.text(), tx, dy, soundDetailColor(line.style()), false);
+			dy += 10;
+		}
+		cy += detailH;
+		endScroll(g, x, y, w, h, cy - y0);
+	}
+
+	private int soundDetailColor(SoundDetailStyle style) {
+		return switch (style) {
+			case TEXT -> theme.text;
+			case MUTED -> theme.muted;
+			case ACCENT -> theme.accentText;
+			case SUCCESS -> theme.success;
+			case WARN -> theme.warn;
+		};
+	}
+
+	private void refreshMixerRows() {
+		if (this.minecraft == null || this.minecraft.options == null) {
+			soundMixerRows = List.of();
+			return;
+		}
+		double master = SoundInspectorService.sourceVolume(this.minecraft, SoundSource.MASTER);
+		List<SoundMixerRow> rows = new ArrayList<>();
+		for (SoundSource source : SoundSource.values()) {
+			double value = SoundInspectorService.sourceVolume(this.minecraft, source);
+			double effective = SoundMixer.effective(value, master, source == SoundSource.MASTER);
+			rows.add(new SoundMixerRow(source.getName(), SoundInspectorService.categoryLabel(source),
+					SoundInspectorService.shortCategoryLabel(source), SoundMixer.percent(value),
+					SoundMixer.percent(effective), SoundMixer.percentText(value)));
+		}
+		soundMixerRows = List.copyOf(rows);
+	}
+
+	private void changeMixerVolume(SoundSource source, int direction) {
+		if (this.minecraft == null || source == null) {
+			return;
+		}
+		double current = SoundInspectorService.sourceVolume(this.minecraft, source);
+		double next = SoundMixer.step(current, direction);
+		ControlClient control = ControlClient.getOrNull();
+		if (Math.abs(next - current) < 1e-9) {
+			if (control != null) {
+				control.setFeedback(SoundInspectorService.categoryLabel(source) + " is at " + SoundMixer.percentText(next) + ".");
+			}
+			return;
+		}
+		if (SoundInspectorService.setSourceVolume(this.minecraft, source, next)) {
+			refreshMixerRows();
+			if (control != null) {
+				control.setFeedback(SoundInspectorService.categoryLabel(source) + ": " + SoundMixer.percentText(next));
+			}
+		}
+	}
+
+	private void refreshSoundData() {
+		ControlClient control = ControlClient.getOrNull();
+		if (control == null || this.minecraft == null) {
+			return;
+		}
+		if (!control.soundInspectorModule().isEnabled()) {
+			soundEvents = List.of();
+			soundSelectedEvent = null;
+			soundReport = null;
+			soundDetailLinesReport = null;
+			soundPreviewStatus = "";
+			return;
+		}
+		List<String> all = SoundInspectorService.events(this.minecraft);
+		soundEvents = SoundResolver.filter(all, query(ControlPage.SOUND));
+		if (soundEvents.isEmpty()) {
+			selectedIndex = 0;
+			scrollOffset = 0;
+			soundSelectedEvent = null;
+			soundReport = null;
+			soundDetailLinesReport = null;
+			soundPreviewStatus = "";
+			return;
+		}
+		if (selectedIndex < 0) {
+			selectedIndex = 0;
+		}
+		if (selectedIndex >= soundEvents.size()) {
+			selectedIndex = soundEvents.size() - 1;
+		}
+		if (query(ControlPage.SOUND).isBlank() && soundSelectedEvent == null) {
+			int preferred = soundEvents.indexOf("minecraft:ui.button.click");
+			if (preferred >= 0) {
+				selectedIndex = preferred;
+				ensureSelectedVisible(SOUND_LIST_ROWS);
+			}
+		}
+		refreshSoundSelection();
+	}
+
+	private void refreshSoundSelection() {
+		if (this.minecraft == null || soundEvents.isEmpty()) {
+			soundSelectedEvent = null;
+			soundReport = null;
+			soundDetailLinesReport = null;
+			return;
+		}
+		if (selectedIndex < 0) {
+			selectedIndex = 0;
+		}
+		if (selectedIndex >= soundEvents.size()) {
+			selectedIndex = soundEvents.size() - 1;
+		}
+		String id = soundEvents.get(selectedIndex);
+		if (id.equals(soundSelectedEvent) && soundReport != null) {
+			return;
+		}
+		soundSelectedEvent = id;
+		soundPreviewStatus = "";
+		soundDetailLinesReport = null;
+		try {
+			soundReport = SoundInspectorService.inspect(this.minecraft, Identifier.parse(id));
+		} catch (RuntimeException e) {
+			soundReport = null;
+		}
+	}
+
+	private void previewSelectedSound() {
+		if (this.minecraft == null || soundSelectedEvent == null) {
+			return;
+		}
+		SoundInspectorService.PreviewResult result;
+		try {
+			result = SoundInspectorService.preview(this.minecraft, Identifier.parse(soundSelectedEvent));
+		} catch (RuntimeException e) {
+			result = new SoundInspectorService.PreviewResult(false, "Preview unavailable: invalid event id.");
+		}
+		soundPreviewStatus = result.message();
+		soundDetailLinesReport = null;
+		ControlClient control = ControlClient.getOrNull();
+		if (control != null) {
+			control.setFeedback(result.message());
+		}
+	}
+
+	private void ensureSoundDetailLines(int width) {
+		if (soundReport == null) {
+			soundDetailLines = List.of();
+			soundDetailLinesReport = null;
+			return;
+		}
+		if (soundDetailLinesReport == soundReport && soundDetailLinesWidth == width
+				&& soundPreviewStatus.equals(soundDetailLinesStatus)) {
+			return;
+		}
+		List<SoundDetailLine> lines = new ArrayList<>();
+		SoundResolver.Report report = soundReport.report();
+		addDetailKeyValue(lines, "Event", report.eventId(), width, SoundDetailStyle.TEXT);
+		addDetailKeyValue(lines, "Registry", report.registered() ? "Registered sound event" : "Not in built-in sound-event registry",
+				width, report.registered() ? SoundDetailStyle.TEXT : SoundDetailStyle.WARN);
+		String subtitle = report.subtitleKey();
+		if (subtitle == null || subtitle.isBlank()) {
+			addDetailKeyValue(lines, "Subtitle", "none in sounds.json", width, SoundDetailStyle.MUTED);
+		} else {
+			String translated = SoundInspectorService.subtitleText(subtitle);
+			String subtitleValue = translated.isEmpty() ? subtitle : translated + " (" + subtitle + ")";
+			addDetailKeyValue(lines, "Subtitle", subtitleValue, width, SoundDetailStyle.TEXT);
+		}
+		PackXrayService.ResourceCandidate winningJson = soundReport.winningSoundsJsonCandidate();
+		if (winningJson == null) {
+			addDetailKeyValue(lines, "sounds.json", "no resource found", width, SoundDetailStyle.WARN);
+		} else {
+			int layerCount = soundReport.soundsJsonCandidates().size();
+			String jsonValue = winningJson.packName() + " (" + layerCount + (layerCount == 1 ? " layer)" : " layers)");
+			addDetailKeyValue(lines, "sounds.json", jsonValue, width, SoundDetailStyle.TEXT);
+			if (layerCount > 1) {
+				List<String> shadowed = new ArrayList<>();
+				for (PackXrayService.ResourceCandidate candidate : soundReport.soundsJsonCandidates()) {
+					if (!candidate.winning()) {
+						shadowed.add(candidate.packName());
+					}
+				}
+				if (!shadowed.isEmpty()) {
+					addDetailKeyValue(lines, "Shadowed", String.join(", ", shadowed), width, SoundDetailStyle.MUTED);
+				}
+			}
+		}
+		if (!soundPreviewStatus.isEmpty()) {
+			addWrappedDetail(lines, "Preview", soundPreviewStatus, width,
+					soundPreviewStatus.startsWith("Preview requested") ? SoundDetailStyle.SUCCESS : SoundDetailStyle.WARN);
+		}
+		for (String note : soundReport.allNotes()) {
+			addWrappedDetail(lines, "Note", note, width, SoundDetailStyle.WARN);
+		}
+		int variants = report.variants().size();
+		addDetailHeader(lines, "Variants (" + variants + ")", width);
+		if (variants == 0) {
+			addWrappedDetail(lines, "", "No active variants.", width, SoundDetailStyle.MUTED);
+		}
+		int shown = 0;
+		for (int i = 0; i < soundReport.variantResources().size() && shown < SOUND_DETAIL_VARIANT_LIMIT; i++) {
+			SoundInspectorService.VariantResources entry = soundReport.variantResources().get(i);
+			SoundResolver.Variant variant = entry.variant();
+			String target = variant.file() ? variant.resourcePath() : "event -> " + variant.name();
+			addWrappedDetail(lines, "#" + (i + 1), target, width, variant.file() ? SoundDetailStyle.TEXT : SoundDetailStyle.ACCENT);
+			String params = "pack " + variant.packName() + " | vol " + formatSoundNumber(variant.volume())
+					+ " pitch " + formatSoundNumber(variant.pitch()) + " weight " + variant.weight()
+					+ " attenuation " + variant.attenuationDistance()
+					+ (variant.stream() ? " | stream" : "") + (variant.preload() ? " | preload" : "");
+			addWrappedDetail(lines, "", params, width, SoundDetailStyle.MUTED);
+			if (variant.file()) {
+				PackXrayService.ResourceCandidate winner = null;
+				List<String> others = new ArrayList<>();
+				for (PackXrayService.ResourceCandidate candidate : entry.candidates()) {
+					if (candidate.winning()) {
+						winner = candidate;
+					} else {
+						others.add(candidate.packName());
+					}
+				}
+				if (winner == null) {
+					addWrappedDetail(lines, "", "Missing file in selected packs; Minecraft skips missing files.", width, SoundDetailStyle.WARN);
+				} else {
+					String winnerText = "Winner: " + winner.packName()
+							+ (others.isEmpty() ? "" : " | shadowed: " + String.join(", ", others));
+					addWrappedDetail(lines, "", winnerText, width, SoundDetailStyle.SUCCESS);
+				}
+			}
+			shown++;
+		}
+		if (soundReport.variantResources().size() > shown) {
+			addWrappedDetail(lines, "", "... " + (soundReport.variantResources().size() - shown) + " more variants not shown.",
+					width, SoundDetailStyle.MUTED);
+		}
+		addWrappedDetail(lines, "Note", "Playback category is chosen by game code or /playsound, not by sounds.json. Preview uses the UI and Master channels.",
+				width, SoundDetailStyle.MUTED);
+		soundDetailLines = List.copyOf(lines);
+		soundDetailLinesReport = soundReport;
+		soundDetailLinesWidth = width;
+		soundDetailLinesStatus = soundPreviewStatus;
+	}
+
+	private void addDetailKeyValue(List<SoundDetailLine> lines, String key, String value, int width, SoundDetailStyle style) {
+		addWrappedDetail(lines, key, value, width, style);
+	}
+
+	private void addDetailHeader(List<SoundDetailLine> lines, String text, int width) {
+		lines.add(new SoundDetailLine(UiDraw.ellipsize(this.font, text, width), SoundDetailStyle.ACCENT));
+	}
+
+	private void addWrappedDetail(List<SoundDetailLine> lines, String key, String value, int width, SoundDetailStyle style) {
+		String prefix = key == null || key.isBlank() ? "" : key + ": ";
+		int prefixW = prefix.isEmpty() ? 0 : this.font.width(prefix);
+		List<String> wrapped = cachedWrap(value == null ? "" : value, Math.max(20, width - prefixW - 8));
+		if (wrapped.isEmpty()) {
+			if (!prefix.isEmpty()) {
+				lines.add(new SoundDetailLine(prefix.trim(), style));
+			}
+			return;
+		}
+		lines.add(new SoundDetailLine(prefix + wrapped.get(0), style));
+		for (int i = 1; i < wrapped.size(); i++) {
+			lines.add(new SoundDetailLine("  " + wrapped.get(i), style));
+		}
+	}
+
+	private static String formatSoundNumber(float value) {
+		if (value == Math.rint(value)) {
+			return String.valueOf((int) value);
+		}
+		String text = String.format(Locale.ROOT, "%.2f", value);
+		while (text.endsWith("0")) {
+			text = text.substring(0, text.length() - 1);
+		}
+		if (text.endsWith(".")) {
+			text = text.substring(0, text.length() - 1);
+		}
+		return text;
+	}
+
 	// PAGE_PERFORMANCE
 	private static String perfWindowLabel(FrameStats stats) {
 		if (stats == null || stats.samples() == 0 || stats.windowSeconds() <= 0.0) {
@@ -3316,6 +3819,9 @@ public final class ControlHomeScreen extends Screen {
 		selectedIndex = Math.max(0, Math.min(size - 1, selectedIndex + delta));
 		ensureSelectedVisible(visibleListRows);
 		refreshSelectedKeybindDetail();
+		if (this.page == ControlPage.SOUND) {
+			refreshSoundSelection();
+		}
 		return true;
 	}
 
@@ -3352,6 +3858,13 @@ public final class ControlHomeScreen extends Screen {
 					return true;
 				}
 				return false;
+			}
+			case SOUND -> {
+				if (soundSelectedEvent == null) {
+					return false;
+				}
+				previewSelectedSound();
+				return true;
 			}
 			default -> {
 				return false;
@@ -3427,6 +3940,14 @@ public final class ControlHomeScreen extends Screen {
 		if (verticalAmount == 0) {
 			return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 		}
+		if (this.page == ControlPage.SOUND && mouseY >= bodyClipTop && mouseY <= bodyClipBottom
+				&& inside((int) mouseX, (int) mouseY, soundListX, soundListY, soundListW, soundListH)) {
+			int rows = Math.max(1, visibleListRows);
+			int maxScroll = Math.max(0, soundEvents.size() - rows);
+			int next = Math.max(0, Math.min(maxScroll, scrollOffset - (int) Math.signum(verticalAmount)));
+			scrollOffset = next;
+			return true;
+		}
 		if (pageScrollable()) {
 			scrollPage(-(int) Math.signum(verticalAmount) * 12);
 			return true;
@@ -3448,8 +3969,9 @@ public final class ControlHomeScreen extends Screen {
 
 	private boolean pageScrollable() {
 		return this.page == ControlPage.OVERVIEW || this.page == ControlPage.PACK_XRAY
-				|| this.page == ControlPage.PERFORMANCE || this.page == ControlPage.RECEIPT
-				|| this.page == ControlPage.SETTINGS || this.page == ControlPage.ABOUT;
+				|| this.page == ControlPage.SOUND || this.page == ControlPage.PERFORMANCE
+				|| this.page == ControlPage.RECEIPT || this.page == ControlPage.SETTINGS
+				|| this.page == ControlPage.ABOUT;
 	}
 
 	private void scrollPage(int delta) {

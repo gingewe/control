@@ -1,6 +1,6 @@
 # Control documentation
 
-This folder contains the development, verification, branding and research documentation for Control `0.3.4-alpha`. User-facing setup and an overview live in the root [README](../README.md).
+This folder contains the development, verification, branding and research documentation for Control `0.3.5-alpha`. User-facing setup and an overview live in the root [README](../README.md).
 
 ## Project and design
 
@@ -20,6 +20,7 @@ This folder contains the development, verification, branding and research docume
 - [Testing](TESTING.md) — automated results, production startup checks and human test checklist
 - [Compatibility](COMPATIBILITY.md) — verified versions, mixin list and optional integrations
 - [Pack X-Ray](PACK_XRAY.md) — implementation, verification and limits
+- [Sound Inspector](SOUND_INSPECTOR.md) — sound-event resolution, pack layers, preview, vanilla channel mixer and limits
 - [Performance Lab](PERFORMANCE_LAB.md) — sampling architecture, verification and benchmark protocol
 - [Mod folder health](MOD_HEALTH.md) — read-only mods/ metadata scan, checks, bounds and privacy
 - [Handoff](HANDOFF.md) — current checkpoint state for the next development session
@@ -31,6 +32,7 @@ This folder contains the development, verification, branding and research docume
 - [Lens smart-glasses research](research/2026-12-15-lens-research.md)
 - [Swift optimizer research](research/2026-12-15-swift-research.md)
 - [Competitive utilities and VulkanMod follow-up (2026-12-16)](research/2026-12-16-competitive-and-vulkan.md)
+- [Next capabilities: Sound Inspector, deeper Inspector, resource diagnostics and configuration tools (2026-12-17)](research/2026-12-17-next-capabilities.md)
 
 ## Repository rules
 

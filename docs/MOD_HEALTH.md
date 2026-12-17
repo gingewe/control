@@ -1,6 +1,6 @@
 # Mod folder health (read-only)
 
-Control `0.3.4-alpha` uses a lightweight, read-only structural scan of the local `mods/` folder inside the existing **Change Receipt** page (introduced in 0.3.2, false-positive fixes in 0.3.3, expandable findings and scanner notes in 0.3.4, atomic snapshot in the 0.3.4 audit). It is not a new sidebar page or module and shares Change Receipt's local metadata approach. No mods are loaded, executed, changed, downloaded or deleted.
+Control `0.3.5-alpha` retains the lightweight, read-only structural scan of the local `mods/` folder inside the existing **Change Receipt** page (introduced in 0.3.2, false-positive fixes in 0.3.3, expandable findings and scanner notes in 0.3.4, atomic snapshot in the 0.3.4 audit). It is not a new sidebar page or module and shares Change Receipt's local metadata approach. No mods are loaded, executed, changed, downloaded or deleted.
 
 ## What it checks
 
@@ -50,7 +50,7 @@ Installed files (`jarsScanned`) and actively loaded mods (`activeMods`, excludin
 - UI: `ControlHomeScreen.drawModHealthCard` in `drawReceiptPage`; fields include `healthService.snapshot()`, `healthExpandButtonX/Y/W/H`, `healthExpanded`, `healthNoteLines`/`healthMoreNotes`/`healthNoteWidth`/`healthNoteReport` plus `healthScanButtonX/Y/W/H` and `healthCopyButtonX/Y/W/H`. Expanded issue heights use `healthIssueHeight(issue, tw)` and wrapped text up to 12 lines; description and notes add dynamic height. Expansion resets on report/version change and when a scan starts.
 - Tests: `ModHealthScannerTest` (10 tests: clean folder with built-ins/`provides`/present mixin/access widener, duplicate IDs, missing dependency, version-range mismatch, declared breaks/conflicts present/absent, mutual dedup, malformed/unreadable/non-Fabric/oversized JARs, missing mixin/access widener, server-only, resource overlap INFO, installed-not-loaded INFO, missing folder, nested jars, snapshot truncation notes/flags, sanitized report) and the Change Receipt GameTest section with synthetic JARs (three JARs / 10 findings, nested-jar metadata), async completion, separate counts, page preservation, clipboard copy, expand/collapse with increased scroll content, nested-jar scan notes, expansion reset on a new report, and screenshots `12d-home-receipt-health.png`, `12d-home-receipt-health-expanded.png` and `12d-home-receipt-health-expanded-lower.png`.
 
-## Verified (2026-12-17, 0.3.4-alpha)
+## Verified (2026-12-17, 0.3.4-alpha; retained in 0.3.5-alpha)
 
 - `./gradlew build --console=plain`: 104 unit tests pass, including 10 `ModHealthScannerTest` tests, 4 `SessionGuardTest` tests, 4 `TimedSampleWindowTest` tests and 1 `OptimizationModCatalogTest` test; the snapshot truncation test builds a heavy mod with 133 dependencies/69 provides plus 4097 extra mods and checks `activeMods()==MAX_RESOLVED_MODS`, `truncated()`, notes and the report's truncation line.
 - Clean GameTest: 429 checks pass, 0 failures (56 screenshots); expanded synthetic findings show 10 findings, `Show all 10` expands, `pageMaxScroll` increases, wrapped lower content is reachable, the nested-jar scan note is shown, a new report resets expansion, and `Show less` collapses. Reviewed `12d-home-receipt-health.png`, `12d-home-receipt-health-expanded.png` and `12d-home-receipt-health-expanded-lower.png` (note visible under findings).

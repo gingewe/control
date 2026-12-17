@@ -28,6 +28,7 @@ class ConfigStoreTest {
 		assertTrue(config.packXrayEnabled);
 		assertFalse(config.performanceLabEnabled, "Performance Lab must be opt-in");
 		assertTrue(config.changeReceiptEnabled);
+		assertTrue(config.soundInspectorEnabled);
 		assertEquals("blue", config.accentColor);
 		assertFalse(config.reducedMotion);
 	}
@@ -112,6 +113,7 @@ class ConfigStoreTest {
 		assertFalse(config.inputScopeEnabled);
 		assertTrue(config.packXrayEnabled);
 		assertFalse(config.performanceLabEnabled);
+		assertTrue(config.soundInspectorEnabled);
 		assertEquals("blue", config.accentColor);
 	}
 
@@ -161,8 +163,32 @@ class ConfigStoreTest {
 		assertTrue(result.config().packXrayEnabled);
 		assertFalse(result.config().performanceLabEnabled);
 		assertTrue(result.config().changeReceiptEnabled);
+		assertEquals(ControlConfig.CURRENT_VERSION, result.config().configVersion);
+		assertTrue(result.config().soundInspectorEnabled, "version 1 configs migrate to Sound Inspector enabled");
 		assertEquals("blue", result.config().accentColor);
 		assertFalse(result.config().reducedMotion);
+	}
+
+	@Test
+	void versionTwoConfigKeepsSoundInspectorDisabled() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{\"configVersion\": 2, \"soundInspectorEnabled\": false}", StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertFalse(result.recovered());
+		assertEquals(ControlConfig.CURRENT_VERSION, result.config().configVersion);
+		assertFalse(result.config().soundInspectorEnabled);
+	}
+
+	@Test
+	void versionOneConfigMigratesSoundInspectorEnabledWithoutRecoveryMessage() throws Exception {
+		Path file = tempDir.resolve("control.json");
+		Files.writeString(file, "{\"configVersion\": 1, \"soundInspectorEnabled\": false, \"controlHotkey\": \"key.keyboard.k\"}", StandardCharsets.UTF_8);
+		ConfigStore.LoadResult result = ConfigStore.load(file);
+		assertFalse(result.recovered());
+		assertNull(result.message());
+		assertEquals(ControlConfig.CURRENT_VERSION, result.config().configVersion);
+		assertTrue(result.config().soundInspectorEnabled);
+		assertEquals("key.keyboard.k", result.config().controlHotkey);
 	}
 
 	private static final class FileWriteHelper {
