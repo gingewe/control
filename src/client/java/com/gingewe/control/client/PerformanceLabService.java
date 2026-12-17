@@ -6,6 +6,7 @@ import com.gingewe.control.perf.FrameStats;
 import com.gingewe.control.perf.PerformanceExport;
 import com.gingewe.control.perf.SampleAccumulator;
 import com.gingewe.control.perf.SampleBuffer;
+import com.gingewe.control.perf.SessionGuard;
 import com.gingewe.control.perf.SessionStore;
 import com.gingewe.control.perf.TickStats;
 import com.gingewe.control.perf.TimedSampleWindow;
@@ -36,9 +37,8 @@ public final class PerformanceLabService {
 	private final SampleBuffer tickSamples = new SampleBuffer(TICK_CAPACITY);
 	private final FrameHistory frameHistory = new FrameHistory();
 	private final List<BenchmarkSession> sessions = new ArrayList<>();
+	private final SessionGuard guard = new SessionGuard();
 	private Path storePath;
-	private boolean active;
-	private boolean recordingSession;
 	private boolean paused;
 	private String sessionLabel = "";
 	private long lastFrameNanos;
@@ -56,23 +56,23 @@ public final class PerformanceLabService {
 	}
 
 	public void setActive(boolean enabled) {
-		if (enabled == active) {
+		if (enabled == guard.isActive()) {
 			return;
 		}
 		if (enabled) {
-			active = true;
+			guard.setActive(true);
 			resetWindow();
 			return;
 		}
-		if (recordingSession) {
+		if (guard.isRecording()) {
 			stopSession();
 		}
-		active = false;
+		guard.setActive(false);
 		resetWindow();
 	}
 
 	public boolean isActive() {
-		return active;
+		return guard.isActive();
 	}
 
 	public void resetWindow() {
@@ -87,7 +87,7 @@ public final class PerformanceLabService {
 
 	/** Called from the render-frame hook once per rendered game frame. */
 	public void onFrame(long nowNanos) {
-		if (!active) {
+		if (!guard.isActive()) {
 			return;
 		}
 		paused = false;
@@ -96,7 +96,7 @@ public final class PerformanceLabService {
 			if (delta > 0L && delta <= SampleAccumulator.MAX_SAMPLE_NANOS) {
 				frameWindow.add(nowNanos, delta);
 				frameHistory.add(nowNanos, delta);
-				if (recordingSession && sessionFrames != null) {
+				if (guard.isRecording() && sessionFrames != null) {
 					sessionFrames.add(delta);
 				}
 			} else if (delta > 0L) {
@@ -108,14 +108,14 @@ public final class PerformanceLabService {
 
 	/** Called when a frame was not sampled (screen open, menu or no world) to drop stale time. */
 	public void onFrameSkipped() {
-		if (active) {
+		if (guard.isActive()) {
 			lastFrameNanos = 0L;
 			paused = true;
 		}
 	}
 
 	public void onTickStart(long nowNanos) {
-		if (!active) {
+		if (!guard.isActive()) {
 			return;
 		}
 		if (tickStartNanos == 0L) {
@@ -124,20 +124,20 @@ public final class PerformanceLabService {
 	}
 
 	public void onTickSkipped() {
-		if (active) {
+		if (guard.isActive()) {
 			tickStartNanos = 0L;
 			paused = true;
 		}
 	}
 
 	public void onTickEnd(long nowNanos) {
-		if (!active || tickStartNanos == 0L) {
+		if (!guard.isActive() || tickStartNanos == 0L) {
 			return;
 		}
 		long delta = nowNanos - tickStartNanos;
 		if (delta > 0L && delta <= SampleAccumulator.MAX_SAMPLE_NANOS) {
 			tickSamples.add(delta);
-			if (recordingSession && sessionTicks != null) {
+			if (guard.isRecording() && sessionTicks != null) {
 				sessionTicks.add(delta);
 			}
 		}
@@ -168,11 +168,11 @@ public final class PerformanceLabService {
 
 	/** True while the active sampler is paused because gameplay is not visible. */
 	public boolean isPaused() {
-		return active && paused;
+		return guard.isActive() && paused;
 	}
 
 	public boolean isRecordingSession() {
-		return recordingSession;
+		return guard.isRecording();
 	}
 
 	public String sessionLabel() {
@@ -181,27 +181,27 @@ public final class PerformanceLabService {
 
 	/** Sample count across the entire current recording, not just the live window. */
 	public long recordingSampleCount() {
-		return recordingSession && sessionFrames != null ? sessionFrames.samples() : 0L;
+		return guard.isRecording() && sessionFrames != null ? sessionFrames.samples() : 0L;
 	}
 
 	/** Full-session frame statistics captured so far (bounded-memory histogram). */
 	public FrameStats recordingFrameStats() {
-		return recordingSession && sessionFrames != null ? sessionFrames.frameStats() : FrameStats.empty();
+		return guard.isRecording() && sessionFrames != null ? sessionFrames.frameStats() : FrameStats.empty();
 	}
 
 	public double recordingActiveSeconds() {
-		return recordingSession && sessionFrames != null ? sessionFrames.elapsedSeconds() : 0.0;
+		return guard.isRecording() && sessionFrames != null ? sessionFrames.elapsedSeconds() : 0.0;
 	}
 
 	public double recordingElapsedSeconds() {
-		if (!recordingSession) {
+		if (!guard.isRecording()) {
 			return 0.0;
 		}
 		return Math.max(0.0, (System.currentTimeMillis() - sessionStartMillis) / 1000.0);
 	}
 
 	public boolean startSession(String label) {
-		if (!active || recordingSession) {
+		if (!guard.tryStart()) {
 			// Starting while a recording is already in progress would silently discard it.
 			return false;
 		}
@@ -225,15 +225,13 @@ public final class PerformanceLabService {
 		}
 		sessionStartMillis = System.currentTimeMillis();
 		sessionLabel = clean;
-		recordingSession = true;
 		return true;
 	}
 
 	public BenchmarkSession stopSession() {
-		if (!recordingSession) {
+		if (!guard.stop()) {
 			return null;
 		}
-		recordingSession = false;
 		FrameStats frames = sessionFrames == null ? FrameStats.empty() : sessionFrames.frameStats();
 		if (frames.samples() < 2) {
 			sessionLabel = "";
@@ -293,7 +291,7 @@ public final class PerformanceLabService {
 	}
 
 	public void onClientStopping() {
-		if (recordingSession) {
+		if (guard.isRecording()) {
 			stopSession();
 		} else if (!sessions.isEmpty()) {
 			save();

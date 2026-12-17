@@ -166,6 +166,7 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 		String overridePackId = enableCustomOverridePack(context);
 		try {
 			checkCustomOverrideBackend(context, overridePackId);
+			checkCustomOverrideNonPngRejected(context);
 			checkPackXrayUi(context, overridePackId);
 		} finally {
 			disableCustomOverridePack(context, overridePackId);
@@ -399,6 +400,16 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 			Files.writeString(packDir.resolve("assets/minecraft/models/block/stone.json"), model, StandardCharsets.UTF_8);
 			Files.writeString(packDir.resolve("assets/minecraft/models/block/grass_block.json"), model, StandardCharsets.UTF_8);
 			Files.write(packDir.resolve("assets/minecraft/textures/block/control_override.png"), overridePng);
+			Files.createDirectories(packDir.resolve("assets/control_test/blockstates"));
+			Files.createDirectories(packDir.resolve("assets/control_test/models/block"));
+			Files.createDirectories(packDir.resolve("assets/control_test/textures/block"));
+			Files.writeString(packDir.resolve("assets/control_test/blockstates/bad_fixture.json"),
+					"{\"variants\":{\"\":{\"model\":\"control_test:block/bad_fixture\"}}}", StandardCharsets.UTF_8);
+			Files.writeString(packDir.resolve("assets/control_test/models/block/bad_fixture.json"),
+					"{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"control_test:block/bad_texture\"}}",
+					StandardCharsets.UTF_8);
+			Files.write(packDir.resolve("assets/control_test/textures/block/bad_texture.png"),
+					"this is not a PNG file".getBytes(StandardCharsets.UTF_8));
 		} catch (IOException e) {
 			throw new AssertionError("Could not write the isolated test resource pack", e);
 		}
@@ -461,6 +472,34 @@ public final class ControlClientGameTest implements FabricClientGameTest {
 				&& stone.textureCandidates().keySet().stream()
 						.anyMatch(key -> key.equals("minecraft:textures/block/control_override.png")));
 		check("override stone report resolves as supported", stone.registered() && stone.supported());
+	}
+
+	private void checkCustomOverrideNonPngRejected(ClientGameTestContext context) {
+		PackXrayService.BlockReport fixture = context.computeOnClient(c ->
+				PackXrayService.inspectBlock(c, Identifier.fromNamespaceAndPath("control_test", "bad_fixture")));
+		check("non-PNG fixture report resolves its winning texture candidate",
+				fixture.supported() && fixture.modelCandidates().stream().anyMatch(PackXrayService.ResourceCandidate::winning)
+						&& fixture.textureCandidates().values().stream().flatMap(List::stream)
+								.anyMatch(candidate -> candidate.winning()
+										&& "control_test:textures/block/bad_texture.png".equals(candidate.resourcePath())));
+		List<PackXrayService.ResourceCandidate> candidates = fixture.textureCandidates()
+				.get("control_test:textures/block/bad_texture.png");
+		PackXrayService.ResourceCandidate candidate = candidates == null ? null : candidates.stream()
+				.filter(PackXrayService.ResourceCandidate::winning).findFirst().orElse(null);
+		check("non-PNG fixture winning texture candidate exists", candidate != null);
+		if (candidate == null) {
+			return;
+		}
+		int cacheBefore = context.computeOnClient(c -> PackXrayTextureCache.size());
+		PackXrayTextureCache.Preview first = context.computeOnClient(c -> PackXrayTextureCache.preview(c, candidate));
+		check("non-PNG texture fixture is rejected before decode",
+				!first.ok() && "Texture preview requires a PNG file.".equals(first.error()));
+		check("non-PNG texture preview failure is not cached",
+				context.computeOnClient(c -> PackXrayTextureCache.size()) == cacheBefore);
+		PackXrayTextureCache.Preview second = context.computeOnClient(c -> PackXrayTextureCache.preview(c, candidate));
+		check("non-PNG texture failure repeats without cache eviction",
+				!second.ok() && "Texture preview requires a PNG file.".equals(second.error())
+						&& context.computeOnClient(c -> PackXrayTextureCache.size()) == cacheBefore);
 	}
 
 	private void checkCustomOverrideRemoved(ClientGameTestContext context) {

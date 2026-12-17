@@ -41,7 +41,7 @@ Client:
 
 ## Verified behavior
 
-- Unit tests (`ModelResolverTest`): variant/multipart selection, multipart apply arrays/weighted, child texture override, model parent chain and texture variable resolution, missing parent/cycle/depth-limit notes, unsupported/missing model notes.
+- Unit tests (`ModelResolverTest`, 9 tests): variant/multipart selection, multipart apply arrays/weighted, child texture override, declaring-namespace relative textures, model parent chain and texture variable resolution, missing parent/cycle/depth-limit notes, cycle at the depth boundary reported as cycle, unsupported/missing model notes.
 - GameTest backend clean run: `minecraft:stone` registered/supported, blockstate/model/texture records present, no notes, one winning vanilla model/texture candidate; unknown and missing blocks return empty reports.
 - Complex vanilla blocks: `minecraft:oak_fence` multipart note and `minecraft:oak_log` multi-variant note; texture roles bounded to 4 per block.
 - **Real custom resource pack override (GameTest)**: writes `resourcepacks/control-test-override` with format 75 metadata (`min_format`/`max_format`), `stone`/`grass_block` blockstates and models, and a generated 16×16 four-color PNG (red / green / blue / yellow quadrants) as `control_override.png`; reloads packs and enables it. Verifies:
@@ -52,7 +52,7 @@ Client:
   - **Rendered pixel regression (0.3.0)**: after scrolling to the preview card, the test captures `05c-home-pack-xray-override-details.png`, maps the recorded preview bounds from GUI coordinates to screenshot pixels, samples the four quadrant centers and asserts red, green, blue and yellow pixel values plus four distinct quantized colors. This verifies actual multi-colored rendered output, not just successful texture registration.
   - After removing the pack and reloading, vanilla wins again and the override texture is no longer a winning texture.
 - Resource reload in GameTest increments `PackXrayService.cacheGeneration()` and keeps the client stable.
-- 0.3.1 PNG precheck/no-error-cache change is covered by the existing four-color PNG override GameTest (preview still renders); a dedicated non-PNG fixture GameTest is a follow-up.
+- 0.3.1 PNG precheck/no-error-cache change is covered by the existing four-color PNG override GameTest (preview still renders) and by the 0.3.4 non-PNG fixture GameTest (`control_test:bad_fixture`: rejected with `Texture preview requires a PNG file.` before decode, cache size unchanged, repeated error without eviction).
 - Screenshots reviewed: `05b-home-pack-xray-target`, `05c-home-pack-xray-override-details`.
 
 ## Limitations
