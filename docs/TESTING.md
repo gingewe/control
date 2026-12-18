@@ -2,6 +2,43 @@
 
 A successful build is not proof that a feature works in game. Results below separate what actually ran from what is still manual.
 
+## Owner testing checklist (0.4.0-alpha)
+
+Use only `build/libs/control-0.4.0-alpha.jar` in a test instance. Remove older Control JARs, especially any `-sources.jar`. Check the SHA-256 in `HANDOFF.md`. Record the environment, window size, GUI scale and pass/fail for each item.
+
+### Shared smoke (each client)
+
+- [ ] Client reaches a world with no Control errors in `logs/latest.log`.
+- [ ] `F10` opens Control Home; `/control` works; `/control open` accepts `home`, `diagnostics`, `mod_health`, `performance_lab`, `sound_inspector`, `sounds` and `xray`; `Esc` closes.
+- [ ] Six sidebar entries. On Tools: search, favorite, pin and open cards, and use the Favorites chip. A fifth pin shows `Shortcut limit: 4 max.`.
+- [ ] Diagnostics shows complete Change Receipt before Mod Health; scroll to Mod Health and run scan, copy and expand findings.
+- [ ] Settings keeps a rebound hotkey and accent after reopening. About shows environment notes.
+- [ ] Sound Inspector: search `block.stone.break`, preview with `Enter`, and change Master with `-`/`+`; the value matches vanilla Sound settings.
+- [ ] Performance Lab (enable first): average FPS vs `MINECRAFT NOW`, 15 s graph, record/stop, A/B compare, and pause while a screen is open.
+
+### OneClient (owner OneClient `1.4.45`, test instance)
+
+- [ ] Starts with OneClient mods; `H` does not open Control; check `F10`, `/control` and Hotwire.
+- [ ] Small window (about 427x240): sidebar shows `Performance`, Tools hint is on a second line, and pin-limit text is not cut off.
+- [ ] Check external voice overlay/sidebar overlap, mouse hover/click/wheel and fullscreen.
+- [ ] Run Mod Health on the real mod set and record JAR/mod/error/warning counts. Run Change Receipt baseline/report, Pack X-Ray with a resource pack override, Quick Actions Mod Menu open/return, and Inspector rebind/restore.
+
+### Polydium / Vulkan
+
+- [ ] Test the owner's Polydium + Vulkan setup. In isolated tests, do not add VulkanMod `0.6.8+1.21.11` to Polydium: Polydium declares a conflict and startup failed.
+- [ ] Start and open every primary page; enable Performance Lab, record a session, and compare two sessions.
+- [ ] VulkanMod alone: start, open Home and resize; check pages, Pack X-Ray preview and Performance Lab graph. Interactive VulkanMod rendering is still unverified.
+- [ ] Optional overhead check: same scene, Home closed, idle vs all modules off, several alternating runs; differences inside run-to-run spread are noise.
+
+### Normal Fabric client
+
+- [ ] Clean Fabric API + Control; optionally repeat with Sodium + Iris + ImmediatelyFast + Mod Menu.
+- [ ] Check 427x240, 854x480 (GUI scale 2) and 1280x720: no clipped labels, reachable scrollbars, readable Diagnostics and narrow Performance comparison rows.
+- [ ] Sound preview is audible at UI + Master levels; channel `-`/`+` matches vanilla Sound settings.
+- [ ] Input Scope stays off by default; test it separately only if you choose to. Resize while Home is open; confirm no crash or lost input.
+
+Report pass/fail per item, mod list, window/GUI scale and `logs/latest.log` on failure. Do not publish a release.
+
 ## 0.4.0-alpha automated checks (run 2026-12-17)
 
 Stabilization pass over the 0.3.6 navigation candidate: shared pure-Java navigation/tool model, complete `/control open` command-key registration, pin-limit feedback, contiguous Diagnostics order, Tools keyboard scrolling, narrow-width polish, migrated config persistence and a fresh overhead check on the final JAR. Commands (Git Bash, Windows 11):

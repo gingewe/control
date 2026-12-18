@@ -29,6 +29,13 @@ Candidate build for owner testing from `0.3.6-alpha` (commit `cb53de8`). The ver
 - Build: `./gradlew build --console=plain` succeeded; only `build/libs/control-0.4.0-alpha.jar` in `build/libs` (SHA-256 `ef26b5c7e4a32912a480d1482dc28f456076c78f997ce8384f740492b152b387`).
 - Docs: updated README, AGENTS, CHANGELOG, HANDOFF, TESTING, ARCHITECTURE, COMPATIBILITY, ROADMAP, BACKLOG, DEVELOPMENT, NAVIGATION, docs index, MOD_HEALTH and PERFORMANCE_LAB for 0.4.0.
 
+### Repository readiness (2026-12-18)
+
+- Added a concise owner testing checklist for OneClient, Polydium/Vulkan and normal Fabric clients in [docs/TESTING.md](docs/TESTING.md); linked from the README and documentation index.
+- Pinned the Gradle 9.8.2 distribution SHA-256 (`21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607`, from `services.gradle.org`) in `gradle/wrapper/gradle-wrapper.properties`; GitHub Actions remain pinned to full commit SHAs and all build/test dependency versions are fixed.
+- Fixed stale documentation: CI unit-test count in `docs/DEVELOPMENT.md` (120 to 127), current-candidate version in `docs/research/README.md` (0.3.5 to 0.4.0), and a local machine hostname removed from `docs/TOOLING.md`.
+- Readiness checks: 63 relative Markdown links across 30 Markdown files resolve; tracked-file path/credential scans are clean; the production JAR has all required entries and no `.java` files; the 0.4.0 JAR hash and all archived 0.2.0-0.3.6 JAR hashes match records; the owner's unstaged `.gitignore` and untracked `tools/` files were inspected and left untouched. No release was published.
+
 ### Measured (overhead check, 0.4.0 JAR)
 
 - Method: same isolated Polydium `1.4.43` Vulkan lite production client and external `WorldRenderEvents.END_MAIN` probe as 0.3.4 (NVIDIA GTX 1660 SUPER Vulkan, Java 21, 854x480, FPS limit setting 1500, fixed copied test world, screen closed): 1.2 s warmup + 4.0 s per phase; 3 runs × 7 alternating phases (9 OFF, 6 DEFAULT_IDLE, 6 PERFLAB) + 2 runs × 4 no-Control phases (8 phases). `DEFAULT_IDLE` enables Inspector, Quick Actions, Pack X-Ray, Sound Inspector and Change Receipt (Performance Lab off, Input Scope off); `PERFLAB` adds Performance Lab.

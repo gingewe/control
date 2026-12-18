@@ -85,7 +85,7 @@ Start with the [documentation index](docs/README.md):
 - [Branding and logo concepts](docs/BRANDING.md) — original Core Cube mark and assets
 - [Audit 2026-12-16](docs/AUDIT_2026-12-16.md) — focused correctness, performance, security, privacy and compatibility audit
 - [Tooling and capabilities](docs/TOOLING.md) — local skills, RTK, Serena/MCP and Freebuff workflow notes
-- [Testing](docs/TESTING.md) — automated results and checks awaiting a human tester
+- [Testing](docs/TESTING.md) — automated results and the owner testing checklist for OneClient, Polydium/Vulkan and normal Fabric clients
 - [Compatibility](docs/COMPATIBILITY.md) — verified versions and limits
 - [Pack X-Ray](docs/PACK_XRAY.md), [Sound Inspector](docs/SOUND_INSPECTOR.md), [Performance Lab](docs/PERFORMANCE_LAB.md) and [Mod folder health](docs/MOD_HEALTH.md) — implementation details and limits
 - [Roadmap](docs/ROADMAP.md) and [Backlog](docs/BACKLOG.md) — future work and known gaps

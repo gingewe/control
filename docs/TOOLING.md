@@ -1,6 +1,6 @@
 # Development tooling and capability notes
 
-Updated: 2026-12-16. This page records the tools available in the local development environment and the practical rules for using them on Control. It is not a requirement list for building Control; the project itself needs only Java 21 and the Gradle wrapper.
+Updated: 2026-12-18. This page records the tools available in the local development environment and the practical rules for using them on Control. It is not a requirement list for building Control; the project itself needs only Java 21 and the Gradle wrapper.
 
 ## Local agent skills
 
@@ -26,7 +26,7 @@ RTK `1.3.0` is installed (`rtk --help`, `rtk gain`). It wraps shell output to sa
 
 ## Serena (MCP)
 
-Serena is available through the `Serena` MCP server on `GINGEPC` (`activate_project`, `serena_repl`). Project memories are in `.serena/memories/`. On 2026-12-16:
+Serena is available through the `Serena` MCP server on the local development computer (`activate_project`, `serena_repl`). Project memories are in `.serena/memories/`. On 2026-12-16:
 
 - Serena was switched from another project to Control successfully (`activate_project` with the Control path).
 - The Java language server was **not active** (`Active language servers: []`), so `lsp.get_symbols_overview` returned `Cannot extract symbols ... Active language servers: []`. Configure a Java LSP backend in Serena before relying on symbol/reference tools.

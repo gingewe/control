@@ -1,6 +1,6 @@
 # Handoff — Control
 
-Updated: 2026-12-17 by Freebuff (`0.4.0-alpha` candidate from `0.3.6-alpha`, commit `cb53de8`)
+Updated: 2026-12-18 by Freebuff (`0.4.0-alpha` candidate from `0.3.6-alpha`, commit `cb53de8`; repository-readiness pass)
 
 ## Current checkpoint
 
@@ -33,6 +33,14 @@ Updated: 2026-12-17 by Freebuff (`0.4.0-alpha` candidate from `0.3.6-alpha`, com
 - Overhead check on the final 0.4.0 JAR: isolated Polydium `1.4.43` lite Vulkan target, external `WorldRenderEvents.END_MAIN` probe, 3 × 7 alternating phases + 2 × 4 no-Control phases (details in `docs/PERFORMANCE_LAB.md` / `CHANGELOG.md`). Median avg FPS: no Control 5260.8, all modules off 5169.9 (−1.73%), default idle 5348.1 (+1.66%), Performance Lab active 5402.7 (+2.70%); all differences inside run-to-run spread and low-sample noise. **No measurable overhead detected; no speedup claimed.**
 - Docs updated: `CHANGELOG.md`, `README.md`, `AGENTS.md`, `docs/HANDOFF.md`, `docs/TESTING.md`, `docs/NAVIGATION.md`, `docs/ARCHITECTURE.md`, `docs/COMPATIBILITY.md`, `docs/ROADMAP.md`, `docs/BACKLOG.md`, `docs/DEVELOPMENT.md`, `docs/README.md`, `docs/MOD_HEALTH.md`, `docs/PERFORMANCE_LAB.md`, local `.agents/memory/MEMORY.md`.
 
+### Repository readiness (2026-12-18)
+
+- Added the concise owner testing checklist for OneClient, Polydium/Vulkan and normal Fabric clients to `docs/TESTING.md`; linked from `README.md` and `docs/README.md`.
+- Pinned Gradle 9.8.2 distribution SHA-256 `21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607` in `gradle/wrapper/gradle-wrapper.properties` (official `services.gradle.org` checksum). Actions stay SHA-pinned; dependency versions are fixed.
+- Fixed stale docs: `docs/DEVELOPMENT.md` CI test count and CI description, `docs/research/README.md` candidate version, local hostname removed from `docs/TOOLING.md`.
+- Verified 63 relative Markdown links in 30 Markdown files; tracked-file path and credential scans clean; archived 0.2.0-0.3.6 JAR hashes match records; `build/libs/control-0.4.0-alpha.jar` unchanged. Inspected the owner's unstaged `.gitignore` change (`!tools/runpod/.env.example`) and untracked `tools/runpod/` files; left untouched and unstaged.
+- Re-ran `./gradlew build --console=plain`: 127 unit tests pass; only `build/libs/control-0.4.0-alpha.jar` present.
+
 ## Retained from 0.3.6-alpha (commit `cb53de8`)
 
 - Six-entry primary sidebar (Overview, Tools, Diagnostics, Performance Lab, Settings, About); central Tools page with six searchable cards (Inspector, Quick Actions, Pack X-Ray, Sound Inspector, Input Scope, Modules), `All`/`Favorites N` chips, star favorites (max 8) and optional pinned sidebar shortcuts (max 4) under **SHORTCUTS**; Diagnostics groups Change Receipt and Mod Health; preserved pages, aliases, Quick Action ids, hotkeys and module settings; config version 3 (`favoriteTools`, `sidebarShortcuts`) with v1/v2 migration.
@@ -59,7 +67,7 @@ Updated: 2026-12-17 by Freebuff (`0.4.0-alpha` candidate from `0.3.6-alpha`, com
 
 ## Next steps
 
-1. Owner manual pass with **only `build/libs/control-0.4.0-alpha.jar`** (remove old Control JARs, especially any `-sources.jar`): check Tools at small sizes (sidebar labels, hint line, pin limit feedback), Diagnostics order and scrolling to Mod Health, `/control open` aliases, and retained pages.
+1. Owner manual pass with **only `build/libs/control-0.4.0-alpha.jar`** (remove old Control JARs, especially any `-sources.jar`): follow the concise owner testing checklist in `docs/TESTING.md` (OneClient, Polydium/Vulkan, normal Fabric).
 2. If needed, run the isolated production startup check with the 0.4.0 JAR in clean Fabric, OneClient mod set and VulkanMod (never the owner's personal install).
 3. Owner manual pass for Sound Inspector preview/channel listening and prior 0.3.6/0.3.5 checks; complete items in `docs/TESTING.md`.
 4. Owner decisions: whether to publish a release (explicit approval required), whether to push `dev`, and whether to continue backlog/separate projects.

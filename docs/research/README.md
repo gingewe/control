@@ -1,6 +1,6 @@
 # Research overview and recommendations
 
-Date: 2026-12-15 (updated 2026-12-17). This summary covers the research documents in this folder. Facts come from their linked sources; opportunities, architecture choices and milestones are proposals unless marked as already verified in Control `0.3.5-alpha`. Lens and Swift are **separate future projects** and are not implemented in Control.
+Date: 2026-12-15 (updated 2026-12-17). This summary covers the research documents in this folder. Facts come from their linked sources; opportunities, architecture choices and milestones are proposals unless marked as already verified in Control `0.4.0-alpha`. Lens and Swift are **separate future projects** and are not implemented in Control.
 
 - [Competitive landscape and integration research](2026-12-15-competitive-landscape.md)
 - [Lens smart-glasses research](2026-12-15-lens-research.md)
@@ -85,6 +85,6 @@ Date: 2026-12-15 (updated 2026-12-17). This summary covers the research document
 
 ## Shared next steps for Control
 
-- `0.3.5-alpha` is the current candidate for owner testing; complete the human checklist in [TESTING.md](../TESTING.md).
+- `0.4.0-alpha` is the current candidate for owner testing; complete the concise owner testing checklist in [TESTING.md](../TESTING.md).
 - Sound Inspector (0.3.5) and the read-only mod-folder health card (0.3.2) were the two non-overlap candidates selected from this research. Deeper Inspector, generic resource diagnostics and configuration tools stay deferred unless new evidence shows a gap not covered by existing mods.
 - Revisit these proposals only with new evidence: a real benchmark profile for Swift, explicit license/permission for any NoxPhone+ reuse, owner feedback on Sound Inspector depth (for example recursive event references or missing-file filters), or a concrete user need for Pack X-Ray variant enumeration.

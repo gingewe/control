@@ -18,7 +18,7 @@ This folder contains the development, verification, branding and research docume
 - [Development guide](DEVELOPMENT.md) — toolchain, commands, workflow and 1.21.11 API notes
 - [Tooling and capabilities](TOOLING.md) — local skills, RTK, Serena/MCP, Freebuff tools and workflow notes
 - [Audit 2026-12-16](AUDIT_2026-12-16.md) — focused correctness, performance, security, privacy and compatibility audit
-- [Testing](TESTING.md) — automated results, production startup checks and human test checklist
+- [Testing](TESTING.md) — automated results, production startup checks and the concise owner testing checklist (OneClient, Polydium/Vulkan and normal Fabric)
 - [Compatibility](COMPATIBILITY.md) — verified versions, mixin list and optional integrations
 - [Pack X-Ray](PACK_XRAY.md) — implementation, verification and limits
 - [Sound Inspector](SOUND_INSPECTOR.md) — sound-event resolution, pack layers, preview, vanilla channel mixer and limits

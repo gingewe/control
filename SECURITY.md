@@ -41,7 +41,7 @@ Input Scope is the only feature that observes input. Its safeguards are enforced
 
 ## Repository and CI hygiene
 
-- GitHub Actions are pinned to full commit SHAs with version comments; checkout uses `persist-credentials: false`; the Gradle wrapper is validated; Dependabot is configured for GitHub Actions and Gradle. Dependabot alerts are currently disabled for the repository; the owner must enable them in GitHub settings.
+- GitHub Actions are pinned to full commit SHAs with version comments; checkout uses `persist-credentials: false`; the Gradle wrapper is validated and the Gradle 9.8.2 distribution SHA-256 is pinned in `gradle/wrapper/gradle-wrapper.properties`; Dependabot is configured for GitHub Actions and Gradle. Dependabot alerts are currently disabled for the repository; the owner must enable them in GitHub settings.
 - CI scans tracked files for local user paths and credential patterns and verifies the production JAR contains the expected metadata, mixin config, license, icon and entry point with no `.java` files.
 - No secrets, tokens or local user paths are committed; local logs and screenshots stay under ignored `artifacts/`.
 
