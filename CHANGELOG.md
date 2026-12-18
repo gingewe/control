@@ -35,6 +35,7 @@ Candidate build for owner testing from `0.3.6-alpha` (commit `cb53de8`). The ver
 - Pinned the Gradle 9.8.2 distribution SHA-256 (`21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607`, from `services.gradle.org`) in `gradle/wrapper/gradle-wrapper.properties`; GitHub Actions remain pinned to full commit SHAs and all build/test dependency versions are fixed.
 - Fixed stale documentation: CI unit-test count in `docs/DEVELOPMENT.md` (120 to 127), current-candidate version in `docs/research/README.md` (0.3.5 to 0.4.0), and a local machine hostname removed from `docs/TOOLING.md`.
 - Readiness checks: 63 relative Markdown links across 30 Markdown files resolve; tracked-file path/credential scans are clean; the production JAR has all required entries and no `.java` files; the 0.4.0 JAR hash and all archived 0.2.0-0.3.6 JAR hashes match records; the owner's unstaged `.gitignore` and untracked `tools/` files were inspected and left untouched. No release was published.
+- Added six verified 0.4.0-alpha UI captures (Overview, Tools, Diagnostics, Pack X-Ray, Sound Inspector, Performance Lab) to [docs/screenshots/](docs/screenshots/README.md) and linked them from the root README. Full local capture sets remain ignored under `artifacts/phase4/`.
 
 ### Measured (overhead check, 0.4.0 JAR)
 

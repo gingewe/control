@@ -23,6 +23,18 @@ Control is inspired by Microsoft PowerToys, OneConfig, OneClient and Hotwire. Th
 
 Detailed feature notes, limits and verification results are in the [documentation index](docs/README.md). Branding assets and logo concepts are in [docs/BRANDING.md](docs/BRANDING.md).
 
+## Screenshots
+
+All captures are from the isolated `0.4.0-alpha` Fabric Client GameTest runs. They show the test world and synthetic test data only. Open the [screenshot index](docs/screenshots/README.md) for source capture names.
+
+| Overview | Tools |
+| :---: | :---: |
+| [![Control Home overview](docs/screenshots/overview.png)](docs/screenshots/overview.png) | [![Tools hub with pinned shortcut](docs/screenshots/tools.png)](docs/screenshots/tools.png) |
+| **Diagnostics** | **Pack X-Ray** |
+| [![Diagnostics with Change Receipt and Mod Health](docs/screenshots/diagnostics.png)](docs/screenshots/diagnostics.png) | [![Pack X-Ray texture preview](docs/screenshots/pack-xray.png)](docs/screenshots/pack-xray.png) |
+| **Sound Inspector** | **Performance Lab** |
+| [![Sound Inspector channel mixer](docs/screenshots/sound-inspector.png)](docs/screenshots/sound-inspector.png) | [![Performance Lab live FPS cards](docs/screenshots/performance-lab.png)](docs/screenshots/performance-lab.png) |
+
 ## Requirements and installation
 
 - Minecraft Java Edition **1.21.11**

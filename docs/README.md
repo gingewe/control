@@ -6,6 +6,7 @@ This folder contains the development, verification, branding and research docume
 
 - [Architecture](ARCHITECTURE.md) — source layout, data flow and technical contracts
 - [Navigation, Tools and Diagnostics](NAVIGATION.md) — primary sidebar, searchable tool cards, favorites, sidebar shortcuts, deep links and config v3 (including the 0.4.0 shared model and UX refinements)
+- [Screenshots](screenshots/README.md) — verified 0.4.0-alpha UI captures shown in the root README
 - [Branding and logo concepts](BRANDING.md) — original logo concepts, selected Core Cube mark and asset paths
 - [Roadmap](ROADMAP.md) — completed milestone and future work
 - [Backlog](BACKLOG.md) — known gaps and manual follow-ups
